@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Command palette — Ctrl/⌘+K.
 //
 // Every entry calls an action that already exists in the app (or one of the new

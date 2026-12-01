@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Spatial overlay — "what is wrong, and where is it wrong?" inside the scene.
 //
 // Reads state.analysis (the same result behind the Accessibility card and the

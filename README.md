@@ -264,3 +264,49 @@ The `getFootprintRadius`, `findNearestValidSpot`, `armMoveSelected`, and
 `focusOnPoint` functions in `js/app.js` are reasonable next places to build
 from if you want to go further — e.g. true oriented-box collision, or a
 snap-to-wall/snap-to-grid assist during drag.
+
+## Copyright & Attribution
+
+ZKR Atelier is a personal project designed, developed and maintained by
+Zakariaa Adli ([Zakariaa-Adli](https://github.com/Zakariaa-Adli)).
+Official website: [https://zkr-atelier.vercel.app](https://zkr-atelier.vercel.app).
+
+Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli)
+
+The original application code, interface design, documentation, spatial-analysis
+logic, screenshots and logo in this repository are the work of ZKR Atelier unless
+stated otherwise. This notice does not claim ownership of third-party libraries,
+fonts, or vendor files, which remain under their own licenses.
+
+### Third-party components
+
+- **Three.js r160** and its addons under `js/vendor/three/` - MIT License.
+  Copyright 2010-2023 Three.js Authors (SPDX-License-Identifier: MIT).
+  https://threejs.org/
+- **jsPDF 2.5.1** (`js/vendor/jspdf.umd.min.js`) - MIT License. Copyright (c)
+  2010-2021 James Hall and contributors; the full original notice is preserved in
+  the file header. https://github.com/parallax/jsPDF
+- **Tailwind CSS 4.3.3 browser build** (`js/vendor/tailwind-browser.js`) - MIT
+  License, Tailwind Labs, Inc. https://tailwindcss.com/
+- **Font Awesome Free 6.4.0** (`css/vendor/fontawesome/`, `css/vendor/webfonts/`)
+  - Icons: CC BY 4.0; Fonts: SIL OFL 1.1; Code: MIT. Copyright 2023 Fonticons,
+  Inc. The original notice is preserved in `css/vendor/fontawesome/all.min.css`.
+  https://fontawesome.com/license/free
+- **Google Fonts** (JetBrains Mono, Plus Jakarta Sans, Syne), loaded remotely from
+  fonts.googleapis.com - SIL Open Font License 1.1; rights remain with their
+  respective authors.
+
+Vendored third-party files are left unmodified, including their original license
+headers. Their licenses and copyright notices are listed above and are not
+covered by this project's LICENSE.
+
+## License
+
+The original ZKR Atelier code, interface design, documentation and project assets
+are distributed under the MIT License. See [LICENSE](./LICENSE) for the full text.
+Copyright (c) 2026 Zakariaa Adli.
+
+This license applies to the original work of ZKR Atelier only. Third-party
+libraries, fonts, and vendored files listed under "Third-party components" above
+remain under their own licenses and copyright holders; this project's LICENSE does
+not grant rights over, or claim ownership of, those components.

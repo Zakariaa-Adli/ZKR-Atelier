@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Shared workspace state for the new modules. Kept separate from app.js's
 // `state` so the original state shape is untouched; `ctx` is the bridge app.js
 // hands over at startup (scene objects + the existing actions to reuse).

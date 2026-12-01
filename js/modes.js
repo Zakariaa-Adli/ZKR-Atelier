@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Working modes — one interface that changes context, not three apps.
 //
 //   Design   place / move / edit (everything as before)

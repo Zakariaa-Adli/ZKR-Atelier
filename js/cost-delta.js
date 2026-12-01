@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Real-time cost delta — the cost impact of the latest action, without opening
 // the cost panel. Totals come from the app's own computeCostBreakdown()
 // (subtotal + 12% delivery & install + 8% contingency); nothing is estimated

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Measurement tool — replaces the original one-shot tool in app.js.
 //
 // Workflow: press M (or the ruler in the rail) → click a start point → a live

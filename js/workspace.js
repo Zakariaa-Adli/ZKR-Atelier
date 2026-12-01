@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Workspace layer bootstrap. app.js hands over one context object (scene
 // handles + the existing actions to reuse); this wires the new modules
 // together and returns the per-frame callback for the render loop.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Minimal event bus so the new workspace modules (inspector, overlay, modes,
 // command palette, cost delta, report) can react to what app.js does without
 // app.js importing any of them. app.js emits; modules subscribe.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Project / compliance report — a deliverable a designer can hand to someone.
 //
 // One data builder (buildReport) feeds two renderers (HTML, PDF). Every figure

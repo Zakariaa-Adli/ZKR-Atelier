@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // ZKR Atelier — spatial analysis (pure: no DOM, no three.js).
 //
 // One source of truth for "what is too close to what, and where". The

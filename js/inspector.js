@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // Contextual inspector — Select → understand → edit.
 //
 // One panel, four contexts, always driven by what the user is doing:

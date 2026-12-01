@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Zakariaa Adli (Zakariaa-Adli) - ZKR Atelier original code. Third-party libraries retain their own licenses; see README.md.
 // ZKR Atelier — additive UX layer.
 // Nothing here touches app.js state or IDs it depends on; this only adds
 // desktop panel collapse, drag-to-resize, and accordion behavior on top of
