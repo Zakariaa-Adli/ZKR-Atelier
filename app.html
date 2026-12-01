@@ -12,7 +12,7 @@
 <script src="js/vendor/jspdf.umd.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/vendor/fontawesome/all.min.css">
 
 <script type="importmap">
@@ -26,7 +26,7 @@
 
 
 </head>
-<body>
+<body data-view="perspective">
 
 <div class="app-bg"></div>
 
@@ -41,7 +41,7 @@
         <div class="logo-mark" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-linecap="round" style="left:0;top:0;right:0;bottom:0;margin:auto;">
             <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" stroke="#F5F1EA" stroke-width="1.6"/>
-            <path d="M14 14h7v7h-7z" fill="var(--accent, #17B6C4)" stroke="none"/>
+            <path d="M14 14h7v7h-7z" fill="var(--accent, #C85A32)" stroke="none"/>
           </svg>
         </div>
         <div>
@@ -85,7 +85,7 @@
         <span class="nav-mini-label">Brand</span>
         <div class="color-input-wrap" id="colorWrap" style="background: var(--accent);">
           <label for="brandColor" class="sr-only">Brand color picker</label>
-          <input type="color" id="brandColor" value="#17B6C4" aria-label="Brand color">
+          <input type="color" id="brandColor" value="#C85A32" aria-label="Brand color">
         </div>
       </div>
 
@@ -174,6 +174,53 @@
     <button type="button" class="palette-btn" id="paletteBtn" title="Command palette (Ctrl/⌘ K)" aria-label="Open command palette"><i class="fa-solid fa-terminal" aria-hidden="true"></i><span>Commands</span><kbd>Ctrl K</kbd></button>
   </div>
 
+  <!-- TELEMETRY RIBBON -->
+  <div class="telemetry-ribbon" id="telemetryRibbon" aria-label="Project telemetry">
+    <div class="tr-cluster tr-project">
+      <div class="tr-cell">
+        <span class="tr-label">Floor area</span>
+        <span class="tr-value" id="areaStat">120 m² <span class="tr-sub">/ 1,292 ft²</span></span>
+      </div>
+      <div class="tr-cell">
+        <span class="tr-label">Programme</span>
+        <span class="tr-value" id="itemCount">0 items</span>
+      </div>
+      <div class="tr-cell tr-cell--capacity">
+        <span class="tr-label">Capacity</span>
+        <span class="tr-capacity"><b id="capacityCount">0</b><em>/ <span id="capacityMax">40</span> seats</em></span>
+        <span class="tr-meter" aria-hidden="true"><span id="capacityBar"></span></span>
+        <span class="tr-pct" id="capacityPct">0%</span>
+      </div>
+    </div>
+
+    <div class="tr-cluster tr-city" aria-label="City context">
+      <div class="tr-city-scales" role="group" aria-label="City scale">
+        <button type="button" class="tr-chip" data-city-scale="city">City</button>
+        <button type="button" class="tr-chip" data-city-scale="district">District</button>
+        <button type="button" class="tr-chip" data-city-scale="street">Street</button>
+      </div>
+      <button type="button" class="tr-chip tr-chip--accent" id="cityBuildBtn"><i class="fa-solid fa-compass-drafting" aria-hidden="true"></i>Set plot</button>
+      <span class="tr-sep" aria-hidden="true"></span>
+      <button type="button" class="tr-phase" id="cityPhase" title="Advance day / night cycle">DAY / ACTIVE</button>
+      <span class="tr-clock" id="cityClock">10:30</span>
+      <span class="tr-kpi">Residents <b id="cityPopulation">0</b></span>
+      <span class="tr-kpi">Buildings <b id="cityBuildingsCount">0</b></span>
+      <span class="tr-kpi">Activity <b><em id="cityActivityPct">0</em>%</b></span>
+      <span id="cityActivityShort" hidden>0%</span>
+    </div>
+
+    <div class="tr-cluster tr-view">
+      <button type="button" class="tr-context-toggle" id="cityToggle" title="Toggle surrounding city environment">
+        <i class="fa-solid fa-city" aria-hidden="true"></i><span>Context</span><span class="mini-switch on" id="cityToggleSwitch"></span>
+      </button>
+      <span class="tr-readout" id="viewportReadout"><b>CAM</b> · INTERIOR / PERSPECTIVE</span>
+      <button type="button" class="cost-pill is-empty" id="costPill" title="Open cost estimate (C)" aria-label="Estimated total. Open cost estimate.">
+        <span class="cp-label">Est. total</span><b class="cp-total" data-f="total">$0</b>
+        <span class="cp-delta" data-f="delta" data-dir="up"></span><span class="cp-why" data-f="why"></span>
+      </button>
+    </div>
+  </div>
+
   <!-- WORKSPACE -->
   <div class="workspace">
     <!-- DARK ICON RAIL -->
@@ -239,45 +286,11 @@
     </aside>
     
     <!-- CENTER: Canvas -->
-    <section class="canvas-container blueprint-grid" id="canvasContainer">
+    <section class="canvas-container blueprint-grid" id="canvasContainer" aria-label="Spatial design canvas">
       <div class="viewport-vignette" aria-hidden="true"></div>
-      <!-- Floating HUDs -->
-      <div class="hud hud-tl">
-        <div class="flex items-center gap-3">
-          <div>
-            <div class="text-[9px] uppercase tracking-[0.16em]" style="color: var(--charcoal-3);">Floor Area</div>
-            <div class="font-display font-bold text-sm mt-0.5" id="areaStat">120 m² <span class="font-mono text-[10px] font-normal" style="color: var(--charcoal-3);">/ 1,292 ft²</span></div>
-          </div>
-          <div class="h-7 w-px" style="background: var(--line);"></div>
-          <div>
-            <div class="text-[9px] uppercase tracking-[0.16em]" style="color: var(--charcoal-3);">Dimensions</div>
-            <div class="font-mono text-xs mt-0.5">12.0 × 10.0 m</div>
-          </div>
-          <div class="h-7 w-px" style="background: var(--line);"></div>
-          <div>
-            <div class="text-[9px] uppercase tracking-[0.16em]" style="color: var(--charcoal-3);">Ceiling</div>
-            <div class="font-mono text-xs mt-0.5">3.4 m</div>
-          </div>
-        </div>
-      </div>
-      
-      <div class="hud hud-tr">
-        <div class="flex items-center gap-3 text-[11px]">
-          <span class="flex items-center gap-2">
-            <span class="w-1.5 h-1.5 rounded-full" style="background: var(--success); box-shadow: 0 0 0 3px rgba(107, 142, 78, 0.2);"></span>
-            <span style="color: var(--charcoal-3);">Auto-saved</span>
-          </span>
-          <span style="color: var(--line);">|</span>
-          <span class="font-mono" id="itemCount">0 items</span>
-          <span style="color: var(--line);">|</span>
-          <div class="hud-toggle" id="cityToggle">
-            <span style="color: var(--charcoal-3);">City</span>
-            <div class="mini-switch on" id="cityToggleSwitch"></div>
-          </div>
-        </div>
-      </div>
-      
-      <div class="hud hud-bc tool-dock">
+
+      <!-- Docked instrument bar: attached to the sheet edge, not floating over it -->
+      <div class="canvas-dock" role="toolbar" aria-label="Canvas instruments">
         <div class="tool-group" role="group" aria-label="History">
           <button class="btn-icon btn tool-btn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
           <button class="btn-icon btn tool-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
@@ -303,24 +316,7 @@
           <button class="btn-icon btn tool-btn tool-btn--danger" id="clearBtn" title="Clear all placed items" aria-label="Clear all placed items"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
         </div>
       </div>
-      
-      <div class="hud hud-bl">
-        <div class="text-[9px] uppercase tracking-[0.16em] mb-1" style="color: var(--charcoal-3);">Capacity</div>
-        <div class="flex items-baseline gap-1.5">
-          <span class="font-display font-black text-[28px] leading-none" id="capacityCount" style="color: var(--charcoal);">0</span>
-          <span class="text-[11px]" style="color: var(--charcoal-3);">/ <span id="capacityMax">40</span> seats</span>
-        </div>
-        <div class="mt-1.5 flex items-center gap-2">
-          <div class="meter" style="width: 120px;"><div class="meter-fill" id="capacityBar" style="width: 0%;"></div></div>
-          <span class="text-[10px] font-mono" id="capacityPct" style="color: var(--charcoal-3);">0%</span>
-        </div>
-      </div>
-      
-      <!-- Real-time cost pill: total + the cost impact of the latest action -->
-      <button type="button" class="cost-pill is-empty" id="costPill" title="Open cost estimate (C)" aria-label="Estimated total. Open cost estimate.">
-        <span class="cp-label">Est. total</span><b class="cp-total" data-f="total">$0</b>
-        <span class="cp-delta" data-f="delta" data-dir="up"></span><span class="cp-why" data-f="why"></span>
-      </button>
+
       <div class="sp-legend" id="spLegend" aria-label="Compliance overlay legend">
         <span><i class="lg-ok"></i>Compliant</span><span><i class="lg-warn"></i>Tight &lt; 0.90 m</span><span><i class="lg-crit"></i>Insufficient &lt; 0.50 m</span><span><i class="lg-coll"></i>Collision</span>
       </div>
@@ -342,28 +338,16 @@
       <div class="fp-hint" aria-hidden="true">
         <span><b>W A S D</b> move</span><span><b>MOUSE</b> look</span><span><b>SHIFT</b> run</span><span><b>ESC</b> exit</span>
       </div>
-      <div class="viewport-datum"><span>DATUM / 00.000</span></div>
-      <div class="viewport-readout" id="viewportReadout"><b>CAM</b> · INTERIOR / 40MM</div>
-      <div class="city-ops" id="cityOps">
-        <div class="city-ops-head"><span>ZKR City</span><b id="cityClock">10:30</b></div>
-        <div class="city-ops-grid">
-          <button data-city-scale="city"><i class="fa-solid fa-globe"></i>Read city</button>
-          <button data-city-scale="district"><i class="fa-solid fa-map"></i>Read district</button>
-          <button data-city-scale="street"><i class="fa-solid fa-road"></i>Read street</button>
-          <button id="cityBuildBtn"><i class="fa-solid fa-compass-drafting"></i>Set plot</button>
-        </div>
-        <div class="city-cityline"><span id="cityPhase">DAY / ACTIVE</span><strong id="cityActivityShort">78%</strong></div>
+
+      <!-- Docked sheet footer: survey datum and drawing reference -->
+      <div class="canvas-foot">
+        <div class="viewport-datum"><span>DATUM / 00.000</span></div>
+        <div class="canvas-sheet">SHEET A-01 · <span id="canvasSheetName">CANAL HOUSE CAFÉ</span> · LIVE VIEW</div>
       </div>
-      <div class="city-stat-ribbon" id="cityStatRibbon">
-        <div class="city-stat"><span>Residents</span><strong id="cityPopulation">0</strong></div>
-        <div class="city-stat"><span>Buildings</span><strong id="cityBuildingsCount">0</strong></div>
-        <div class="city-stat"><span>Activity</span><strong><em id="cityActivityPct">0</em>%</strong></div>
-      </div>
-      <div class="city-district-strip" id="cityDistrictStrip"></div>
     </section>
     
     <!-- RIGHT PANEL -->
-    <aside class="panel panel-right" id="rightPanel">
+    <aside class="panel panel-right" id="rightPanel" aria-label="Project inspector and controls">
       <button class="rail-collapse-btn rail-collapse-btn--right" id="rightRailCollapse" type="button" aria-label="Collapse capacity panel" aria-expanded="true" title="Collapse panel">
         <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
       </button>
@@ -374,219 +358,204 @@
         <div id="inspectorBody" class="inspector-body"></div>
       </section>
 
-      <div class="panel-section analytics-card">
-        <div class="panel-title">
-          <span data-i18n="panel.performance">Performance &amp; Analytics</span>
-          <i class="fa-solid fa-chart-line text-[10px]" style="color: var(--charcoal-3);"></i>
-        </div>
-        <div class="compliance-row">
-          <span class="compliance-icon" id="complianceEgressIcon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
-          <span class="compliance-label" data-i18n="compliance.fireEgress">Fire egress</span>
-          <span class="compliance-value" id="complianceEgressValue" data-i18n="compliance.compliant">Compliant</span>
-        </div>
-        <div class="compliance-row">
-          <span class="compliance-icon" id="complianceCapacityIcon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
-          <span class="compliance-label" data-i18n="compliance.capacity">Capacity</span>
-          <span class="compliance-value" id="complianceCapacityValue" data-i18n="compliance.withinLimit">Within limit</span>
-        </div>
-        <div class="compliance-row">
-          <span class="compliance-icon" id="complianceAccessIcon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
-          <span class="compliance-label" data-i18n="compliance.accessibility">Accessibility</span>
-          <span class="compliance-value" id="complianceAccessValue" data-i18n="compliance.compliant">Compliant</span>
-        </div>
-        <div class="analytics-divider"></div>
-        <div class="financial-row">
-          <span class="financial-label" data-i18n="financial.cost">Estimated cost</span>
-          <span class="financial-value" id="analyticsCostTotal">$0</span>
-        </div>
-        <div class="financial-row">
-          <span class="financial-label" data-i18n="financial.furniture">Furniture subtotal</span>
-          <span class="financial-value financial-value--muted" id="analyticsFurnitureSubtotal">$0</span>
-        </div>
-        <div class="financial-row">
-          <span class="financial-label" data-i18n="financial.builtValue">Built value</span>
-          <span class="financial-value financial-value--muted" id="analyticsBuiltValue">$0</span>
-        </div>
-        <div class="financial-fit-track" aria-hidden="true"><div class="financial-fit-bar" id="financialFitBar"></div></div>
-        <div class="analytics-divider"></div>
-        <div class="score-ring-row">
-          <div class="score-ring">
-            <svg width="54" height="54" viewBox="0 0 54 54">
-              <circle class="score-ring-track" cx="27" cy="27" r="23"></circle>
-              <circle class="score-ring-fill" id="scoreRingFill" cx="27" cy="27" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5"></circle>
-            </svg>
-            <div class="score-ring-value" id="scoreRingValue">0</div>
+      <div class="panel-group">
+        <div class="panel-group-head"><span>Project health</span><em>Live</em></div>
+        <div class="panel-section analytics-card">
+          <div class="panel-title">
+            <span data-i18n="panel.performance">Performance &amp; Analytics</span>
+            <i class="fa-solid fa-chart-line text-[10px]" style="color: var(--charcoal-3);"></i>
           </div>
-          <div class="score-ring-label"><span data-i18n="score.label">Project score</span><b id="spaceEfficiencyStat">0% efficient</b></div>
+          <div class="compliance-row">
+            <span class="compliance-icon" id="complianceEgressIcon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+            <span class="compliance-label" data-i18n="compliance.fireEgress">Fire egress</span>
+            <span class="compliance-value" id="complianceEgressValue" data-i18n="compliance.compliant">Compliant</span>
+          </div>
+          <div class="compliance-row">
+            <span class="compliance-icon" id="complianceCapacityIcon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+            <span class="compliance-label" data-i18n="compliance.capacity">Capacity</span>
+            <span class="compliance-value" id="complianceCapacityValue" data-i18n="compliance.withinLimit">Within limit</span>
+          </div>
+          <div class="compliance-row">
+            <span class="compliance-icon" id="complianceAccessIcon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+            <span class="compliance-label" data-i18n="compliance.accessibility">Accessibility</span>
+            <span class="compliance-value" id="complianceAccessValue" data-i18n="compliance.compliant">Compliant</span>
+          </div>
+          <div class="analytics-divider"></div>
+          <div class="financial-row">
+            <span class="financial-label" data-i18n="financial.cost">Estimated cost</span>
+            <span class="financial-value" id="analyticsCostTotal">$0</span>
+          </div>
+          <div class="financial-row">
+            <span class="financial-label" data-i18n="financial.furniture">Furniture subtotal</span>
+            <span class="financial-value financial-value--muted" id="analyticsFurnitureSubtotal">$0</span>
+          </div>
+          <div class="financial-row">
+            <span class="financial-label" data-i18n="financial.builtValue">Built value</span>
+            <span class="financial-value financial-value--muted" id="analyticsBuiltValue">$0</span>
+          </div>
+          <div class="financial-fit-track" aria-hidden="true"><div class="financial-fit-bar" id="financialFitBar"></div></div>
+          <div class="analytics-divider"></div>
+          <div class="score-ring-row">
+            <div class="score-ring">
+              <svg width="54" height="54" viewBox="0 0 54 54">
+                <circle class="score-ring-track" cx="27" cy="27" r="23"></circle>
+                <circle class="score-ring-fill" id="scoreRingFill" cx="27" cy="27" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5"></circle>
+              </svg>
+              <div class="score-ring-value" id="scoreRingValue">0</div>
+            </div>
+            <div class="score-ring-label"><span data-i18n="score.label">Project score</span><b id="spaceEfficiencyStat">0% efficient</b></div>
+          </div>
         </div>
       </div>
 
-      <div class="panel-section">
-        <div class="panel-title">
-          <span data-i18n="panel.insight">Design Intelligence</span>
-          <i class="fa-solid fa-wand-magic-sparkles text-[10px]" style="color: var(--charcoal-3);"></i>
+      <div class="panel-group">
+        <div class="panel-group-head"><span>Capacity &amp; egress</span><em>Assembly</em></div>
+        <div class="panel-section">
+          <div class="panel-title">
+            <span>Capacity Planner</span>
+            <i class="fa-solid fa-people-group text-[10px]" style="color: var(--charcoal-3);"></i>
+          </div>
+          <div class="capacity-meter">
+            <div class="flex justify-between text-[11px] mb-1.5">
+              <span style="color: var(--charcoal-3);">Occupancy</span>
+              <span class="font-mono"><span id="occPercent" class="font-semibold">0</span>% of max</span>
+            </div>
+            <div class="meter"><div class="meter-fill" id="occFill" style="width: 0%;"></div></div>
+          </div>
+          <div class="space-y-0.5">
+            <div class="stat-row">
+              <span class="stat-label">Seats placed</span>
+              <span class="stat-value font-mono" id="seatsStat">0</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">Floor area</span>
+              <span class="stat-value font-mono" id="areaStatSmall">120 m²</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">Density</span>
+              <span class="stat-value font-mono"><span id="densityStat">0.00</span> /m²</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">Per seat</span>
+              <span class="stat-value font-mono"><span id="perSeatStat">—</span></span>
+            </div>
+          </div>
         </div>
-        <div class="insight-card" id="insightCard">
-          <div class="insight-empty"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span data-i18n="insight.empty">Add furniture to see live layout suggestions.</span></div>
+        <div class="panel-section">
+          <div class="panel-title">
+            <span>Fire egress</span>
+            <span class="egress-flag" id="egressStatus">Compliant</span>
+          </div>
+          <div class="egress-line">
+            <span class="egress-dot" id="egressDot" aria-hidden="true"></span>
+            <span>Door clearance 1.2 m. Max occupancy 1 person / 0.5 m² for assembly use.</span>
+          </div>
+          <button type="button" class="btn btn-quiet w-full justify-center" id="egressOpenBtn">
+            <i class="fa-solid fa-route text-[11px]" aria-hidden="true"></i>
+            Show egress paths <kbd>F</kbd>
+          </button>
         </div>
       </div>
 
-      <div class="panel-section" data-ctx="design">
-        <div class="panel-title">
-          <span data-i18n="panel.lighting">Lighting</span>
-          <i class="fa-solid fa-sun text-[10px]" style="color: var(--charcoal-3);"></i>
-        </div>
-        <div class="light-preset-row" id="lightPresetRow">
-          <button class="light-preset-btn" data-preset="morning"><i class="fa-solid fa-cloud-sun"></i><span data-i18n="light.morning">Morning</span></button>
-          <button class="light-preset-btn" data-preset="afternoon"><i class="fa-solid fa-sun"></i><span data-i18n="light.noon">Noon</span></button>
-          <button class="light-preset-btn" data-preset="overcast"><i class="fa-solid fa-cloud"></i><span data-i18n="light.overcast">Overcast</span></button>
-          <button class="light-preset-btn" data-preset="golden"><i class="fa-solid fa-sun-plant-wilt"></i><span data-i18n="light.golden">Golden Hr</span></button>
-          <button class="light-preset-btn" data-preset="bluehour"><i class="fa-solid fa-cloud-moon"></i><span data-i18n="light.bluehour">Blue Hr</span></button>
-          <button class="light-preset-btn" data-preset="evening"><i class="fa-solid fa-cloud-moon"></i><span data-i18n="light.evening">Evening</span></button>
-          <button class="light-preset-btn" data-preset="night"><i class="fa-solid fa-moon"></i><span data-i18n="light.night">Night</span></button>
-          <button class="light-preset-btn active" data-preset="live"><i class="fa-solid fa-play"></i><span data-i18n="light.live">Live</span></button>
+      <div class="panel-group">
+        <div class="panel-group-head"><span>Cost estimate</span><em>FF&amp;E</em></div>
+        <div class="panel-section">
+          <div class="panel-title"><span>Live Costing</span></div>
+          <div class="flex items-baseline justify-between mb-3">
+            <span class="text-[11px]" style="color: var(--charcoal-3);">Estimated total</span>
+            <span class="font-display font-black text-2xl" id="liveTotal" style="color: var(--charcoal);">$0</span>
+          </div>
+          <button class="btn w-full justify-center" id="openCostBtn">
+            <i class="fa-solid fa-receipt text-[11px]"></i>
+            View breakdown
+          </button>
         </div>
       </div>
 
-      <div class="panel-section">
-        <div class="panel-title">
-          <span>Capacity Planner</span>
-          <i class="fa-solid fa-people-group text-[10px]" style="color: var(--charcoal-3);"></i>
+      <div class="panel-group">
+        <div class="panel-group-head"><span>Design intelligence</span><em>Advisory</em></div>
+        <div class="panel-section">
+          <div class="panel-title">
+            <span data-i18n="panel.insight">Layout notes</span>
+            <i class="fa-solid fa-wand-magic-sparkles text-[10px]" style="color: var(--charcoal-3);"></i>
+          </div>
+          <div class="insight-card" id="insightCard">
+            <div class="insight-empty"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span data-i18n="insight.empty">Add furniture to see live layout suggestions.</span></div>
+          </div>
         </div>
-        
-        <div class="mb-3">
-          <div class="flex justify-between text-[11px] mb-1.5">
-            <span style="color: var(--charcoal-3);">Occupancy</span>
-            <span class="font-mono"><span id="occPercent" class="font-semibold">0</span>% of max</span>
+        <div class="panel-section" data-ctx="design">
+          <div class="panel-title">
+            <span data-i18n="panel.lighting">Lighting</span>
+            <i class="fa-solid fa-sun text-[10px]" style="color: var(--charcoal-3);"></i>
           </div>
-          <div class="meter"><div class="meter-fill" id="occFill" style="width: 0%;"></div></div>
-        </div>
-        
-        <div class="space-y-0.5">
-          <div class="stat-row">
-            <span class="stat-label">Seats placed</span>
-            <span class="stat-value font-mono" id="seatsStat">0</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label">Floor area</span>
-            <span class="stat-value font-mono" id="areaStatSmall">120 m²</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label">Density</span>
-            <span class="stat-value font-mono"><span id="densityStat">0.00</span> /m²</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label">Per seat</span>
-            <span class="stat-value font-mono"><span id="perSeatStat">—</span></span>
+          <div class="light-preset-row" id="lightPresetRow">
+            <button class="light-preset-btn" data-preset="morning"><i class="fa-solid fa-cloud-sun"></i><span data-i18n="light.morning">Morning</span></button>
+            <button class="light-preset-btn" data-preset="afternoon"><i class="fa-solid fa-sun"></i><span data-i18n="light.noon">Noon</span></button>
+            <button class="light-preset-btn" data-preset="overcast"><i class="fa-solid fa-cloud"></i><span data-i18n="light.overcast">Overcast</span></button>
+            <button class="light-preset-btn" data-preset="golden"><i class="fa-solid fa-sun-plant-wilt"></i><span data-i18n="light.golden">Golden Hr</span></button>
+            <button class="light-preset-btn" data-preset="bluehour"><i class="fa-solid fa-cloud-moon"></i><span data-i18n="light.bluehour">Blue Hr</span></button>
+            <button class="light-preset-btn" data-preset="evening"><i class="fa-solid fa-cloud-moon"></i><span data-i18n="light.evening">Evening</span></button>
+            <button class="light-preset-btn" data-preset="night"><i class="fa-solid fa-moon"></i><span data-i18n="light.night">Night</span></button>
+            <button class="light-preset-btn active" data-preset="live"><i class="fa-solid fa-play"></i><span data-i18n="light.live">Live</span></button>
           </div>
         </div>
       </div>
-      
-      <div class="panel-section" data-ctx="design">
-        <div class="stat-row" style="padding-bottom: 8px; border-bottom: 1px solid var(--line-soft);">
-          <span class="stat-label flex items-center gap-2">
-            <span class="w-1.5 h-1.5 rounded-full" id="egressDot" style="background: var(--success);"></span>
-            Fire egress
-          </span>
-          <span class="stat-value text-[12px]" id="egressStatus">Compliant</span>
-        </div>
-        <div class="text-[10px] mt-2 leading-relaxed" style="color: var(--charcoal-3);">
-          Door clearance 1.2 m. Max occupancy 1 person / 0.5 m² for assembly use.
-        </div>
-        <div class="scene-context" aria-label="ZKR neighborhood reference">
-          <svg class="scene-context-art" viewBox="0 0 300 106" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-            <rect width="300" height="106" fill="#0E1B2C"/>
-            <rect x="0" y="0" width="300" height="106" fill="url(#skyFade)"/>
-            <g fill="#17324E">
-              <rect x="-10" y="52" width="46" height="54"/>
-              <rect x="34" y="30" width="38" height="76"/>
-              <rect x="70" y="46" width="34" height="60"/>
-              <rect x="238" y="38" width="36" height="68"/>
-              <rect x="272" y="58" width="40" height="48"/>
-            </g>
-            <g fill="#1F3A56">
-              <rect x="108" y="18" width="42" height="88"/>
-              <rect x="150" y="40" width="30" height="66"/>
-              <rect x="182" y="8" width="46" height="98"/>
-            </g>
-            <g fill="#17B6C4" opacity="0.9">
-              <rect x="118" y="30" width="5" height="7"/><rect x="130" y="30" width="5" height="7"/>
-              <rect x="118" y="44" width="5" height="7"/><rect x="130" y="44" width="5" height="7"/>
-              <rect x="192" y="22" width="5" height="7"/><rect x="205" y="22" width="5" height="7"/>
-              <rect x="192" y="38" width="5" height="7"/><rect x="205" y="38" width="5" height="7"/>
-            </g>
-            <rect x="0" y="102" width="300" height="4" fill="#0A1522"/>
-            <defs>
-              <linearGradient id="skyFade" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#25486E" stop-opacity="0.55"/>
-                <stop offset="1" stop-color="#0E1B2C" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
-          </svg>
-          <div class="scene-context-copy"><strong>District context</strong><span>CANAL / WEST BLOCK</span></div>
+
+      <div class="panel-group ctx-city-only" id="spatialRegisterGroup">
+        <div class="panel-group-head"><span>Spatial register</span><em>City context</em></div>
+        <div class="panel-section">
+          <div class="panel-title"><span>ZKR City</span><span class="city-mode-badge" id="cityModeBadge">Interior</span></div>
+          <div class="city-kpi-grid">
+            <div class="city-kpi"><span>Population</span><strong id="panelPopulation">0</strong></div>
+            <div class="city-kpi"><span>Built value</span><strong id="panelValue">$0</strong></div>
+            <div class="city-kpi"><span>Activity</span><strong><span id="panelActivity">0</span>%</strong></div>
+            <div class="city-kpi"><span>Cycle</span><strong id="panelCycle">Day</strong></div>
+          </div>
+          <div class="district-list" id="cityDistrictList" role="group" aria-label="Focus a district"></div>
+          <div class="city-selection-card" id="citySelectionCard">
+            <button type="button" class="city-selection-close" id="closeCitySelection" aria-label="Clear selection"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            <strong id="citySelectionName">ZKR Atelier</strong>
+            <div class="city-selection-meta" id="citySelectionMeta">PLANNING STUDIO / CANAL QUARTER / LIVE</div>
+            <div class="city-selection-detail" id="citySelectionDetail">
+              <span>Program<b>Studio</b></span><span>Floors<b>2</b></span><span>Status<b>Live</b></span>
+            </div>
+          </div>
+          <p class="city-selection-empty" id="citySelectionEmpty">Select a building or district datum in the city view to inspect it.</p>
+          <div class="city-activity-list" id="cityActivityList"></div>
         </div>
       </div>
-      <div class="panel-section" data-ctx="design">
-        <div class="panel-title"><span>Spatial register</span><span class="city-mode-badge" id="cityModeBadge">Interior</span></div>
-        <div class="city-kpi-grid">
-          <div class="city-kpi"><span>Population</span><strong id="panelPopulation">0</strong></div>
-          <div class="city-kpi"><span>Built value</span><strong id="panelValue">$0</strong></div>
-          <div class="city-kpi"><span>Traffic</span><strong id="panelTraffic">0</strong></div>
-          <div class="city-kpi"><span>Cycle</span><strong id="panelCycle">Day</strong></div>
-        </div>
-        <div class="city-selection-card" id="citySelectionCard">
-          <button type="button" class="city-selection-close" id="closeCitySelection" aria-label="Clear selection"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
-          <strong id="citySelectionName">ZKR Atelier</strong>
-          <div class="city-selection-meta" id="citySelectionMeta">PLANNING STUDIO / CANAL QUARTER / LIVE</div>
-          <div class="city-selection-detail" id="citySelectionDetail">
-            <span>Program<b>Studio</b></span><span>Floors<b>2</b></span><span>Status<b>Live</b></span>
+
+      <div class="panel-group">
+        <div class="panel-group-head"><span>Project record</span><em>Materials</em></div>
+        <div class="panel-section" data-ctx="design">
+          <div class="panel-title">
+            <span>Brand Color</span>
+            <span class="font-mono text-[9px] font-semibold" id="brandHex" style="color: var(--accent); text-transform: none; letter-spacing: 0;">#C85A32</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5 mb-3">
+            <button type="button" class="swatch active" data-color="#C85A32" style="background: #C85A32;" aria-label="Terracotta brand color" aria-pressed="true"></button>
+            <button type="button" class="swatch" data-color="#3F6B5C" style="background: #3F6B5C;" aria-label="Forest green brand color" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-color="#D49B3B" style="background: #D49B3B;" aria-label="Amber brand color" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-color="#5B4A8C" style="background: #5B4A8C;" aria-label="Violet brand color" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-color="#2A4A6B" style="background: #2A4A6B;" aria-label="Navy brand color" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-color="#A8485E" style="background: #A8485E;" aria-label="Rose brand color" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-color="#4A6741" style="background: #4A6741;" aria-label="Olive brand color" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-color="#1F1F1F" style="background: #1F1F1F;" aria-label="Charcoal brand color" aria-pressed="false"></button>
+          </div>
+          <div class="text-[10px] leading-relaxed" style="color: var(--charcoal-3);">
+            Recolors counters, accent chairs, pendants, branding strips and shelving throughout the entire space — instantly.
           </div>
         </div>
-        <p class="city-selection-empty" id="citySelectionEmpty">Click a building or pedestrian in the city view to inspect it.</p>
-        <div class="city-activity-list" id="cityActivityList"></div>
-      </div>
-      
-      <div class="panel-section" data-ctx="design">
-        <div class="panel-title">
-          <span>Brand Color</span>
-          <span class="font-mono text-[9px] font-semibold" id="brandHex" style="color: var(--accent-2); text-transform: none; letter-spacing: 0;">#17B6C4</span>
-        </div>
-        <div class="flex flex-wrap gap-1.5 mb-3">
-          <button type="button" class="swatch active" data-color="#17B6C4" style="background: #17B6C4;" aria-label="Terracotta brand color" aria-pressed="true"></button>
-          <button type="button" class="swatch" data-color="#3F6B5C" style="background: #3F6B5C;" aria-label="Forest green brand color" aria-pressed="false"></button>
-          <button type="button" class="swatch" data-color="#D49B3B" style="background: #D49B3B;" aria-label="Amber brand color" aria-pressed="false"></button>
-          <button type="button" class="swatch" data-color="#5B4A8C" style="background: #5B4A8C;" aria-label="Violet brand color" aria-pressed="false"></button>
-          <button type="button" class="swatch" data-color="#2A4A6B" style="background: #2A4A6B;" aria-label="Navy brand color" aria-pressed="false"></button>
-          <button type="button" class="swatch" data-color="#A8485E" style="background: #A8485E;" aria-label="Rose brand color" aria-pressed="false"></button>
-          <button type="button" class="swatch" data-color="#4A6741" style="background: #4A6741;" aria-label="Olive brand color" aria-pressed="false"></button>
-          <button type="button" class="swatch" data-color="#1F1F1F" style="background: #1F1F1F;" aria-label="Charcoal brand color" aria-pressed="false"></button>
-        </div>
-        <div class="text-[10px] leading-relaxed" style="color: var(--charcoal-3);">
-          Recolors counters, accent chairs, pendants, branding strips and shelving throughout the entire space — instantly.
-        </div>
-      </div>
-      
-      <div class="panel-section" data-ctx="design">
-        <div class="panel-title"><span>Live Costing</span></div>
-        <div class="flex items-baseline justify-between mb-3">
-          <span class="text-[11px]" style="color: var(--charcoal-3);">Estimated total</span>
-          <span class="font-display font-black text-2xl" id="liveTotal" style="color: var(--charcoal);">$0</span>
-        </div>
-        <button class="btn w-full justify-center" id="openCostBtn">
-          <i class="fa-solid fa-receipt text-[11px]"></i>
-          View breakdown
-        </button>
-      </div>
-      
-      <div class="panel-section scroll" data-ctx="design">
-        <div class="panel-title">
-          <span>Placed Items</span>
-          <span class="font-mono text-[9px] font-semibold" style="text-transform: none; letter-spacing: 0; color: var(--charcoal-3);" id="placedCount">0</span>
-        </div>
-        <div class="space-y-1.5" id="placedList">
-          <div class="placed-list-empty">
-            <i class="fa-solid fa-couch" aria-hidden="true"></i>
-            <span>No items yet.<br>Click a furniture piece<br>on the left to start.</span>
+        <div class="panel-section scroll" data-ctx="design">
+          <div class="panel-title">
+            <span>Placed Items</span>
+            <span class="font-mono text-[9px] font-semibold" style="text-transform: none; letter-spacing: 0; color: var(--charcoal-3);" id="placedCount">0</span>
+          </div>
+          <div class="space-y-1.5" id="placedList">
+            <div class="placed-list-empty">
+              <i class="fa-solid fa-couch" aria-hidden="true"></i>
+              <span>No items yet.<br>Click a furniture piece<br>on the left to start.</span>
+            </div>
           </div>
         </div>
       </div>
@@ -744,13 +713,13 @@
     <div class="font-display font-bold text-[16px] mb-2" id="welcomeModalTitle">Design the room. See it live in the city.</div>
     <p class="welcome-copy">
       Start by placing furniture in your café's floor plan — every piece you add
-      updates a real project score (compliance, capacity, accessibility, space
+      updates a real project score (clearance, capacity, accessibility, space
       efficiency) in the panel on the right.
     </p>
     <p class="welcome-copy">
       Then switch to <strong>City Overview</strong> and click the <strong>ZKR Atelier</strong>
       building — that's this same café, in its neighborhood, showing that same
-      live score next to real foot traffic and time-of-day activity.
+      live score alongside the time-of-day model.
     </p>
     <button class="btn btn-primary welcome-cta" id="welcomeDismiss">Start designing<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
   </div>

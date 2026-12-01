@@ -47,21 +47,21 @@ function getEl(id) {
 // ordering hazard entirely; it only depends on THREE, which is already
 // imported above.
 const MATERIALS = {
-  oak:          () => new THREE.MeshStandardMaterial({ color: 0x8B6F47, roughness: 0.42, metalness: 0 }),
-  walnut:       () => new THREE.MeshStandardMaterial({ color: 0x3E2C22, roughness: 0.38, metalness: 0 }),
-  paintedWood:  (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.55, metalness: 0 }),
-  blackMetal:   () => new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.35, metalness: 0.55 }),
-  brushedMetal: () => new THREE.MeshStandardMaterial({ color: 0x9AA0A6, roughness: 0.32, metalness: 0.85 }),
-  polishedMetal:() => new THREE.MeshStandardMaterial({ color: 0xC9CCCF, roughness: 0.12, metalness: 0.95 }),
-  concrete:     () => new THREE.MeshStandardMaterial({ color: 0xAFA99C, roughness: 0.92, metalness: 0 }),
-  stone:        () => new THREE.MeshStandardMaterial({ color: 0xC7BFAE, roughness: 0.75, metalness: 0 }),
-  marble:       () => new THREE.MeshStandardMaterial({ color: 0xE9E4D8, roughness: 0.22, metalness: 0.05 }),
-  glass:        () => new THREE.MeshPhysicalMaterial({ color: 0xF5F1EA, roughness: 0.06, transparent: true, opacity: 0.35, metalness: 0.02, transmission: 0.45, clearcoat: 0.7 }),
-  fabric:       (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.9, metalness: 0 }),
-  leather:      (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.5, metalness: 0.05 }),
-  plaster:      () => new THREE.MeshStandardMaterial({ color: 0xEFE9DD, roughness: 0.85, metalness: 0 }),
-  ceramic:      (hex = 0xF5F1EA) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.18, metalness: 0.02 }),
-  foliage:      () => new THREE.MeshStandardMaterial({ color: 0x4B6B4E, roughness: 0.75, metalness: 0 }),
+  oak:          () => new THREE.MeshStandardMaterial({ color: 0x9E7E5A, roughness: 0.82, metalness: 0 }),
+  walnut:       () => new THREE.MeshStandardMaterial({ color: 0x3E2B20, roughness: 0.78, metalness: 0 }),
+  paintedWood:  (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.70, metalness: 0 }),
+  blackMetal:   () => new THREE.MeshStandardMaterial({ color: 0x1E1D1C, roughness: 0.55, metalness: 0.40 }),
+  brushedMetal: () => new THREE.MeshStandardMaterial({ color: 0xA68B5E, roughness: 0.45, metalness: 0.75 }),
+  polishedMetal:() => new THREE.MeshStandardMaterial({ color: 0xC4BFB6, roughness: 0.25, metalness: 0.85 }),
+  concrete:     () => new THREE.MeshStandardMaterial({ color: 0xB8B2A6, roughness: 0.94, metalness: 0 }),
+  stone:        () => new THREE.MeshStandardMaterial({ color: 0xDDD5C5, roughness: 0.88, metalness: 0 }),
+  marble:       () => new THREE.MeshStandardMaterial({ color: 0xE8E3D7, roughness: 0.35, metalness: 0.02 }),
+  glass:        () => new THREE.MeshPhysicalMaterial({ color: 0xF0EEE9, roughness: 0.12, transparent: true, opacity: 0.28, metalness: 0.02, transmission: 0.55, clearcoat: 0.5 }),
+  fabric:       (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.95, metalness: 0 }),
+  leather:      (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.68, metalness: 0.02 }),
+  plaster:      () => new THREE.MeshStandardMaterial({ color: 0xFAF7F0, roughness: 0.96, metalness: 0 }),
+  ceramic:      (hex = 0xFAF7F0) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35, metalness: 0.02 }),
+  foliage:      () => new THREE.MeshStandardMaterial({ color: 0x3A543E, roughness: 0.85, metalness: 0 }),
 };
 
 // ========== I18N ==========
@@ -172,7 +172,7 @@ function applyLanguage(lang, opts = {}) {
 const state = {
   view: 'perspective',
   template: 'cafe',
-  brandColor: '#17B6C4',
+  brandColor: '#C85A32',
   fireSafety: false,
   selectedItem: null,      // catalog key currently armed for placement
   activeItem: null,        // placed item currently selected (for rotate/delete)
@@ -512,8 +512,8 @@ renderer.domElement.addEventListener('wheel', (e) => {
 function makeSkyDome() {
   const skyGeo = new THREE.SphereGeometry(90, 24, 16);
   const uniforms = {
-    topColor: { value: new THREE.Color(0xBFD4E8) },
-    bottomColor: { value: new THREE.Color(0xF3ECDD) },
+    topColor: { value: new THREE.Color(0xD4DFEC) },
+    bottomColor: { value: new THREE.Color(0xF5EFE6) },
     offset: { value: 8 },
     exponent: { value: 0.6 },
   };
@@ -543,13 +543,13 @@ function makeSkyDome() {
 }
 const skyDome = makeSkyDome();
 scene.add(skyDome);
-scene.fog = new THREE.Fog(0xEFE7D6, 26, 82);
+scene.fog = new THREE.Fog(0xF5EFE6, 42, 140);
 
 // ========== LIGHTING ==========
-const ambient = new THREE.AmbientLight(0xfff5e8, 0.55);
+const ambient = new THREE.AmbientLight(0xfff8ee, 0.65);
 scene.add(ambient);
 
-const sunLight = new THREE.DirectionalLight(0xfff0d5, 1.05);
+const sunLight = new THREE.DirectionalLight(0xfff2dd, 1.15);
 sunLight.position.set(9, 16, 7);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.width = 2048;
@@ -564,10 +564,10 @@ sunLight.shadow.bias = -0.0005;
 sunLight.shadow.radius = 4;
 scene.add(sunLight);
 
-const hemiLight = new THREE.HemisphereLight(0xcfe0ee, 0xc4b394, 0.45);
+const hemiLight = new THREE.HemisphereLight(0xD4DFEC, 0xF5EFE6, 0.45);
 scene.add(hemiLight);
 
-const fillLight = new THREE.DirectionalLight(0xc4b394, 0.25);
+const fillLight = new THREE.DirectionalLight(0xD8D1C5, 0.28);
 fillLight.position.set(-6, 5, -4);
 scene.add(fillLight);
 
@@ -576,8 +576,8 @@ const ROOM_W = 12, ROOM_D = 10, ROOM_H = 3.4;
 const roomGroup = new THREE.Group();
 scene.add(roomGroup);
 
-// Floor
-const floorMat = new THREE.MeshStandardMaterial({ color: 0xE8DCC4, roughness: 0.88, metalness: 0 });
+// Floor — Honed Travertine Stone
+const floorMat = new THREE.MeshStandardMaterial({ color: 0xE5DFD5, roughness: 0.88, metalness: 0 });
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), floorMat);
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
@@ -586,9 +586,9 @@ roomGroup.add(floor);
 
 // Optional planning grid — off by default, toggled with the toolbar/'G' key.
 // 0.5m spacing reads clearly at interior scale without cluttering the wood floor.
-const planningGrid = new THREE.GridHelper(Math.max(ROOM_W, ROOM_D), Math.max(ROOM_W, ROOM_D) * 2, 0x4A5568, 0x4A5568);
+const planningGrid = new THREE.GridHelper(Math.max(ROOM_W, ROOM_D), Math.max(ROOM_W, ROOM_D) * 2, 0x9E9B93, 0xD4CEC3);
 planningGrid.material.transparent = true;
-planningGrid.material.opacity = 0.16;
+planningGrid.material.opacity = 0.22;
 planningGrid.position.y = 0.012;
 planningGrid.visible = false;
 roomGroup.add(planningGrid);
@@ -599,9 +599,9 @@ function toggleGrid(force) {
   if (btn) btn.classList.toggle('active', planningGrid.visible);
 }
 
-// Floor plank lines (subtle wood pattern)
+// Floor plank lines (subtle joint pattern)
 const plankGroup = new THREE.Group();
-const plankMat = new THREE.LineBasicMaterial({ color: 0xb8a88a, transparent: true, opacity: 0.18 });
+const plankMat = new THREE.LineBasicMaterial({ color: 0xC8BFB0, transparent: true, opacity: 0.25 });
 for (let i = -ROOM_D/2; i <= ROOM_D/2; i += 0.4) {
   const geom = new THREE.BufferGeometry().setFromPoints([
     new THREE.Vector3(-ROOM_W/2, 0.002, i),
@@ -611,8 +611,8 @@ for (let i = -ROOM_D/2; i <= ROOM_D/2; i += 0.4) {
 }
 roomGroup.add(plankGroup);
 
-// Walls
-const wallMat = new THREE.MeshStandardMaterial({ color: 0xF5F1EA, roughness: 0.95 });
+// Walls — Gallery Plaster
+const wallMat = new THREE.MeshStandardMaterial({ color: 0xFAF7F0, roughness: 0.96 });
 
 const wallBack = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, ROOM_H, 0.15), wallMat);
 wallBack.position.set(0, ROOM_H/2, -ROOM_D/2);
@@ -634,15 +634,15 @@ wallFrontStub.castShadow = true; wallFrontStub.receiveShadow = true;
 roomGroup.add(wallFrontStub);
 
 const canopy = new THREE.Mesh(
-  new THREE.BoxGeometry(1.6, 0.08, 2.2),
-  new THREE.MeshStandardMaterial({ color: 0x9AA0A6, roughness: 0.32, metalness: 0.85 })
+  new THREE.BoxGeometry(1.5, 0.08, 2.0),
+  new THREE.MeshStandardMaterial({ color: 0xC9C2B4, roughness: 0.72, metalness: 0.08 })
 );
 canopy.position.set(ROOM_W/2 + 0.7, ROOM_H - 0.35, 3.6);
 canopy.castShadow = true;
 roomGroup.add(canopy);
 // Slim support rods under the canopy — a floating flat slab reads as
 // unfinished; two thin struts anchor it back to the facade convincingly.
-const canopyStrutMat = new THREE.MeshStandardMaterial({ color: 0x9AA0A6, roughness: 0.32, metalness: 0.85 });
+const canopyStrutMat = new THREE.MeshStandardMaterial({ color: 0x8E8A80, roughness: 0.55, metalness: 0.35 });
 [-0.9, 0.9].forEach(dz => {
   const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 8), canopyStrutMat);
   strut.rotation.z = Math.PI / 2.6;
@@ -744,8 +744,8 @@ function setRoomFinish(floorColor) {
 }
 
 // ========== CITY ENVIRONMENT ==========
-// A stylized low-poly block surrounding the storefront: sidewalk, street, buildings,
-// trees, lamps, benches and a couple of slow-moving cars. Built once, geometry-light.
+// A still, low-poly block surrounding the storefront: sidewalk, street, buildings,
+// trees, lamps and benches. Built once, geometry-light, as muted context.
 const cityGroup = new THREE.Group();
 scene.add(cityGroup);
 
@@ -823,10 +823,10 @@ function makeWindowTexture(base, lit, cols = 3) {
 // architectural families, each with its own roof, ground-floor treatment, and entrance language —
 // so buildings read as different building *types*, not the same box in a different color.
 const BUILDING_FAMILIES = {
-  office:      { roof: 'parapet',   entrance: 'canopy_glass', ground: 'glazed_band',  signColor: 0x1F3A56 },
-  civic:       { roof: 'cornice',   entrance: 'portico',      ground: 'stone_base',   signColor: 0x2A4A6B },
-  library:     { roof: 'cornice',   entrance: 'portico',      ground: 'stone_base',   signColor: 0x2A4A6B },
-  culture:     { roof: 'cornice',   entrance: 'portico',      ground: 'stone_base',   signColor: 0x5B4A8C },
+  office:      { roof: 'parapet',   entrance: 'canopy_glass', ground: 'glazed_band',  signColor: 0x4A5658 },
+  civic:       { roof: 'cornice',   entrance: 'portico',      ground: 'stone_base',   signColor: 0x56615F },
+  library:     { roof: 'cornice',   entrance: 'portico',      ground: 'stone_base',   signColor: 0x56615F },
+  culture:     { roof: 'cornice',   entrance: 'portico',      ground: 'stone_base',   signColor: 0x6E6258 },
   // Roof changed from 'parapet' (flat) to 'mansard' (pitched pyramidal) —
   // residential buildings are the majority of every district's street
   // frontage, so this is what actually shifts the city's skyline from
@@ -834,12 +834,12 @@ const BUILDING_FAMILIES = {
   // row-house streetscape the reference shows. Same warm-brown roof
   // material as hospitality, entrance/ground untouched.
   residential: { roof: 'mansard',   entrance: 'stoop',        ground: 'plain',        signColor: null },
-  hospitality: { roof: 'mansard',   entrance: 'canopy_warm',  ground: 'glazed_band',  signColor: 0xB8860B },
-  retail:      { roof: 'shopfront', entrance: 'awning',       ground: 'storefront',   signColor: 0x17B6C4 },
+  hospitality: { roof: 'mansard',   entrance: 'canopy_warm',  ground: 'glazed_band',  signColor: 0x9A7B52 },
+  retail:      { roof: 'shopfront', entrance: 'awning',       ground: 'storefront',   signColor: 0x6F7D78 },
   workshop:    { roof: 'sawtooth',  entrance: 'roller_door',  ground: 'plain',        signColor: null },
-  education:   { roof: 'parapet',   entrance: 'portico',      ground: 'band_windows', signColor: 0x4A6741 },
+  education:   { roof: 'parapet',   entrance: 'portico',      ground: 'band_windows', signColor: 0x66705F },
   // Also switched to a pitched roof for the same reason as residential.
-  'mixed-use': { roof: 'mansard',   entrance: 'canopy_glass', ground: 'storefront',   signColor: 0x899CA8 },
+  'mixed-use': { roof: 'mansard',   entrance: 'canopy_glass', ground: 'storefront',   signColor: 0x7E8783 },
 };
 function resolveBuildingFamily(type) {
   const key = (type || '').toLowerCase().replace(/\s+/g, '-');
@@ -1008,7 +1008,7 @@ function makeBuilding(w, h, d, baseColor, litRatio, type = 'office') {
   // ---- Ground floor treatment ----
   const groundH = Math.min(2.6, floorH * 0.94);
   if (family.ground === 'glazed_band' || family.ground === 'storefront') {
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x203040, roughness: 0.15, metalness: 0.35, transparent: true, opacity: 0.88 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x3D4645, roughness: 0.28, metalness: 0.18, transparent: true, opacity: 0.88 });
     const band = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, groundH * 0.72, 0.06), glassMat);
     band.position.set(0, groundH / 2 + 0.05, d / 2 + 0.02);
     g.add(band);
@@ -1025,14 +1025,14 @@ function makeBuilding(w, h, d, baseColor, litRatio, type = 'office') {
     base.receiveShadow = true;
     g.add(base);
   } else if (family.ground === 'band_windows') {
-    const bandGlass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, groundH * 0.32, 0.05), new THREE.MeshStandardMaterial({ color: 0x9DBFCB, roughness: 0.3, metalness: 0.1, transparent: true, opacity: 0.85 }));
+    const bandGlass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, groundH * 0.32, 0.05), new THREE.MeshStandardMaterial({ color: 0xA7B0AC, roughness: 0.35, metalness: 0.08, transparent: true, opacity: 0.85 }));
     bandGlass.position.set(0, groundH * 0.55, d / 2 + 0.02);
     g.add(bandGlass);
   }
 
   // ---- Entrance ----
   if (family.entrance === 'canopy_glass' || family.entrance === 'canopy_warm') {
-    const canopyColor = family.entrance === 'canopy_warm' ? 0xB8860B : 0x41536B;
+    const canopyColor = family.entrance === 'canopy_warm' ? 0x9A7B52 : 0x5B6668;
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.36, 0.06, 0.9), new THREE.MeshStandardMaterial({ color: canopyColor, roughness: 0.4, metalness: 0.3 }));
     canopy.position.set(0, 2.15, d / 2 + 0.5);
     canopy.castShadow = true;
@@ -1108,7 +1108,7 @@ function createHouse(opts) {
   }
 
   // Windows — a simple grid on the front facade, styled per floor
-  const winMat = new THREE.MeshStandardMaterial({ color: 0xBFE0EE, roughness: 0.15, metalness: 0.1, emissive: 0x8FB8CC, emissiveIntensity: 0.35 });
+  const winMat = new THREE.MeshStandardMaterial({ color: 0xAEB8B5, roughness: 0.32, metalness: 0.06, emissive: 0xB8A98F, emissiveIntensity: 0.08 });
   const frameMat = new THREE.MeshStandardMaterial({ color: o.windowStyle === 'shutters' ? 0x6B4A3A : 0x2A2826, roughness: 0.7 });
   const winCols = o.width > 5 ? 3 : 2;
   for (let f = 0; f < o.floors; f++) {
@@ -1272,45 +1272,6 @@ function makeOutdoorBenchMesh() {
   return g;
 }
 
-function makeCar(color, type = 'sedan') {
-  const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.4 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0xCFE3F0, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1A1A1A, roughness: 0.8 });
-  const lightMat = new THREE.MeshStandardMaterial({ color: 0xFFF3D0, emissive: 0xFFE9A8, emissiveIntensity: 0.8 });
-
-  let bw = 1.9, bh = 0.42, bd = 0.9, wheelBase = 0.65;
-  if (type === 'compact') { bw = 1.5; bh = 0.4; bd = 0.82; wheelBase = 0.5; }
-  if (type === 'van') { bw = 2.1; bh = 0.62; bd = 0.98; wheelBase = 0.75; }
-  if (type === 'taxi') { bw = 1.9; bh = 0.42; bd = 0.9; wheelBase = 0.65; }
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bodyMat);
-  body.position.y = bh * 0.85; body.castShadow = true; g.add(body);
-
-  if (type === 'van') {
-    const cargo = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.62, 0.5, bd * 0.98), bodyMat);
-    cargo.position.set(-bw * 0.12, bh * 0.85 + 0.5, 0); cargo.castShadow = true; g.add(cargo);
-  } else {
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.52, 0.32, bd * 0.9), glassMat);
-    cabin.position.set(-bw * 0.05, bh * 0.85 + 0.34, 0); cabin.castShadow = true; g.add(cabin);
-  }
-  if (type === 'taxi') {
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.14), new THREE.MeshStandardMaterial({ color: 0xF2C230, emissive: 0xF2C230, emissiveIntensity: 0.4 }));
-    sign.position.set(-bw * 0.05, bh * 0.85 + 0.55, 0); g.add(sign);
-  }
-  // Headlights
-  [-1, 1].forEach(side => {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.16), lightMat);
-    lamp.position.set(bw/2 - 0.01, bh * 0.7, side * bd * 0.3);
-    g.add(lamp);
-  });
-  [[-wheelBase, -bd*0.46], [wheelBase, -bd*0.46], [-wheelBase, bd*0.46], [wheelBase, bd*0.46]].forEach(([x,z]) => {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.16, 12), wheelMat);
-    w.rotation.z = Math.PI/2; w.position.set(x, 0.17, z); g.add(w);
-  });
-  return g;
-}
-
 function makeTrashBin() {
   const g = new THREE.Group();
   const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.6, metalness: 0.3 }));
@@ -1395,7 +1356,7 @@ for (let i = 0; i < 6; i++) {
 }
 
 // Perimeter buildings — beyond the street, wrapping the back of the block (commercial/office massing)
-const buildingColors = [0xC9BBA0, 0xB6A488, 0x9FADB8, 0xC2967A, 0xA9A79A, 0xB3907C];
+const buildingColors = [0xC9BBA0, 0xB6A488, 0xA8ADA8, 0xB59B87, 0xA9A79A, 0xB3907C];
 const buildingSpecs = [
   [STREET_X + 4.2, -10, 3.4, 6.5, 3.2],
   [STREET_X + 4.6, -3, 3.6, 8.5, 3.0],
@@ -1419,7 +1380,7 @@ const houseSpecs = [
   // House A — modern minimalist: flat roof, garage, wide glazing
   { x: -14.5, z: -9, opts: { width: 5.0, depth: 5.4, floors: 1, roofType: 'flat', wallColor: 0xEDEAE2, windowStyle: 'plain', garage: true, garden: true, entranceStyle: 'plain' } },
   // House B — Mediterranean: warm walls, tiled hip roof, shutters
-  { x: -14.5, z: -2.5, opts: { width: 4.6, depth: 4.8, floors: 2, roofType: 'hip', wallColor: 0xE0C49A, roofColor: 0xB05B3A, windowStyle: 'shutters', balcony: true, garden: true } },
+  { x: -14.5, z: -2.5, opts: { width: 4.6, depth: 4.8, floors: 2, roofType: 'hip', wallColor: 0xE0C49A, roofColor: 0x8E6A55, windowStyle: 'shutters', balcony: true, garden: true } },
   // House C — contemporary townhouse: narrow, 2 floors, balcony + garage
   { x: -14.5, z: 3.5, opts: { width: 3.6, depth: 5.2, floors: 2, roofType: 'flat', wallColor: 0xD8D2C4, windowStyle: 'plain', balcony: true, garage: true, garden: false, fence: true } },
   // House D — luxury villa: larger footprint, 3 floors, terrace
@@ -1474,22 +1435,9 @@ lampSpots.forEach(([x, z]) => {
   leaf.position.set(x, 0.55, z); leaf.castShadow = true; cityGroup.add(leaf);
 });
 
-// Cars — drive back and forth along the street, with a couple of body variants
-const cars = [
-  { mesh: makeCar(0x8B4A3F, 'sedan'), z: -14, speed: 1.6, dir: 1, base: 1.4 },
-  { mesh: makeCar(0x3F5A78, 'compact'), z: 6, speed: 1.1, dir: -1, base: 1.4 },
-  { mesh: makeCar(0xC7A93F, 'taxi'), z: -4, speed: 1.3, dir: 1, base: -1.1 },
-];
-const commercialVan = { mesh: makeCar(0xB6B0A2, 'van'), z: 10, speed: 0.9, dir: -1, base: -1.1 };
-cars.forEach(c => {
-  c.mesh.position.set(STREET_X + c.base, 0, c.z);
-  c.mesh.rotation.y = c.dir > 0 ? -Math.PI/2 : Math.PI/2;
-  cityGroup.add(c.mesh);
-});
-commercialVan.mesh.position.set(STREET_X + commercialVan.base, 0, commercialVan.z);
-commercialVan.mesh.rotation.y = commercialVan.dir > 0 ? -Math.PI/2 : Math.PI/2;
-commercialVan.mesh.visible = false;
-cityGroup.add(commercialVan.mesh);
+// The street is deliberately still: no simulated traffic or pedestrians.
+// The surrounding blocks read as a quiet architectural maquette, so the
+// project itself remains the clear subject of the city view.
 
 // Street furniture — trash bins, a bike rack, utility boxes
 [[STREET_X - 1.1, -6.5], [STREET_X - 1.1, 2], [-8.6, -3.5]].forEach(([x, z]) => {
@@ -1512,64 +1460,30 @@ function setCityVisible(v) {
   skyDome.visible = v;
 }
 
-// Template-reactive neighborhood: swap the street's mood based on the selected
-// scenario category, without rebuilding geometry.
+// One pass over the surrounding block to pull the context toward the same
+// plaster/travertine register as the room. Only solid colours are touched —
+// textured facades keep their window maps, and MeshBasicMaterial overlays
+// (build plots, road markings) stay untouched so they remain legible cues.
+function muteContextPalette(root, amount = 0.3) {
+  const seen = new Set();
+  root.traverse((obj) => {
+    const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+    mats.forEach((m) => {
+      if (!m || !m.color || m.isMeshBasicMaterial || seen.has(m.uuid)) return;
+      seen.add(m.uuid);
+      if (m.map) return;
+      const hsl = { h: 0, s: 0, l: 0 };
+      m.color.getHSL(hsl);
+      if (hsl.s > 0.03) m.color.setHSL(hsl.h, hsl.s * (1 - amount), Math.min(0.9, hsl.l + 0.02));
+    });
+  });
+}
+
+// Template-reactive neighborhood: the surrounding blocks stay present in
+// every scenario (they read naturally from any angle) while the room itself
+// is what changes. No moving street life is spawned here.
 function updateCityForTemplate(category) {
-  const busy = category === 'Commercial' || category === 'Hospitality';
-  commercialVan.mesh.visible = busy;
-  // Quieter residential streets: fewer pedestrians, cars idle slower
-  const quiet = category === 'Residential';
-  npcs.forEach((p, i) => { p.visible = quiet ? i % 2 === 0 : true; });
-  cars.forEach(c => { c.speedMul = quiet ? 0.55 : 1; });
-  housesGroup.visible = true; // houses always present — they read naturally from any angle
-}
-
-// ========== NPCs — pedestrians on the sidewalk loop ==========
-const npcColors = [0xC75D3F, 0x3F6B5C, 0x5B4A8C, 0x2A4A6B, 0xA8485E, 0xD49B3B, 0x4A4744, 0x6B8E4E];
-function makePerson(colorIdx) {
-  const g = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: 0xE0B08C, roughness: 0.8 });
-  const cloth = new THREE.MeshStandardMaterial({ color: npcColors[colorIdx % npcColors.length], roughness: 0.85 });
-  const pants = new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.8 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.42, 4, 8), cloth);
-  body.position.y = 0.98; body.castShadow = true; g.add(body);
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.55, 8), pants);
-  legs.position.y = 0.42; legs.castShadow = true; g.add(legs);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), skin);
-  head.position.y = 1.34; head.castShadow = true; g.add(head);
-  g.userData.legs = legs;
-  return g;
-}
-
-const NPC_PATH = [
-  new THREE.Vector3(7.4, 0, -9), new THREE.Vector3(7.4, 0, 9),
-  new THREE.Vector3(-8.2, 0, 9), new THREE.Vector3(-8.2, 0, -9),
-];
-function pathPoint(t) {
-  const segs = NPC_PATH.length;
-  const normalized = Number.isFinite(t) ? ((t % 1) + 1) % 1 : 0;
-  const f = normalized * segs;
-  const i = Math.min(segs - 1, Math.max(0, Math.floor(f)));
-  const frac = f - i;
-  const a = NPC_PATH[i] || NPC_PATH[0];
-  const b = NPC_PATH[(i + 1) % segs] || NPC_PATH[0];
-  return new THREE.Vector3().lerpVectors(a, b, frac);
-}
-const npcs = [];
-const NPC_COUNT = 8;
-for (let i = 0; i < NPC_COUNT; i++) {
-  const p = makePerson(i);
-  const scale = 0.92 + Math.random() * 0.16;
-  p.scale.setScalar(scale);
-  p.userData.t = i / NPC_COUNT;
-  p.userData.speed = 0.009 + Math.random() * 0.009;
-  p.userData.bobPhase = Math.random() * Math.PI * 2;
-  p.userData.pauseTimer = 4 + Math.random() * 8;
-  p.userData.paused = false;
-  const start = pathPoint(p.userData.t);
-  p.position.copy(start);
-  cityGroup.add(p);
-  npcs.push(p);
+  housesGroup.visible = true;
 }
 
 // ========== ZKR CITY — DISTRICTS, ENTITY DATA & LIVING SYSTEMS ==========
@@ -1580,8 +1494,6 @@ cityGroup.add(zkrCityGroup);
 const cityEntities = [];
 const cityPickables = [];
 const cityBuildPlots = [];
-const cityTraffic = [];
-const cityWalkers = [];
 const cityWindowMaterials = [];
 let citySelectionHelper = null;
 let citySelectionAnchor = null; // mesh world position captured at selection time, for cheap per-frame following
@@ -1592,17 +1504,6 @@ const CITY_DISTRICTS = [
   { id: 'maker', name: 'Makers Yard', code: 'M-02', type: 'Studios + market', center: [-30, -28], color: 0xB87545, activity: 'Market stalls and workshop shift' },
   { id: 'canal', name: 'Canal Quarter', code: 'Q-03', type: 'Residential', center: [-30, 27], color: 0x6E8C74, activity: 'School walk and canal promenade' },
   { id: 'garden', name: 'Garden Loop', code: 'G-04', type: 'Park + hospitality', center: [30, 27], color: 0xB69A5B, activity: 'Park activity and evening dining' },
-];
-
-const RESIDENT_PROFILES = [
-  { name: 'Amina Ali', role: 'Retail curator', activity: 'Opening the Makers Market', district: 'Makers Yard', status: 'Walking' },
-  { name: 'Jules Park', role: 'Urban gardener', activity: 'Tending Garden Loop beds', district: 'Garden Loop', status: 'Working' },
-  { name: 'Noah Stein', role: 'Civic analyst', activity: 'Arriving at Civic Core', district: 'Civic Core', status: 'Commuting' },
-  { name: 'Mara Bell', role: 'Resident architect', activity: 'Reviewing a Canal Quarter permit', district: 'Canal Quarter', status: 'Meeting' },
-  { name: 'Theo Reed', role: 'Barista', activity: 'Starting the Canal House morning shift', district: 'Canal Quarter', status: 'Working' },
-  { name: 'Aya Morita', role: 'Gallery host', activity: 'Setting the civic gallery display', district: 'Civic Core', status: 'Preparing' },
-  { name: 'Iris Quinn', role: 'Student', activity: 'Crossing to the library plaza', district: 'Garden Loop', status: 'Walking' },
-  { name: 'Ren Okafor', role: 'Courier', activity: 'Delivering to Makers Yard', district: 'Makers Yard', status: 'On route' },
 ];
 
 const CITY_BUILD_CATALOG = {
@@ -1623,7 +1524,7 @@ function addCityRoad(x, z, width, depth, tier = 'secondary') {
   const isPrimary = tier === 'primary';
   const road = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ color: isPrimary ? 0x212C3A : 0x2C3A4C, roughness: isPrimary ? 0.82 : 0.92 })
+    new THREE.MeshStandardMaterial({ color: isPrimary ? 0x8E877A : 0x9B9386, roughness: isPrimary ? 0.9 : 0.96 })
   );
   road.rotation.x = -Math.PI / 2;
   road.position.set(x, -0.028, z);
@@ -1637,8 +1538,8 @@ function addCityRoad(x, z, width, depth, tier = 'secondary') {
     // Arterial marking language: a solid double centerline (the spine
     // carries through-traffic and shouldn't read as casually crossable)
     // plus tighter, brighter dashed lane lines either side of it.
-    const centerMat = new THREE.MeshBasicMaterial({ color: 0xE8C558, transparent: true, opacity: 0.75 });
-    const laneMat = new THREE.MeshBasicMaterial({ color: 0xE2D7BE, transparent: true, opacity: 0.62 });
+    const centerMat = new THREE.MeshBasicMaterial({ color: 0xE6DCC6, transparent: true, opacity: 0.55 });
+    const laneMat = new THREE.MeshBasicMaterial({ color: 0xE6DCC6, transparent: true, opacity: 0.45 });
     const centerGap = 0.16;
     [-centerGap, centerGap].forEach(offset => {
       const line = new THREE.Mesh(
@@ -1665,7 +1566,7 @@ function addCityRoad(x, z, width, depth, tier = 'secondary') {
   } else {
     // Secondary/local street: the original sparse single dashed centerline —
     // unchanged from before, so existing district streets keep their look.
-    const ruleMat = new THREE.MeshBasicMaterial({ color: 0xE2D7BE, transparent: true, opacity: 0.56 });
+    const ruleMat = new THREE.MeshBasicMaterial({ color: 0xE6DCC6, transparent: true, opacity: 0.42 });
     for (let i = -extent / 2 + 2; i < extent / 2; i += 3.4) {
       const dash = new THREE.Mesh(new THREE.PlaneGeometry(isVertical ? 0.14 : 1.2, isVertical ? 1.2 : 0.14), ruleMat);
       dash.rotation.x = -Math.PI / 2;
@@ -1681,7 +1582,7 @@ function addCityRoad(x, z, width, depth, tier = 'secondary') {
 // park instance: cheaper (fewer GPU resources, matters more as more parks
 // are added later) and gives the lawn actual visual texture instead of a
 // flat green plane.
-const grassNoiseTex = makeSurfaceNoiseTexture(0x6D825A, { density: 1600, alpha: 0.06 });
+const grassNoiseTex = makeSurfaceNoiseTexture(0x7B8468, { density: 1600, alpha: 0.06 });
 grassNoiseTex.repeat.set(6, 6);
 const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassNoiseTex, roughness: 1 });
 
@@ -1765,13 +1666,13 @@ function addAtelierParcel() {
   const atelier = makeBuilding(6.7, 5.3, 5.5, 0xC9A876, 0.56, 'hospitality');
   atelier.position.set(x, 0, z);
   zkrCityGroup.add(atelier);
-  const datum = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.16), new THREE.MeshStandardMaterial({ color: 0x17B6C4, roughness: 0.58, metalness: 0.24 }));
+  const datum = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.16), new THREE.MeshStandardMaterial({ color: 0xC85A32, roughness: 0.7, metalness: 0.08 }));
   datum.position.set(x, 2.0, z + 2.82);
   zkrCityGroup.add(datum);
   const portal = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.2, 0.13), new THREE.MeshStandardMaterial({ color: 0xD8D0BF, roughness: 0.78 }));
   portal.position.set(x, 1.1, z + 2.82);
   zkrCityGroup.add(portal);
-  const marker = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.44, 0.16), new THREE.MeshStandardMaterial({ color: 0x17B6C4, roughness: 0.48, metalness: 0.2 }));
+  const marker = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.44, 0.16), new THREE.MeshStandardMaterial({ color: 0xC85A32, roughness: 0.68, metalness: 0.06 }));
   marker.position.set(x - 2.25, 2.55, z + 2.84);
   zkrCityGroup.add(marker);
   return registerCityEntity(atelier, {
@@ -1997,73 +1898,16 @@ function buildDistricts() {
 }
 
 function createBuildPlot(id, x, z) {
-  const mat = new THREE.MeshBasicMaterial({ color: 0x17B6C4, transparent: true, opacity: 0.16, side: THREE.DoubleSide });
+  const mat = new THREE.MeshBasicMaterial({ color: 0xC85A32, transparent: true, opacity: 0.14, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 5.8), mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, 0.012, z);
   mesh.userData.cityBuildPlot = { id, x, z, occupied: false };
-  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(6.6, 5.8)), new THREE.LineBasicMaterial({ color: 0x17B6C4, transparent: true, opacity: 0.9 }));
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(6.6, 5.8)), new THREE.LineBasicMaterial({ color: 0xC85A32, transparent: true, opacity: 0.85 }));
   outline.rotation.x = -Math.PI / 2;
   outline.position.copy(mesh.position); outline.position.y += 0.01;
   zkrCityGroup.add(mesh, outline);
   cityBuildPlots.push({ mesh, outline, ...mesh.userData.cityBuildPlot });
-}
-
-function addCityTraffic() {
-  // The spine route is a closed loop cars follow via loopPathPoint. It was
-  // previously two straight lanes at z=-3.1/+3.1 spanning the full x range,
-  // which is symmetric around the origin and therefore drove straight
-  // through the Atelier parcel (x:[-6,6], z:[-5,5]) — the reported bug.
-  // Fixed by adding a rectangular notch on each lane between x=-8 and x=8
-  // (2 units of clearance past the parcel's walls on both sides) so both
-  // lanes detour around the building instead of through it, while the rest
-  // of the loop is untouched.
-  const spineRoute = [
-    new THREE.Vector3(-68,0,-3.1), new THREE.Vector3(-8,0,-3.1),
-    new THREE.Vector3(-8,0,-8),    new THREE.Vector3(8,0,-8),
-    new THREE.Vector3(8,0,-3.1),   new THREE.Vector3(68,0,-3.1),
-    new THREE.Vector3(68,0,3.1),   new THREE.Vector3(8,0,3.1),
-    new THREE.Vector3(8,0,8),      new THREE.Vector3(-8,0,8),
-    new THREE.Vector3(-8,0,3.1),   new THREE.Vector3(-68,0,3.1),
-  ];
-  const canalRoute = [new THREE.Vector3(-52,0,25.8), new THREE.Vector3(-8,0,25.8), new THREE.Vector3(-8,0,28.2), new THREE.Vector3(-52,0,28.2)];
-  [[0x587A9B,'sedan',0.05,1.7], [0xB87343,'compact',0.30,1.2], [0xC9A645,'taxi',0.58,1.45], [0xA9ABA9,'van',0.78,1.0], [0x5D7867,'sedan',0.88,1.5]].forEach(([color,type,progress,speed], i) => {
-    const mesh = makeCar(color, type); mesh.position.y = 0; zkrCityGroup.add(mesh);
-    cityTraffic.push({ mesh, route: i >= 3 ? canalRoute : spineRoute, progress, speed, direction: i % 2 ? -1 : 1 });
-  });
-}
-
-function loopPathPoint(points, t) {
-  const total = points.length;
-  const safe = ((t % 1) + 1) % 1;
-  const pos = safe * total;
-  const index = Math.floor(pos) % total;
-  return new THREE.Vector3().lerpVectors(points[index], points[(index + 1) % total], pos - Math.floor(pos));
-}
-
-function seedCityResidents() {
-  const routeA = [new THREE.Vector3(-47,0,-35), new THREE.Vector3(-11,0,-35), new THREE.Vector3(-11,0,-19), new THREE.Vector3(-47,0,-19)];
-  const routeB = [new THREE.Vector3(13,0,19), new THREE.Vector3(46,0,19), new THREE.Vector3(46,0,37), new THREE.Vector3(13,0,37)];
-  RESIDENT_PROFILES.forEach((profile, index) => {
-    const person = makePerson(index + 2);
-    person.scale.setScalar(0.88 + (index % 3) * 0.07);
-    person.userData.walkRoute = index % 2 ? routeA : routeB;
-    person.userData.walkT = index / RESIDENT_PROFILES.length;
-    person.userData.walkSpeed = 0.010 + (index % 4) * 0.002;
-    person.userData.bobPhase = index * 0.8;
-    person.userData.cityEntity = { mesh: person, kind: 'person', ...profile };
-    const start = loopPathPoint(person.userData.walkRoute, person.userData.walkT);
-    person.position.copy(start);
-    zkrCityGroup.add(person);
-    cityEntities.push(person.userData.cityEntity);
-    cityPickables.push(person);
-    cityWalkers.push(person);
-  });
-  npcs.forEach((person, index) => {
-    const profile = RESIDENT_PROFILES[index % RESIDENT_PROFILES.length];
-    person.userData.cityEntity = { mesh: person, kind: 'person', ...profile };
-    cityPickables.push(person);
-  });
 }
 
 function constructCityBuilding(plot, key = state.cityBuildType) {
@@ -2071,6 +1915,7 @@ function constructCityBuilding(plot, key = state.cityBuildType) {
   const spec = CITY_BUILD_CATALOG[key] || CITY_BUILD_CATALOG.mixedUse;
   const building = makeBuilding(spec.width, spec.floors * 2.65, spec.depth, spec.color, 0.34, spec.type);
   building.position.set(plot.x, 0, plot.z);
+  muteContextPalette(building, 0.3);
   zkrCityGroup.add(building);
   registerCityEntity(building, { kind: 'building', name: spec.label, district: 'Growth Plot', type: spec.type, floors: spec.floors, residents: spec.residents, value: spec.value, status: 'New build' });
   plot.occupied = true;
@@ -2139,7 +1984,7 @@ function selectCityEntity(entity) {
   disposeSelectionMarker(citySelectionHelper);
   const box = new THREE.Box3().setFromObject(entity.mesh);
   citySelectionAnchor = entity.mesh.position.clone();
-  citySelectionHelper = buildSiteSelectionMarker(box, 0x17B6C4);
+  citySelectionHelper = buildSiteSelectionMarker(box, 0xC85A32);
   scene.add(citySelectionHelper);
   const isPerson = entity.kind === 'person';
   const isAtelier = entity.name === 'ZKR Atelier';
@@ -2163,36 +2008,40 @@ function updateCityInterface() {
   const residents = buildings.reduce((total, entity) => total + (entity.residents || 0), 0);
   const value = state.cityValueBase + buildings.reduce((total, entity) => total + (entity.value || 0), 0);
   const night = state.cityTime < 6.25 || state.cityTime >= 18.5;
-  const activity = Math.round((night ? 38 : 74) + Math.sin(state.cityTime * 0.8) * 7 + cityWalkers.length * 0.35);
-  document.getElementById('cityPopulation').textContent = residents.toLocaleString();
-  document.getElementById('cityBuildingsCount').textContent = buildings.length;
-  document.getElementById('cityActivityPct').textContent = activity;
-  document.getElementById('cityActivityShort').textContent = `${activity}%`;
-  document.getElementById('panelPopulation').textContent = residents.toLocaleString();
-  document.getElementById('panelValue').textContent = `$${Math.round(value / 1000000)}M`;
-  document.getElementById('panelTraffic').textContent = `${cityTraffic.length + cars.length}`;
-  document.getElementById('panelCycle').textContent = night ? 'Night' : 'Day';
+  // Activity is a time-of-day model of the district, not a headcount: it
+  // stays legible now that the street has no moving pedestrian simulation.
+  const activity = Math.round((night ? 38 : 74) + Math.sin(state.cityTime * 0.8) * 7);
+  const setText = (id, text) => { const el = getEl(id); if (el) el.textContent = text; };
+  setText('cityPopulation', residents.toLocaleString());
+  setText('cityBuildingsCount', buildings.length);
+  setText('cityActivityPct', activity);
+  setText('cityActivityShort', `${activity}%`);
+  setText('panelPopulation', residents.toLocaleString());
+  setText('panelValue', `$${Math.round(value / 1000000)}M`);
+  setText('panelActivity', activity);
+  setText('panelCycle', night ? 'Night' : 'Day');
   const cityPhaseEl = getEl('cityPhase');
   if (cityPhaseEl) cityPhaseEl.textContent = night ? 'NIGHT / LIT' : 'DAY / ACTIVE';
   const hours = Math.floor(state.cityTime) % 24;
   const minutes = Math.floor((state.cityTime % 1) * 60).toString().padStart(2, '0');
-  document.getElementById('cityClock').textContent = `${hours.toString().padStart(2, '0')}:${minutes}`;
-  document.getElementById('cityModeBadge').textContent = state.cityScale === 'interior' ? 'Interior' : state.cityScale.toUpperCase();
-  document.getElementById('cityActivityList').innerHTML = CITY_DISTRICTS.slice(0, 3).map((district, index) => `<div class="city-activity"><i class="fa-solid ${index === 1 ? 'fa-person-walking' : 'fa-signal'}"></i><span><strong>${district.name}</strong> · ${district.activity}</span></div>`).join('');
+  setText('cityClock', `${hours.toString().padStart(2, '0')}:${minutes}`);
+  setText('cityModeBadge', state.cityScale === 'interior' ? 'Interior' : state.cityScale.toUpperCase());
+  const activityList = getEl('cityActivityList');
+  if (activityList) activityList.innerHTML = CITY_DISTRICTS.slice(0, 3).map((district, index) => `<div class="city-activity"><i class="fa-solid ${index === 1 ? 'fa-map-location-dot' : 'fa-signal'}"></i><span><strong>${district.name}</strong> · ${district.activity}</span></div>`).join('');
 }
 
 function renderCityDistricts() {
-  const strip = document.getElementById('cityDistrictStrip');
-  strip.innerHTML = CITY_DISTRICTS.map(district => `<button class="district-chip" data-district="${district.id}">${district.code} · ${district.name}</button>`).join('');
-  strip.querySelectorAll('button').forEach(button => button.addEventListener('click', () => focusDistrict(button.dataset.district)));
+  const list = document.getElementById('cityDistrictList');
+  if (!list) return;
+  list.innerHTML = CITY_DISTRICTS.map(district => `<button class="district-chip" data-district="${district.id}"><span>${district.code}</span>${district.name}</button>`).join('');
+  list.querySelectorAll('button').forEach(button => button.addEventListener('click', () => focusDistrict(button.dataset.district)));
 }
 
 buildDistricts();
 createBuildPlot('PLOT / 05', -18, 18);
 createBuildPlot('PLOT / 06', 18, -18);
 createBuildPlot('PLOT / 07', 48, 18);
-addCityTraffic();
-seedCityResidents();
+muteContextPalette(cityGroup, 0.3);
 updateCityInterface();
 renderCityDistricts();
 
@@ -3074,7 +2923,10 @@ container.addEventListener('click', (e) => {
         showToast('That spot overlaps something — pick a clear space', 'fa-ban');
         return;
       }
-      placeItem(state.selectedItem, hit.point);
+      const placed = placeItem(state.selectedItem, hit.point);
+      // Keep the furniture tool armed for rapid placement, but select the new
+      // piece so rotate/duplicate/delete work immediately after placing it.
+      if (placed) setActiveItem(placed);
     }
     return;
   }
@@ -3261,8 +3113,10 @@ function setItemRotationRad(item, rad) {
 }
 
 function duplicateActiveItem() {
-  if (!state.activeItem) { showToast('Select an item to duplicate', 'fa-clone'); return null; }
-  const src = state.activeItem;
+  // Match rotateSelected(): fall back to the most recently placed piece so the
+  // shortcut still works right after placing, before anything is selected.
+  const src = state.activeItem || state.placedItems[state.placedItems.length - 1];
+  if (!src) { showToast('Select an item to duplicate', 'fa-clone'); return null; }
   const item = placeItem(src.type, new THREE.Vector3(src.position.x + 0.7, 0, src.position.z + 0.7), src.rotation);
   if (item) { setActiveItem(item); showToast(`${item.name} duplicated`, 'fa-clone'); }
   return item;
@@ -4192,6 +4046,8 @@ function updateBreadcrumb() {
   else if (state.view === 'top') viewLabel = t('breadcrumb.floor');
   if (ws.mode === 'inspect') viewLabel = 'Inspection';
   trail.textContent = `ZKR CITY / ${district} / ${projectName.toUpperCase()} / ${viewLabel.toUpperCase()}`;
+  const sheetName = document.getElementById('canvasSheetName');
+  if (sheetName) sheetName.textContent = projectName.toUpperCase();
 }
 
 // ========== GENERIC DROPDOWN HANDLING (template / language / notifications) ==========
@@ -4449,10 +4305,21 @@ const cameraViews = {
 let cameraAnim = null;
 function transitionToView(view) {
   state.view = view;
+  // The shell (telemetry ribbon and spatial register) is driven by the active
+  // view. District/street readings belong to the city family of views.
+  const viewFamily = (view === 'district' || view === 'street') ? 'city' : view;
+  document.body.dataset.view = viewFamily;
   document.querySelectorAll('#viewToggle button').forEach(b => {
-    b.classList.toggle('active', b.dataset.view === view);
+    b.classList.toggle('active', b.dataset.view === viewFamily);
   });
   
+  const cont = document.getElementById('canvasContainer');
+  if (cont) {
+    cont.classList.toggle('view-city', view === 'city');
+    cont.classList.toggle('view-top', view === 'top');
+    cont.classList.toggle('view-perspective', view === 'perspective');
+  }
+
   document.getElementById('floorplanOverlay').classList.toggle('show', view === 'top');
   // Explicitly hide the floor-plan labels the instant we leave Floor Plan
   // (rather than only gating their position updates in the tick loop) so
@@ -4465,6 +4332,15 @@ function transitionToView(view) {
   }
   updateBreadcrumb();
   
+  // Fit the whole room inside the canvas for Floor Plan mode at every aspect
+  // ratio. The old fixed height (16 m at 34°) cropped the 12 × 10 m room on
+  // desktop and heavily on phones.
+  if (view === 'top') {
+    const aspect = Math.max(0.4, container.clientWidth / Math.max(1, container.clientHeight));
+    const fit = Math.max(ROOM_D, ROOM_W / aspect) * 1.18;
+    const y = fit / (2 * Math.tan(THREE.MathUtils.degToRad(cameraViews.top.fov) / 2));
+    cameraViews.top.pos.set(0, y, 0.01);
+  }
   const target = cameraViews[view];
   const startPos = camera.position.clone();
   const startTarget = controls.target.clone();
@@ -4504,7 +4380,7 @@ function setCityScale(scale) {
   scene.fog.far = scale === 'city' ? 260 : scale === 'district' ? 170 : 82;
   document.getElementById('cityBuildBtn').classList.remove('active');
   transitionToView(view);
-  const label = scale === 'interior' ? 'INTERIOR / 40MM' : scale === 'city' ? 'CITY / 4.2KM' : scale === 'district' ? 'DISTRICT / 800M' : 'STREET / 120M';
+  const label = scale === 'interior' ? 'INTERIOR / PERSPECTIVE' : scale === 'city' ? 'CITY / OVERVIEW' : scale === 'district' ? 'DISTRICT / FOCUS' : 'STREET / CLOSE';
   document.getElementById('viewportReadout').innerHTML = `<b>CAM</b> · ${label}`;
   document.querySelectorAll('[data-city-scale]').forEach(button => button.classList.toggle('active', button.dataset.cityScale === scale));
   updateCityInterface();
@@ -4553,7 +4429,7 @@ document.querySelectorAll('#viewToggle button').forEach(btn => {
     state.placedItems.forEach(item => { item.mesh.visible = true; });
     if (egressGroup) egressGroup.visible = true;
     scene.fog.near = 26; scene.fog.far = 82;
-    document.getElementById('viewportReadout').innerHTML = '<b>CAM</b> · PLAN / 1:100';
+    document.getElementById('viewportReadout').innerHTML = '<b>CAM</b> · PLAN / TOP';
     document.querySelectorAll('[data-city-scale]').forEach(button => button.classList.remove('active'));
     updateCityInterface();
     transitionToView('top');
@@ -4641,6 +4517,7 @@ document.getElementById('closeCost').addEventListener('click', toggleCostPanel);
 
 // ========== TOOLBAR ==========
 document.getElementById('fireSafetyBtn').addEventListener('click', toggleFireSafety);
+document.getElementById('egressOpenBtn')?.addEventListener('click', toggleFireSafety);
 document.getElementById('clearBtn').addEventListener('click', () => clearAll());
 
 document.getElementById('zoomIn').addEventListener('click', () => dollyCamera(0.85));
@@ -4904,9 +4781,9 @@ function tick(now) {
     hemiLight.intensity = (night ? 0.22 : 0.12) + daylight * 0.38;
     sunLight.intensity = (night ? 0.22 : 0.15) + daylight * 0.98;
     sunLight.position.set(24 * Math.cos(state.cityTime * 0.26), 8 + daylight * 18, 18 * Math.sin(state.cityTime * 0.26));
-    scene.fog.color.set(night ? 0x101B2C : 0xEFE7D6);
-    skyDome.material.uniforms.topColor.value.set(night ? 0x101B2C : 0xBFD4E8);
-    skyDome.material.uniforms.bottomColor.value.set(night ? 0x314463 : 0xF3ECDD);
+    scene.fog.color.set(night ? 0x1A1B1D : 0xF0E9DB);
+    skyDome.material.uniforms.topColor.value.set(night ? 0x1A1B1D : 0xD5DDDF);
+    skyDome.material.uniforms.bottomColor.value.set(night ? 0x3A3C40 : 0xF4EEE2);
 
     // Overcast / Blue Hour: real, distinct lighting moods layered on top of
     // the same time-based driver above rather than a second lighting
@@ -4937,63 +4814,10 @@ function tick(now) {
     // undo that variation.
     const windowGlow = 1 - THREE.MathUtils.smoothstep(daylight, 0.08, 0.34);
     cityWindowMaterials.forEach(mat => { mat.emissiveIntensity = 0.03 + windowGlow * 1.15; });
-    // Trees sway gently
-    trees.forEach(tr => {
-      const sway = Math.sin(t * 0.8 + tr.userData.swayPhase) * 0.04;
-      tr.userData.canopy.rotation.z = sway;
-      tr.userData.canopy.rotation.x = Math.cos(t * 0.6 + tr.userData.swayPhase) * 0.025;
-    });
-    // Lamps glow pulse
-    lamps.forEach((l, i) => {
-      l.userData.glowMat.emissiveIntensity = (night ? 1.75 : 0.28) + Math.sin(t * 1.4 + i) * 0.18;
-    });
-    // Cars drive along the street, looping
-    cars.forEach(c => {
-      c.z += c.speed * (c.speedMul || 1) * c.dir * dt * 3;
-      if (c.z > 16) c.z = -16;
-      if (c.z < -16) c.z = 16;
-      c.mesh.position.z = c.z;
-    });
-    if (commercialVan.mesh.visible) {
-      commercialVan.z += commercialVan.speed * commercialVan.dir * dt * 3;
-      if (commercialVan.z > 16) commercialVan.z = -16;
-      if (commercialVan.z < -16) commercialVan.z = 16;
-      commercialVan.mesh.position.z = commercialVan.z;
-    }
-    // NPCs walk the sidewalk loop, with occasional natural pauses (window-shopping, waiting)
-    npcs.forEach(p => {
-      p.userData.pauseTimer -= dt;
-      if (p.userData.pauseTimer <= 0) {
-        p.userData.paused = !p.userData.paused;
-        p.userData.pauseTimer = p.userData.paused ? 1.5 + Math.random() * 2.5 : 6 + Math.random() * 9;
-      }
-      if (!p.userData.paused) {
-        p.userData.t = (p.userData.t + p.userData.speed * dt) % 1;
-      }
-      const pos = pathPoint(p.userData.t);
-      const nextPos = pathPoint(p.userData.t + 0.01);
-      p.position.set(pos.x, 0, pos.z);
-      const dx = nextPos.x - pos.x, dz = nextPos.z - pos.z;
-      if (Math.abs(dx) + Math.abs(dz) > 0.0001) p.rotation.y = Math.atan2(dx, dz);
-      const bob = p.userData.paused ? 0 : Math.abs(Math.sin(t * 6 + p.userData.bobPhase)) * 0.03;
-      p.userData.legs.scale.y = 1 - bob * 0.6;
-      p.position.y = bob;
-    });
-    cityTraffic.forEach(vehicle => {
-      vehicle.progress = (vehicle.progress + vehicle.speed * dt * (night ? 0.014 : 0.022) * vehicle.direction + 1) % 1;
-      const pos = loopPathPoint(vehicle.route, vehicle.progress);
-      const next = loopPathPoint(vehicle.route, vehicle.progress + 0.006 * vehicle.direction);
-      vehicle.mesh.position.copy(pos);
-      vehicle.mesh.rotation.y = Math.atan2(next.z - pos.z, next.x - pos.x);
-    });
-    cityWalkers.forEach((person, index) => {
-      person.visible = !night || index % 2 === 0;
-      person.userData.walkT = (person.userData.walkT + person.userData.walkSpeed * dt * (night ? 0.35 : 1)) % 1;
-      const pos = loopPathPoint(person.userData.walkRoute, person.userData.walkT);
-      const next = loopPathPoint(person.userData.walkRoute, person.userData.walkT + 0.01);
-      person.position.set(pos.x, Math.abs(Math.sin(t * 5 + person.userData.bobPhase)) * 0.025, pos.z);
-      person.rotation.y = Math.atan2(next.x - pos.x, next.z - pos.z);
-      person.userData.legs.scale.y = 0.98 + Math.sin(t * 8 + index) * 0.04;
+    // Street life is intentionally static: trees, lamps and façades are
+    // architecture to read against, not animated set dressing.
+    lamps.forEach((l) => {
+      l.userData.glowMat.emissiveIntensity = night ? 1.4 : 0.22;
     });
     if (citySelectionHelper && citySelectionAnchor && state.selectedCityEntity) {
       // Cheap follow for a moving selection (e.g. a walking pedestrian): translate the
@@ -5634,8 +5458,18 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItemAt, ROOM_W, ROOM_D, bus };
-setTimeout(() => setCityScale('city'), 180);
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItemAt, ROOM_W, ROOM_D, bus };
+const urlParams = new URLSearchParams(location.search);
+const initView = urlParams.get('view');
+if (initView === 'top') {
+  setTimeout(() => {
+    document.querySelector('#viewToggle [data-view="top"]')?.click();
+  }, 220);
+} else if (initView === 'city') {
+  setTimeout(() => setCityScale('city'), 220);
+} else {
+  setTimeout(() => setCityScale('interior'), 180);
+}
 requestAnimationFrame(tick);
 
 const WELCOME_SEEN_KEY = 'zkr-atelier-welcome-seen-v1';
@@ -5659,15 +5493,21 @@ setTimeout(() => {
 // not just how to click things. Shown once per browser via localStorage,
 // same persistence mechanism the project-save feature already uses, so
 // it never re-interrupts a returning user.
-if (!_restoredSession && !localStorage.getItem(WELCOME_SEEN_KEY)) {
-  const welcomeModal = document.getElementById('welcomeModal');
-  const dismissWelcome = () => {
-    welcomeModal.classList.remove('open');
-    try { localStorage.setItem(WELCOME_SEEN_KEY, '1'); } catch (e) { /* private browsing / storage disabled — non-fatal, modal just reappears next load */ }
-  };
-  setTimeout(() => welcomeModal?.classList.add('open'), 400);
-  document.getElementById('welcomeDismiss')?.addEventListener('click', dismissWelcome);
-  welcomeModal?.addEventListener('click', (e) => { if (e.target === welcomeModal) dismissWelcome(); });
+// Welcome modal is non-intrusive: wired to dismiss if ever opened, but does not block the workspace on initial load
+const welcomeModal = document.getElementById('welcomeModal');
+const dismissWelcome = () => {
+  welcomeModal?.classList.remove('open');
+  try { localStorage.setItem(WELCOME_SEEN_KEY, '1'); } catch (e) {}
+};
+document.getElementById('welcomeDismiss')?.addEventListener('click', dismissWelcome);
+welcomeModal?.addEventListener('click', (e) => { if (e.target === welcomeModal) dismissWelcome(); });
+
+// Set initial view state on canvas container
+const cont = document.getElementById('canvasContainer');
+if (cont) {
+  cont.classList.toggle('view-city', state.view === 'city');
+  cont.classList.toggle('view-top', state.view === 'top');
+  cont.classList.toggle('view-perspective', state.view === 'perspective');
 }
 
 

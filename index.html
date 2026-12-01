@@ -3,568 +3,1778 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ZKR / Atelier — Architectural Planning Instrument</title>
-<meta name="description" content="ZKR Atelier is a real-time 3D architectural planning instrument: spatial compliance analysis, measurement, cost estimation and report export in one workspace.">
+<title>ZKR Atelier — Architectural Spatial Planning Instrument</title>
+<meta name="description" content="ZKR Atelier is a contemporary architectural spatial planning instrument: real-time deterministic clearance analysis, physical maquette modeling, cost economics, and layout sheet export in one unified workspace.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#F2FBF3; --bg-2:#DFF6E7; --surface:#FBFEFC; --surface-2:#EAF9EE;
-    --line:#D6ECEA; --line-soft:#E9F8F0;
-    --charcoal:#0A1B33; --charcoal-rgb:10,27,51; --charcoal-2:#29405E; --charcoal-3:#4C5F78;
-    --accent:#2690D8; --accent-rgb:38,144,216; --accent-2:#0449D1;
-    --mint:#9AEDCE; --mint-dark:#3E9FB0; --teal:#4BCADF;
-    --ink:#071224; --ink-rgb:7,18,36; --ink-muted:#B9C3CE;
-  }
-  *{box-sizing:border-box;}
-  html{scroll-behavior:smooth; scroll-padding-top:64px;}
-  body{
-    margin:0; background:var(--bg); color:var(--charcoal);
-    font-family:'Manrope',-apple-system,sans-serif; -webkit-font-smoothing:antialiased;
-    letter-spacing:-0.006em; overflow-x:hidden; overflow-wrap:break-word;
-  }
-  img{max-width:100%; display:block;}
-  a{color:inherit;}
-  .mono{font-family:'IBM Plex Mono',monospace;}
-  .wrap{max-width:1180px; margin:0 auto; padding:0 clamp(16px,4.5vw,28px);}
-  .label{
-    font-family:'IBM Plex Mono',monospace; font-size:10.5px; font-weight:500;
-    letter-spacing:0.12em; text-transform:uppercase; color:var(--charcoal-3);
-  }
-
-  /* ---------- NAV ---------- */
-  .nav{
-    position:fixed; top:0; left:0; right:0; z-index:50; height:64px;
-    display:flex; align-items:center; justify-content:space-between; gap:10px;
-    padding:0 clamp(14px,4vw,28px); background:var(--bg);
-    border-bottom:1px solid var(--line);
-  }
-  .nav-brand{display:flex; align-items:center; gap:clamp(6px,2vw,10px); text-decoration:none; min-width:0;}
-  .nav-logo{width:clamp(24px,7vw,30px); height:clamp(24px,7vw,30px); border-radius:6px; overflow:hidden; flex:none; background:var(--ink);}
-  .nav-logo img{width:100%; height:100%; object-fit:cover;}
-  .nav-word{font-weight:800; letter-spacing:-0.03em; font-size:clamp(12px,3.4vw,14.5px); line-height:1.05; color:var(--ink); white-space:nowrap;}
-  .nav-sub{font-family:'IBM Plex Mono',monospace; font-size:8.5px; letter-spacing:.16em; text-transform:uppercase; color:var(--charcoal-3); white-space:nowrap;}
-  .nav-links{display:flex; align-items:center; gap:28px; flex:none;}
-  .nav-links a{font-size:12.5px; font-weight:600; color:var(--charcoal-2); text-decoration:none;}
-  .nav-links a:hover{color:var(--accent-2);}
-  .nav-right{display:flex; align-items:center; gap:10px; flex:none;}
-  .nav-toggle{
-    display:none; flex:none; width:44px; height:44px; min-width:44px; min-height:44px; padding:0; border:1px solid var(--line);
-    background:var(--surface); border-radius:3px; cursor:pointer;
-    flex-direction:column; align-items:center; justify-content:center; gap:5px;
-  }
-  .nav-toggle span{display:block; width:16px; height:1.5px; background:var(--ink); transition:transform .18s ease, opacity .18s ease;}
-  .nav-toggle[aria-expanded="true"] span:nth-child(1){transform:translateY(6.5px) rotate(45deg);}
-  .nav-toggle[aria-expanded="true"] span:nth-child(2){opacity:0;}
-  .nav-toggle[aria-expanded="true"] span:nth-child(3){transform:translateY(-6.5px) rotate(-45deg);}
-  .nav-toggle:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
-  .btn{
-    display:inline-flex; align-items:center; gap:8px; font-weight:700; font-size:13px;
-    padding:10px 18px; border-radius:3px; border:1px solid transparent; cursor:pointer;
-    text-decoration:none; letter-spacing:-0.01em; transition:background .15s,border-color .15s,color .15s;
-    white-space:nowrap; flex:none;
-  }
-  .nav .btn-primary{padding:clamp(8px,2.4vw,10px) clamp(12px,3.6vw,18px); font-size:clamp(11.5px,3vw,13px);}
-  .btn-primary{background:var(--ink); color:#fff;}
-  .btn-primary:hover{background:var(--accent-2);}
-  .btn-primary:focus-visible, a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
-  .btn-ghost{border-color:var(--charcoal-2); color:var(--charcoal-2); background:transparent;}
-  .btn-ghost:hover{border-color:var(--accent-2); color:var(--accent-2);}
-
-  /* mobile menu — same design language as the rest of the site: hairline rules, mono index, existing button */
-  .mobile-menu{
-    position:fixed; top:64px; left:0; right:0; z-index:49;
-    background:var(--bg); border-bottom:1px solid var(--line);
-    display:flex; flex-direction:column; padding:6px clamp(16px,4.5vw,28px) 20px;
-    max-height:calc(100vh - 64px); overflow-y:auto;
-    transform:translateY(-8px); opacity:0; visibility:hidden;
-    transition:transform .18s ease, opacity .18s ease;
-  }
-  .mobile-menu.is-open{transform:translateY(0); opacity:1; visibility:visible;}
-  .mobile-menu-link{
-    display:flex; align-items:center; justify-content:space-between; gap:16px;
-    padding:18px 2px; border-bottom:1px solid var(--line); text-decoration:none;
-    font-size:16px; font-weight:700; color:var(--ink); min-height:44px;
-  }
-  .mobile-menu-idx{font-family:'IBM Plex Mono',monospace; font-size:11px; font-weight:500; color:var(--charcoal-3);}
-  .mobile-menu-cta{margin-top:18px; width:100%; justify-content:center; padding:14px 18px; font-size:14px;}
-  @media (prefers-reduced-motion: reduce){
-    .mobile-menu{transition:none;}
+  :root {
+    --canvas-paper: #FBF9F5;
+    --canvas-subtle: #F3EFE6;
+    --canvas-card: #FFFFFF;
+    --canvas-dark: #121211;
+    --line: #E5DFD5;
+    --line-subtle: #F0ECE4;
+    --line-dark: #2A2A28;
+    --ink: #141413;
+    --ink-graphite: #4A4844;
+    --ink-tertiary: #7D7971;
+    --ink-light: #FBF9F5;
+    --ink-light-muted: #A3A099;
+    --accent-terracotta: #C85A32;
+    --accent-terracotta-dark: #B04924;
+    --accent-terracotta-soft: rgba(200, 90, 50, 0.08);
+    --accent-ochre: #C48E3A;
+    --accent-sage: #386B52;
+    --font-display: 'Syne', sans-serif;
+    --font-body: 'Plus Jakarta Sans', -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
   }
 
-  /* ---------- HERO ---------- */
-  .hero{padding:clamp(96px,20vw,150px) 0 clamp(48px,10vw,90px); position:relative;}
-  .hero-grid{
-    position:absolute; inset:0; z-index:-1; opacity:.35;
-    background-image:linear-gradient(rgba(var(--charcoal-rgb),.05) 1px,transparent 1px),linear-gradient(90deg,rgba(var(--charcoal-rgb),.05) 1px,transparent 1px);
-    background-size:44px 44px; mask-image:linear-gradient(180deg,#000 0%,transparent 80%);
-  }
-  .hero-eyebrow{display:flex; align-items:center; gap:10px; margin-bottom:22px;}
-  .hero-eyebrow .dot{width:6px; height:6px; background:var(--accent); border-radius:1px;}
-  h1.hero-title{
-    font-size:clamp(32px,5vw,58px); font-weight:800; letter-spacing:-0.03em; line-height:1.08;
-    margin:0 0 22px; color:var(--ink); max-width:16ch; text-wrap:balance;
-  }
-  h1.hero-title em{font-style:normal; color:var(--accent-2);}
-  .hero-desc{font-size:16.5px; line-height:1.6; color:var(--charcoal-2); max-width:52ch; margin:0 0 34px;}
-  .hero-cta{display:flex; align-items:center; gap:16px; flex-wrap:wrap;}
-  .hero-cta .btn-primary{padding:14px 26px; font-size:14px;}
-  .hero-meta{margin-top:56px; display:flex; gap:clamp(18px,6vw,38px); flex-wrap:wrap; border-top:1px solid var(--line); padding-top:22px;}
-  .hero-meta .m-val{font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:13.5px; color:var(--ink);}
-  .hero-meta .m-lbl{font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--charcoal-3); margin-top:3px;}
-
-  .hero-frame{margin-top:clamp(40px,8vw,64px);}
-  .hero-shot{position:relative; overflow:hidden;}
-  .hero-shot::before{
-    content:''; position:absolute; left:5%; right:5%; top:16px; bottom:-14px;
-    background:var(--ink); opacity:.06; filter:blur(24px); z-index:-1; border-radius:4px;
-  }
-  .hero-frame img{width:100%; display:block; border:1px solid var(--line); border-radius:3px; box-shadow:0 1px 2px rgba(var(--ink-rgb),.06), 0 10px 22px -16px rgba(var(--ink-rgb),.2);}
-  .hero-frame figcaption{margin-top:12px; font-size:11.5px; color:var(--charcoal-3);}
-  .hero-frame figcaption .idx{font-family:'IBM Plex Mono',monospace; color:var(--accent-2); margin-right:8px;}
-
-  /* ---------- SECTION SHELL ---------- */
-  section{padding:clamp(48px,9vw,88px) 0;}
-  section.alt{background:var(--surface-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);}
-  .sec-head{max-width:640px; margin-bottom:clamp(32px,6vw,48px);}
-  .sec-head .label{margin-bottom:14px;}
-  .sec-head h2{font-size:clamp(24px,3vw,34px); font-weight:800; letter-spacing:-0.03em; margin:0 0 14px; color:var(--ink); text-wrap:balance;}
-  .sec-head p{font-size:14.5px; line-height:1.65; color:var(--charcoal-2); margin:0;}
-
-  /* problem / solution */
-  .split{display:grid; grid-template-columns:1fr 1fr; gap:56px; align-items:start;}
-  .split p:not(.label){font-size:14px; line-height:1.7; color:var(--charcoal-2); margin:0;}
-
-  /* capabilities — asymmetric: 3 featured + a dense spec index, not 9 identical cards */
-  .cap-layout{display:grid; grid-template-columns:1.05fr 1fr; gap:0 64px;}
-  .cap-featured{display:flex; flex-direction:column; border-top:1px solid var(--line);}
-  .cap-feat{padding:26px 0; border-bottom:1px solid var(--line); display:grid; grid-template-columns:44px 1fr; gap:18px;}
-  .cap-feat .n{font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--accent-2); font-weight:600; padding-top:3px;}
-  .cap-feat h4{font-size:16px; font-weight:700; letter-spacing:-0.015em; margin:0 0 8px; color:var(--ink);}
-  .cap-feat p{font-size:13.5px; line-height:1.65; color:var(--charcoal-2); margin:0; max-width:46ch;}
-
-  .cap-index{border-top:1px solid var(--line); margin-top:0;}
-  .cap-row{display:flex; gap:16px; padding:15px 0; border-bottom:1px solid var(--line); align-items:baseline;}
-  .cap-row .lbl{font-size:13.5px; font-weight:700; color:var(--ink); flex:0 0 auto; width:38%; min-width:0;}
-  .cap-row .desc{font-size:12.5px; line-height:1.55; color:var(--charcoal-3); margin:0; min-width:0;}
-
-  .spec-strip{
-    margin-top:clamp(40px,7vw,64px); padding-top:22px; border-top:1px solid var(--line);
-    display:flex; flex-wrap:wrap; gap:10px 28px;
-  }
-  .spec-strip span{font-family:'IBM Plex Mono',monospace; font-size:10.5px; color:var(--charcoal-3); letter-spacing:.03em; white-space:nowrap;}
-  .spec-strip span b{color:var(--accent-2); font-weight:600;}
-
-  /* gallery */
-  .gallery{display:grid; grid-template-columns:1.4fr 1fr; grid-auto-rows:clamp(170px,34vw,240px); gap:2px; background:var(--line); border:1px solid var(--line);}
-  .gallery figure{margin:0; background:#0d1b2e; overflow:hidden; position:relative;}
-  .gallery figure.big{grid-row:span 2;}
-  .gallery img{width:100%; height:100%; object-fit:contain; display:block;}
-  .gallery figcaption{
-    position:absolute; left:0; right:0; bottom:0; padding:12px 14px;
-    background:linear-gradient(0deg,rgba(var(--ink-rgb),.82),transparent);
-    color:#fff; font-size:11.5px; font-weight:600; display:flex; align-items:center; gap:8px;
-  }
-  .gallery figcaption .idx{font-family:'IBM Plex Mono',monospace; color:var(--mint); font-weight:500;}
-
-  /* workflow — editorial process list with oversized ghost numerals, not 4 equal boxes */
-  .workflow{list-style:none; margin:0; padding:0;}
-  .workflow li{
-    display:grid; grid-template-columns:88px 1fr; align-items:start; gap:8px 22px;
-    padding:26px 0; border-top:1px solid var(--line); position:relative;
-  }
-  .workflow li:last-child{border-bottom:1px solid var(--line);}
-  .workflow .step-n{
-    font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:clamp(30px,5vw,44px);
-    line-height:1; color:var(--charcoal-2); opacity:.16;
-    grid-row:1 / span 2;
-  }
-  .workflow h4{font-size:15px; font-weight:700; margin:0; color:var(--ink); align-self:end; min-width:0;}
-  .workflow p{font-size:13px; line-height:1.6; color:var(--charcoal-3); margin:0; max-width:52ch; min-width:0;}
-
-  /* final cta — asymmetric split, not a centered SaaS slab */
-  .cta-block{background:var(--ink); color:#fff; padding:clamp(44px,8vw,64px) 0;}
-  .cta-row{display:flex; justify-content:space-between; align-items:center; gap:32px; flex-wrap:wrap;}
-  .cta-row > div{min-width:0;}
-  .cta-row h2{font-size:clamp(22px,3vw,30px); font-weight:800; letter-spacing:-0.03em; margin:0 0 8px; text-wrap:balance;}
-  .cta-row p{color:var(--ink-muted); font-size:13.5px; margin:0; max-width:40ch;}
-  .cta-row .btn-primary{background:var(--accent-2); flex:none;}
-  .cta-row .btn-primary:hover{background:#033a9e;}
-  .cta-row .btn-primary:active{background:#022c7a;}
-  .cta-row .btn-primary:focus-visible{outline:2px solid var(--mint); outline-offset:2px;}
-
-  .site-footer{padding:clamp(36px,6vw,56px) 0 clamp(24px,4vw,36px); border-top:1px solid var(--line); background:var(--surface);}
-  .foot-colophon{display:grid; grid-template-columns:1.35fr 1fr 1fr; gap:36px clamp(24px,4vw,48px);}
-  .foot-desc{font-size:13px; line-height:1.65; color:var(--charcoal-3); margin:12px 0 0; max-width:44ch;}
-  .foot-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px;}
-  .foot-list li{font-size:12px; color:var(--charcoal-2); display:flex; justify-content:space-between; gap:12px; border-bottom:1px dashed var(--line-soft); padding-bottom:6px;}
-  .foot-list li b{color:var(--ink); font-weight:600;}
-  .foot-list li .mono{font-size:11px; color:var(--accent-2); font-weight:600;}
-  .foot-row{display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;}
-  .foot-row .label{margin:0;}
-
-  @media (max-width:700px){
-    .hero-shot{aspect-ratio:5/4;}
-    .hero-shot img{width:100%; height:100%; object-fit:cover; object-position:56% 58%;}
-  }
-  @media (max-width:920px){
-    .split{grid-template-columns:1fr; gap:34px;}
-    .cap-layout{grid-template-columns:1fr; gap:0;}
-    .cap-index{margin-top:8px;}
-    .gallery{grid-template-columns:1fr;}
-    .gallery figure.big{grid-row:auto;}
-    .nav-links{display:none;}
-    .nav-toggle{display:flex;}
-  }
-  @media (min-width:921px){
-    .mobile-menu{display:none;}
-  }
-  @media (max-width:560px){
-    .hero-cta{gap:12px;}
-    .hero-cta .btn{width:100%; justify-content:center;}
-    .cap-row{flex-direction:column; gap:4px;}
-    .cap-row .lbl{width:auto;}
-    .workflow li{grid-template-columns:56px 1fr;}
-    .cta-row{flex-direction:column; align-items:flex-start; text-align:left;}
-    .cta-row .btn-primary{width:100%; justify-content:center;}
-  }
-  @media (max-width:820px){
-    .foot-colophon{grid-template-columns:1fr; gap:28px;}
-  }
-  @media (max-width:380px){
-    .nav-sub{display:none;}
-  }
-  @media (max-width:360px){
-    .nav{padding:0 10px; gap:8px;}
-    .nav-right{gap:6px;}
-    .nav .btn-primary{padding:7px 10px; font-size:11px;}
-  }
-  @media (prefers-reduced-motion: reduce){
-    html{scroll-behavior:auto;}
-    *{animation-duration:.001ms !important; transition-duration:.001ms !important;}
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body {
+    background: var(--canvas-paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -0.011em;
+    overflow-x: hidden;
   }
 
-  /* restrained entrance — one pass, no loops */
-  .reveal{opacity:0; transform:translateY(10px); animation:reveal .5s ease forwards;}
-  .reveal.d1{animation-delay:.06s;} .reveal.d2{animation-delay:.12s;} .reveal.d3{animation-delay:.18s;}
-  @keyframes reveal{to{opacity:1; transform:none;}}
+  img { max-width: 100%; display: block; }
+  a { color: inherit; text-decoration: none; }
+  button { font-family: inherit; }
+
+  .mono { font-family: var(--font-mono); font-feature-settings: "tnum" 1; }
+  .display { font-family: var(--font-display); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px); }
+
+  /* Architectural registration marks */
+  .datum-cross {
+    position: relative;
+  }
+  .datum-cross::before {
+    content: '+';
+    position: absolute;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-tertiary);
+    line-height: 1;
+    opacity: 0.6;
+  }
+
+  /* Architectural Hairline Rules */
+  .rule-h { height: 1px; background: var(--line); width: 100%; }
+
+  /* Section Header Standards */
+  .plate-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent-terracotta);
+    margin-bottom: 14px;
+  }
+  .plate-meta .dot {
+    width: 6px;
+    height: 6px;
+    background: var(--accent-terracotta);
+    border-radius: 1px;
+  }
+  .section-title {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 4vw, 44px);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+    margin-bottom: 20px;
+    text-wrap: balance;
+  }
+  .section-intro {
+    font-size: clamp(15px, 1.3vw, 17px);
+    line-height: 1.65;
+    color: var(--ink-graphite);
+    max-width: 58ch;
+  }
+
+  /* ---------- MASTHEAD / TOPBAR ---------- */
+  .masthead {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    height: 72px;
+    background: rgba(251, 249, 245, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    transition: background 0.25s, border-color 0.25s;
+  }
+  .masthead .wrap {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .brand-glyph {
+    width: 32px;
+    height: 32px;
+    background: var(--ink);
+    color: var(--canvas-paper);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 2px;
+    position: relative;
+  }
+  .brand-glyph svg { width: 18px; height: 18px; stroke: currentColor; }
+  .brand-names { display: flex; flex-direction: column; }
+  .brand-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    line-height: 1.1;
+  }
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-tertiary);
+    margin-top: 2px;
+  }
+
+  .nav-menu {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    list-style: none;
+  }
+  .nav-item a {
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-graphite);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: color 0.18s;
+  }
+  .nav-item a .n {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent-terracotta);
+  }
+  .nav-item a:hover { color: var(--accent-terracotta); }
+
+  .masthead-actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .btn-atelier {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--ink);
+    color: var(--canvas-paper);
+    padding: 11px 22px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    border-radius: 2px;
+    border: 1px solid var(--ink);
+    transition: background 0.18s, color 0.18s, border-color 0.18s, transform 0.12s;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-atelier:hover {
+    background: var(--accent-terracotta);
+    border-color: var(--accent-terracotta);
+    color: #FFFFFF;
+  }
+  .btn-atelier:active { transform: translateY(1px); }
+  .btn-atelier.secondary {
+    background: transparent;
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  .btn-atelier.secondary:hover {
+    background: var(--canvas-subtle);
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+
+  .nav-toggle-btn {
+    display: none;
+    width: 44px;
+    height: 44px;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    cursor: pointer;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  .nav-toggle-btn span {
+    display: block;
+    width: 18px;
+    height: 1.5px;
+    background: var(--ink);
+    transition: transform 0.2s, opacity 0.2s;
+  }
+  .nav-toggle-btn[aria-expanded="true"] span:nth-child(1) { transform: translateY(6.5px) rotate(45deg); }
+  .nav-toggle-btn[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+  .nav-toggle-btn[aria-expanded="true"] span:nth-child(3) { transform: translateY(-6.5px) rotate(-45deg); }
+
+  /* Mobile drawer */
+  .mobile-drawer {
+    position: fixed;
+    top: 72px; left: 0; right: 0;
+    background: var(--canvas-paper);
+    border-bottom: 1px solid var(--line);
+    padding: 24px clamp(20px, 4vw, 48px) 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transform: translateY(-10px);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+    z-index: 99;
+  }
+  .mobile-drawer.is-open {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .mobile-nav-link {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .mobile-nav-link .mono {
+    font-size: 11px;
+    color: var(--accent-terracotta);
+  }
+
+  /* ---------- HERO: PLATE 01 ---------- */
+  .hero-plate {
+    padding-top: clamp(120px, 16vw, 170px);
+    padding-bottom: clamp(60px, 8vw, 100px);
+    position: relative;
+    border-bottom: 1px solid var(--line);
+  }
+  .hero-grid-bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.45;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 90% 70% at 50% 30%, #000 30%, transparent 85%);
+  }
+
+  .hero-layout {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 48px;
+    align-items: end;
+    margin-bottom: clamp(48px, 6vw, 72px);
+  }
+  .hero-headline {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 5.8vw, 76px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+    color: var(--ink);
+    margin-bottom: 24px;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  .hero-headline em {
+    font-style: italic;
+    font-family: var(--font-body);
+    font-weight: 300;
+    color: var(--accent-terracotta);
+  }
+  .hero-narrative {
+    font-size: clamp(16px, 1.4vw, 19px);
+    line-height: 1.6;
+    color: var(--ink-graphite);
+    max-width: 52ch;
+    margin-bottom: 36px;
+  }
+  .hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .hero-actions .btn-atelier {
+    padding: 14px 28px;
+    font-size: 14px;
+  }
+
+  /* Hero Telemetry Card */
+  .hero-spec-card {
+    background: var(--canvas-subtle);
+    border: 1px solid var(--line);
+    padding: 24px 28px;
+    position: relative;
+  }
+  .hero-spec-card::before {
+    content: 'SPECIFICATION REGISTRY';
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    color: var(--ink-tertiary);
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed var(--line);
+  }
+  .spec-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 24px;
+  }
+  .spec-entry {
+    display: flex;
+    flex-direction: column;
+  }
+  .spec-val {
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .spec-lbl {
+    font-size: 11px;
+    color: var(--ink-tertiary);
+    margin-top: 2px;
+  }
+
+  /* Hero Architecture Folio Viewport */
+  .hero-viewport-frame {
+    position: relative;
+    background: var(--canvas-dark);
+    border: 1px solid var(--line-dark);
+    border-radius: 2px;
+    overflow: hidden;
+    box-shadow: 0 20px 48px -16px rgba(20, 20, 19, 0.16);
+  }
+  .hero-viewport-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    background: #1C1C1A;
+    border-bottom: 1px solid var(--line-dark);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-light-muted);
+  }
+  .viewport-indicators {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .viewport-indicators .live-pulse {
+    width: 7px;
+    height: 7px;
+    background: var(--accent-sage);
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px rgba(56, 107, 82, 0.25);
+  }
+  .hero-viewport-img {
+    width: 100%;
+    height: auto;
+    display: block;
+    filter: contrast(1.02);
+  }
+  .hero-viewport-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px;
+    background: #171716;
+    border-top: 1px solid var(--line-dark);
+    color: var(--ink-light);
+    font-size: 12px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .hero-viewport-footer .caption-title {
+    font-weight: 600;
+    color: #FFFFFF;
+    margin-right: 8px;
+  }
+  .hero-viewport-footer .caption-desc {
+    color: var(--ink-light-muted);
+  }
+
+  /* ---------- INTERACTIVE SPATIAL DRAFTER (THE CORE INNOVATION) ---------- */
+  .interactive-drafter-section {
+    padding: clamp(72px, 9vw, 120px) 0;
+    background: var(--canvas-subtle);
+    border-bottom: 1px solid var(--line);
+    position: relative;
+  }
+  .drafter-container {
+    background: var(--canvas-card);
+    border: 1px solid var(--line);
+    padding: clamp(24px, 4vw, 40px);
+    position: relative;
+    margin-top: 40px;
+  }
+  .drafter-controls-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 24px;
+  }
+  .drafter-legend {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    font-size: 12px;
+    color: var(--ink-graphite);
+  }
+  .drafter-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .drafter-legend-item .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 1px;
+  }
+  .drafter-canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: clamp(340px, 45vw, 480px);
+    background: #FAF8F4;
+    border: 1px solid var(--line);
+    overflow: hidden;
+    cursor: default;
+    user-select: none;
+  }
+  #drafterCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .drafter-hud-overlay {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--line);
+    padding: 10px 16px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    pointer-events: none;
+  }
+  .drafter-hud-val {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .drafter-hud-val.status-ok { color: var(--accent-sage); }
+  .drafter-hud-val.status-warn { color: var(--accent-terracotta); }
+
+  /* ---------- PLATE 02: THE ARCHITECTURAL TRIFOLD VS UNIFIED TRUTH ---------- */
+  .paradigm-section {
+    padding: clamp(72px, 9vw, 120px) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .paradigm-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(32px, 5vw, 64px);
+    margin-top: 48px;
+  }
+  .paradigm-box {
+    padding: clamp(28px, 4vw, 44px);
+    border: 1px solid var(--line);
+    background: var(--canvas-card);
+    position: relative;
+  }
+  .paradigm-box.unified {
+    background: #141413;
+    color: var(--ink-light);
+    border-color: #141413;
+  }
+  .paradigm-box.unified .box-head {
+    color: var(--accent-terracotta);
+  }
+  .paradigm-box.unified .box-desc {
+    color: var(--ink-light-muted);
+  }
+  .box-head {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-tertiary);
+    margin-bottom: 16px;
+  }
+  .box-title {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 2.5vw, 28px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    margin-bottom: 16px;
+    line-height: 1.2;
+  }
+  .box-desc {
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--ink-graphite);
+    margin-bottom: 24px;
+  }
+  .paradigm-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .paradigm-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .paradigm-list li .n {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent-terracotta);
+    padding-top: 2px;
+  }
+
+  /* ---------- PLATE 03: INSTRUMENT CAPABILITIES ---------- */
+  .capabilities-section {
+    padding: clamp(72px, 9vw, 120px) 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--canvas-paper);
+  }
+  .cap-matrix {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-top: 1px solid var(--line);
+    border-left: 1px solid var(--line);
+    margin-top: 56px;
+  }
+  .cap-cell {
+    padding: clamp(24px, 3.5vw, 40px);
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    background: var(--canvas-paper);
+    transition: background 0.2s;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .cap-cell:hover {
+    background: var(--canvas-subtle);
+  }
+  .cap-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-terracotta);
+    margin-bottom: 24px;
+  }
+  .cap-title {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-bottom: 12px;
+  }
+  .cap-body {
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink-graphite);
+    margin-bottom: 24px;
+  }
+  .cap-subspec {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--ink-tertiary);
+    letter-spacing: 0.04em;
+    padding-top: 14px;
+    border-top: 1px dashed var(--line);
+  }
+
+  /* ---------- PLATE 04: ARCHITECTURAL FOLIO (PREVIEWS) ---------- */
+  .folio-section {
+    padding: clamp(72px, 9vw, 120px) 0;
+    background: var(--canvas-subtle);
+    border-bottom: 1px solid var(--line);
+  }
+  .folio-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    grid-auto-rows: clamp(220px, 30vw, 340px);
+    gap: 16px;
+    margin-top: 48px;
+  }
+  .folio-card {
+    position: relative;
+    border: 1px solid var(--line);
+    overflow: hidden;
+    background: #111110;
+  }
+  .folio-card.heroic {
+    grid-row: span 2;
+  }
+  .folio-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    transition: transform 0.4s ease;
+    opacity: 0.92;
+  }
+  .folio-card:hover img {
+    transform: scale(1.02);
+    opacity: 1;
+  }
+  .folio-card-caption {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 16px 20px;
+    background: linear-gradient(180deg, transparent 0%, rgba(18, 18, 17, 0.88) 100%);
+    color: #FFFFFF;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .folio-caption-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .folio-caption-meta {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent-terracotta);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  /* ---------- PLATE 05: THE PROTOCOL (WORKFLOW) ---------- */
+  .protocol-section {
+    padding: clamp(72px, 9vw, 120px) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .protocol-timeline {
+    list-style: none;
+    margin-top: 48px;
+    border-top: 1px solid var(--line);
+  }
+  .protocol-step {
+    display: grid;
+    grid-template-columns: 140px 1.5fr 1fr;
+    gap: 32px;
+    padding: 32px 0;
+    border-bottom: 1px solid var(--line);
+    align-items: baseline;
+  }
+  .protocol-step-num {
+    font-family: var(--font-mono);
+    font-size: clamp(24px, 3.5vw, 36px);
+    font-weight: 700;
+    color: var(--accent-terracotta);
+    line-height: 1;
+  }
+  .protocol-step-title {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 8px;
+  }
+  .protocol-step-desc {
+    font-size: 14px;
+    line-height: 1.65;
+    color: var(--ink-graphite);
+    max-width: 48ch;
+  }
+  .protocol-step-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-tertiary);
+    line-height: 1.5;
+  }
+
+  /* ---------- CTA BLOCK ---------- */
+  .cta-plate {
+    background: var(--canvas-dark);
+    color: var(--ink-light);
+    padding: clamp(64px, 10vw, 110px) 0;
+    position: relative;
+    overflow: hidden;
+  }
+  .cta-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: 48px;
+    align-items: center;
+  }
+  .cta-headline {
+    font-family: var(--font-display);
+    font-size: clamp(32px, 4.5vw, 52px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+    margin-bottom: 18px;
+    color: #FFFFFF;
+  }
+  .cta-narrative {
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--ink-light-muted);
+    max-width: 48ch;
+  }
+  .cta-button-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .cta-button-group .btn-atelier {
+    background: var(--accent-terracotta);
+    border-color: var(--accent-terracotta);
+    color: #FFFFFF;
+    padding: 16px 36px;
+    font-size: 15px;
+  }
+  .cta-button-group .btn-atelier:hover {
+    background: #FFFFFF;
+    border-color: #FFFFFF;
+    color: var(--ink);
+  }
+  .cta-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: var(--ink-light-muted);
+  }
+
+  /* ---------- COLOPHON (FOOTER) ---------- */
+  .colophon {
+    background: var(--canvas-paper);
+    padding: clamp(48px, 8vw, 88px) 0 36px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--ink-graphite);
+  }
+  .colophon-grid {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr 1fr 1fr;
+    gap: clamp(32px, 5vw, 64px);
+    padding-bottom: 48px;
+    border-bottom: 1px solid var(--line);
+  }
+  .colophon-bio {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .colophon-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+  .colophon-desc {
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink-tertiary);
+    max-width: 42ch;
+  }
+  .colophon-col-head {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink);
+    font-weight: 600;
+    margin-bottom: 16px;
+  }
+  .colophon-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .colophon-list li {
+    font-size: 12.5px;
+    color: var(--ink-graphite);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px dashed var(--line-subtle);
+    padding-bottom: 4px;
+  }
+  .colophon-list li b { color: var(--ink); font-weight: 600; }
+  .colophon-list li .mono { font-size: 11px; color: var(--accent-terracotta); }
+
+  .colophon-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 24px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-tertiary);
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  /* Responsive Rules */
+  @media (max-width: 1040px) {
+    .cap-matrix { grid-template-columns: 1fr 1fr; }
+    .colophon-grid { grid-template-columns: 1fr 1fr; }
+    .hero-layout { grid-template-columns: 1fr; gap: 36px; }
+  }
+  @media (max-width: 860px) {
+    .nav-menu { display: none; }
+    .nav-toggle-btn { display: flex; }
+    .paradigm-grid { grid-template-columns: 1fr; gap: 24px; }
+    .folio-grid { grid-template-columns: 1fr; }
+    .folio-card.heroic { grid-row: auto; }
+    .protocol-step { grid-template-columns: 60px 1fr; gap: 16px; }
+    .protocol-step-meta { grid-column: 2; }
+    .cta-grid { grid-template-columns: 1fr; gap: 32px; }
+  }
+  @media (max-width: 600px) {
+    /* The drawer carries its own CTA, so drop the header duplicate and keep
+       the menu toggle inside the viewport on narrow phones. */
+    .masthead-actions .btn-atelier { display: none; }
+    .cap-matrix { grid-template-columns: 1fr; }
+    .colophon-grid { grid-template-columns: 1fr; gap: 32px; }
+    .hero-actions .btn-atelier { width: 100%; }
+    .spec-grid { grid-template-columns: 1fr; }
+    .drafter-controls-bar { flex-direction: column; align-items: flex-start; }
+    .drafter-hud-overlay { position: static; margin-top: 12px; flex-wrap: wrap; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  }
 </style>
 </head>
 <body>
 
-<nav class="nav">
-  <a href="#top" class="nav-brand" aria-label="ZKR Atelier home">
-    <span class="nav-logo">
-      <picture>
-        <source srcset="public/logo/optimized/zkr-88.webp" type="image/webp">
-        <img src="public/logo/optimized/zkr-88.jpg" alt="ZKR logo" width="30" height="30">
-      </picture>
-    </span>
-    <span>
-      <span class="nav-word" style="display:block;">ZKR / ATELIER</span>
-      <span class="nav-sub">Planning Instrument</span>
-    </span>
-  </a>
-  <div class="nav-links">
-    <a href="#capabilities">Capabilities</a>
-    <a href="#preview">Preview</a>
-    <a href="#workflow">Workflow</a>
-  </div>
-  <div class="nav-right">
-    <a class="btn btn-primary" href="app.html">Enter Workspace</a>
-    <button type="button" class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
-      <span></span><span></span><span></span>
-    </button>
-  </div>
-</nav>
+<!-- MASTHEAD -->
+<header class="masthead">
+  <div class="wrap">
+    <a href="#top" class="brand-lockup" aria-label="ZKR Atelier home">
+      <div class="brand-glyph" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8">
+          <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>
+          <path d="M13 13h7v7h-7z" fill="var(--accent-terracotta)" stroke="none"/>
+        </svg>
+      </div>
+      <div class="brand-names">
+        <span class="brand-title">ZKR / ATELIER</span>
+        <span class="brand-sub">Spatial Planning Instrument</span>
+      </div>
+    </a>
 
-<div class="mobile-menu" id="mobileMenu" hidden>
-  <a href="#capabilities" class="mobile-menu-link"><span>Capabilities</span><span class="mobile-menu-idx">01</span></a>
-  <a href="#preview" class="mobile-menu-link"><span>Preview</span><span class="mobile-menu-idx">02</span></a>
-  <a href="#workflow" class="mobile-menu-link"><span>Workflow</span><span class="mobile-menu-idx">03</span></a>
-  <a href="app.html" class="btn btn-primary mobile-menu-cta">Enter Workspace →</a>
+    <nav aria-label="Primary Navigation">
+      <ul class="nav-menu">
+        <li class="nav-item"><a href="#drafter"><span class="n">01</span>Interactive Drafter</a></li>
+        <li class="nav-item"><a href="#paradigm"><span class="n">02</span>Philosophy</a></li>
+        <li class="nav-item"><a href="#capabilities"><span class="n">03</span>Instruments</a></li>
+        <li class="nav-item"><a href="#folio"><span class="n">04</span>Folio</a></li>
+        <li class="nav-item"><a href="#protocol"><span class="n">05</span>Protocol</a></li>
+      </ul>
+    </nav>
+
+    <div class="masthead-actions">
+      <a class="btn-atelier" href="app.html">
+        <span>Enter Workspace</span>
+        <span class="mono" style="font-size: 11px;">→</span>
+      </a>
+      <button class="nav-toggle-btn" id="navToggle" aria-expanded="false" aria-controls="mobileDrawer" aria-label="Toggle navigation menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- MOBILE DRAWER -->
+<div class="mobile-drawer" id="mobileDrawer" hidden>
+  <a href="#drafter" class="mobile-nav-link"><span>Interactive Drafter</span><span class="mono">01</span></a>
+  <a href="#paradigm" class="mobile-nav-link"><span>Philosophy</span><span class="mono">02</span></a>
+  <a href="#capabilities" class="mobile-nav-link"><span>Instruments</span><span class="mono">03</span></a>
+  <a href="#folio" class="mobile-nav-link"><span>Folio</span><span class="mono">04</span></a>
+  <a href="#protocol" class="mobile-nav-link"><span>Protocol</span><span class="mono">05</span></a>
+  <a class="btn-atelier" href="app.html" style="width: 100%; margin-top: 12px; justify-content: center;">
+    <span>Enter Workspace</span>
+    <span class="mono">→</span>
+  </a>
 </div>
 
 <main id="top">
-  <header class="hero">
-    <div class="hero-grid" aria-hidden="true"></div>
+  <!-- PLATE 01: HERO MONOGRAPH -->
+  <section class="hero-plate">
+    <div class="hero-grid-bg" aria-hidden="true"></div>
     <div class="wrap">
-      <div class="hero-eyebrow reveal">
+      <div class="plate-meta">
         <span class="dot" aria-hidden="true"></span>
-        <span class="label">Real‑time spatial planning instrument</span>
-      </div>
-      <h1 class="hero-title reveal d1">Design, measure and verify a floor plan <em>in one workspace.</em></h1>
-      <p class="hero-desc reveal d2">
-        ZKR Atelier is a browser-based 3D planning tool for laying out commercial interiors —
-        place furniture and objects on a real floor plate, check clearances and egress against
-        set thresholds as you work, measure distances, estimate cost, and export a client-ready
-        report — without leaving the scene.
-      </p>
-      <div class="hero-cta reveal d3">
-        <a class="btn btn-primary" href="app.html">Enter Workspace →</a>
-        <a class="btn btn-ghost" href="#preview">See it in use</a>
-      </div>
-      <div class="hero-meta reveal d3">
-        <div><div class="m-val">Three.js</div><div class="m-lbl">Real‑time 3D engine</div></div>
-        <div><div class="m-val">⌘K</div><div class="m-lbl">Command palette</div></div>
-        <div><div class="m-val">PDF</div><div class="m-lbl">Exportable report</div></div>
-        <div><div class="m-val">Esc</div><div class="m-lbl">Presentation mode</div></div>
+        <span>Plate I · Computational Architecture &amp; Spatial Truth</span>
       </div>
 
-      <figure class="hero-frame reveal">
-        <div class="hero-shot">
-          <picture>
-            <source type="image/webp" srcset="screens/optimized/3dperspective-480.webp 480w, screens/optimized/3dperspective-768.webp 768w, screens/optimized/3dperspective-1200.webp 1200w, screens/optimized/3dperspective-1920.webp 1920w" sizes="(max-width: 700px) 100vw, 1132px">
-            <img src="screens/optimized/3dperspective-1920.jpg" srcset="screens/optimized/3dperspective-480.jpg 480w, screens/optimized/3dperspective-768.jpg 768w, screens/optimized/3dperspective-1200.jpg 1200w, screens/optimized/3dperspective-1920.jpg 1920w" sizes="(max-width: 700px) 100vw, 1132px" alt="ZKR Atelier 3D perspective view of a city block with buildings, a live inspector panel and analytics sidebar" width="1920" height="947" loading="eager" fetchpriority="high" decoding="async">
-          </picture>
+      <div class="hero-layout">
+        <div>
+          <h1 class="hero-headline">The Architecture of <em>Deterministic</em> Space.</h1>
+          <p class="hero-narrative">
+            ZKR Atelier is a browser-native architectural instrument for commercial interior planning.
+            Every spatial decision is calculated from a single source of geometric truth—unifying clearance checks,
+            accessibility envelope references, egress path measurements, and live financial schedules in real time.
+          </p>
+          <div class="hero-actions">
+            <a class="btn-atelier" href="app.html">Launch Studio Workspace →</a>
+            <a class="btn-atelier secondary" href="#drafter">Explore Interactive Drafter</a>
+          </div>
         </div>
-        <figcaption><span class="idx">01 / 3D PERSPECTIVE</span>Real-time scene — floor area, capacity and compliance readouts update as the layout changes.</figcaption>
+
+        <div class="hero-spec-card">
+          <div class="spec-grid">
+            <div class="spec-entry">
+              <span class="spec-val">WebGL</span>
+              <span class="spec-lbl">Hardware-Accelerated Scene</span>
+            </div>
+            <div class="spec-entry">
+              <span class="spec-val">1.20 m</span>
+              <span class="spec-lbl">Reference Egress Corridor</span>
+            </div>
+            <div class="spec-entry">
+              <span class="spec-val">0.90 m</span>
+              <span class="spec-lbl">Reference Accessible Clearance</span>
+            </div>
+            <div class="spec-entry">
+              <span class="spec-val">100% Client</span>
+              <span class="spec-lbl">Zero-Telemetry / Local-First</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- HERO VIEWPORT FRAME -->
+      <figure class="hero-viewport-frame">
+        <div class="hero-viewport-header">
+          <div class="viewport-indicators">
+            <span class="live-pulse" aria-hidden="true"></span>
+            <span>ATELIER MAQUETTE · PERSPECTIVE VIEW</span>
+          </div>
+          <span>CANAL QUARTER · LIVE SCENE</span>
+        </div>
+        <picture>
+          <source type="image/webp" srcset="screens/optimized/3dperspective-480.webp 480w, screens/optimized/3dperspective-768.webp 768w, screens/optimized/3dperspective-1200.webp 1200w, screens/optimized/3dperspective-1920.webp 1920w" sizes="(max-width: 700px) 100vw, 1240px">
+          <img class="hero-viewport-img" src="screens/optimized/3dperspective-1920.jpg" alt="ZKR Atelier architectural workspace viewport showing physical maquette materials and live spatial telemetry" width="1920" height="947" loading="eager">
+        </picture>
+        <figcaption class="hero-viewport-footer">
+          <div>
+            <span class="caption-title">Figure 1.1 · The Studio Viewport.</span>
+            <span class="caption-desc">Honed travertine floor plate, warm natural studio illumination, and real-time accessibility envelope markers.</span>
+          </div>
+          <span class="mono" style="font-size: 11px; color: var(--accent-terracotta);">CLEARANCE STUDY · REFERENCE RULES ONLY</span>
+        </figcaption>
       </figure>
     </div>
-  </header>
-
-  <!-- PROBLEM / SOLUTION -->
-  <section aria-labelledby="problem-h">
-    <div class="wrap split">
-      <div>
-        <p class="label" style="margin-bottom:14px;">The problem</p>
-        <p>Early interior and site layout work is usually split across a floor-plan sketch, a
-          separate spreadsheet for code compliance and cost, and a rendering tool for client
-          presentation — three disconnected artifacts that drift out of sync the moment the
-          layout changes.</p>
-      </div>
-      <div>
-        <p class="label" style="margin-bottom:14px;color:var(--accent-2);">What ZKR Atelier does</p>
-        <p id="problem-h">A single scene is the source of truth. Placing, moving or resizing an
-          object immediately re-runs the same clearance/egress analysis that feeds the
-          Accessibility card, the 3D compliance overlay, the inspector and the exported PDF — so
-          those four views can never disagree with each other.</p>
-      </div>
-    </div>
   </section>
 
-  <!-- CAPABILITIES -->
-  <section class="alt" id="capabilities" aria-labelledby="cap-h">
+  <!-- INTERACTIVE DRAFTER SECTION -->
+  <section class="interactive-drafter-section" id="drafter" aria-labelledby="drafter-h">
     <div class="wrap">
-      <div class="sec-head">
-        <div class="label">Capabilities</div>
-        <h2 id="cap-h">What's actually in the workspace</h2>
-        <p>Three capabilities carry the product. The rest support them.</p>
+      <div class="plate-meta">
+        <span class="dot" aria-hidden="true"></span>
+        <span>Interactive Demonstrator · Real-Time Geometric Analysis</span>
       </div>
+      <h2 class="section-title" id="drafter-h">Live Spatial Clearance Engine</h2>
+      <p class="section-intro">
+        Drag the central architectural service island below. Notice how the egress vector and accessibility turning envelope are measured against the structural boundary and perimeter joinery.
+      </p>
 
-      <div class="cap-layout">
-        <div class="cap-featured">
-          <div class="cap-feat">
-            <span class="n">01</span>
-            <div><h4>Real-time 3D scene</h4><p>Three.js-driven viewport with 3D perspective, city-overview and floor-plan camera modes — the same scene throughout, not three separate views.</p></div>
+      <div class="drafter-container">
+        <div class="drafter-controls-bar">
+          <div class="drafter-legend">
+            <div class="drafter-legend-item">
+              <span class="swatch" style="background: var(--accent-sage);"></span>
+              <span>Clear (&gt; 0.90 m)</span>
+            </div>
+            <div class="drafter-legend-item">
+              <span class="swatch" style="background: var(--accent-terracotta);"></span>
+              <span>Clearance Pinch (&lt; 0.90 m)</span>
+            </div>
+            <div class="drafter-legend-item">
+              <span class="swatch" style="border: 1px dashed var(--ink); background: transparent;"></span>
+              <span>Ø 1.50 m Turning Envelope</span>
+            </div>
           </div>
-          <div class="cap-feat">
-            <span class="n">02</span>
-            <div><h4>Spatial &amp; compliance analysis</h4><p>One analysis pass checks fire egress, clearance and accessibility, and drives the 3D overlay, the inspector and the exported report from that single result.</p></div>
-          </div>
-          <div class="cap-feat">
-            <span class="n">03</span>
-            <div><h4>Client-ready PDF export</h4><p>Generates a report of the current layout and its analysis in the browser — built with jsPDF, no server round-trip.</p></div>
+          <div class="mono" style="font-size: 11.5px; color: var(--ink-tertiary);">
+            DRAG ISLAND TO TEST PINCH POINTS
           </div>
         </div>
 
-        <div class="cap-index">
-          <div class="cap-row"><span class="lbl">Measurement tool</span><p class="desc">Press <span class="mono">M</span>, click a point, read a live running distance as you move.</p></div>
-          <div class="cap-row"><span class="lbl">Contextual inspector</span><p class="desc">One panel that adapts to the selection — an object's properties, or a flagged issue and its fix.</p></div>
-          <div class="cap-row"><span class="lbl">Command palette</span><p class="desc"><span class="mono">Ctrl/⌘+K</span> — only the actions runnable in the current mode and selection.</p></div>
-          <div class="cap-row"><span class="lbl">Cost &amp; capacity</span><p class="desc">Furniture subtotal, built value and seating capacity update live as the plan changes.</p></div>
-          <div class="cap-row"><span class="lbl">Presentation mode</span><p class="desc">A distraction-free walkthrough view for clients, with a single-key exit.</p></div>
-          <div class="cap-row"><span class="lbl">Scenario templates</span><p class="desc">Commercial, hospitality and public-space starting points instead of a blank plot.</p></div>
+        <div class="drafter-canvas-wrap" id="drafterWrap">
+          <canvas id="drafterCanvas" width="1160" height="480"></canvas>
+          <div class="drafter-hud-overlay">
+            <div>CLEARANCE: <span class="drafter-hud-val status-ok" id="drafterClearanceVal">1.45 m</span></div>
+            <div>STATUS: <span class="drafter-hud-val status-ok" id="drafterStatusVal">CLEARANCE OK</span></div>
+            <div>EGRESS PATH: <span class="drafter-hud-val" id="drafterEgressVal">5.82 m</span></div>
+          </div>
         </div>
       </div>
+    </div>
+  </section>
 
-      <div class="spec-strip">
-        <span><b>ENGINE</b> Three.js, three camera modes</span>
-        <span><b>LOGIC</b> one pure compliance function</span>
-        <span><b>EXPORT</b> client-side, via jsPDF</span>
-        <span><b>I18N</b> string keys throughout</span>
-        <span><b>DEPLOY</b> fully static, no backend</span>
+  <!-- PLATE 02: PHILOSOPHY & PARADIGM -->
+  <section class="paradigm-section" id="paradigm" aria-labelledby="paradigm-h">
+    <div class="wrap">
+      <div class="plate-meta">
+        <span class="dot" aria-hidden="true"></span>
+        <span>Plate II · The Unified Spatial Truth</span>
+      </div>
+      <h2 class="section-title" id="paradigm-h">The Disconnected Trifold vs. The Single Model</h2>
+      <p class="section-intro">
+        Architectural interior practice is historically fractured across disconnected instruments. When a partition shifts, drawings, spreadsheets, and renderings immediately fall out of sync.
+      </p>
+
+      <div class="paradigm-grid">
+        <div class="paradigm-box">
+          <div class="box-head">Traditional Workflow Fragment</div>
+          <h3 class="box-title">Three Disconnected Artifacts</h3>
+          <p class="box-desc">
+            Early layout planning begins in a CAD drafting window. Clearances and code checks are calculated independently in an external spreadsheet, while client presentations depend on a third visualization tool.
+          </p>
+          <ul class="paradigm-list">
+            <li><span class="n">✕</span><span>Drawings drift out of sync with code sheets with every iteration.</span></li>
+            <li><span class="n">✕</span><span>Egress pinch points remain undetected until late engineering audits.</span></li>
+            <li><span class="n">✕</span><span>Budget overruns emerge from unlinked furniture schedules.</span></li>
+          </ul>
+        </div>
+
+        <div class="paradigm-box unified">
+          <div class="box-head">The ZKR Atelier Paradigm</div>
+          <h3 class="box-title" style="color: #FFFFFF;">One Source of Spatial Truth</h3>
+          <p class="box-desc">
+            A single geometric model governs everything. Placing or adjusting an object triggers an immediate, deterministic re-analysis that simultaneously drives the 3D maquette, the clearance overlay, and the exported layout sheet.
+          </p>
+          <ul class="paradigm-list">
+            <li><span class="n">01</span><span>Mathematical consistency: inspections and exports read from the same layout state.</span></li>
+            <li><span class="n">02</span><span>Client-side geometry: layout checks run in the browser without a server round-trip.</span></li>
+            <li><span class="n">03</span><span>Integrated economics: every placed piece updates the client schedule.</span></li>
+          </ul>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- PREVIEW / SCREENSHOTS -->
-  <section id="preview" aria-labelledby="preview-h">
+  <!-- PLATE 03: INSTRUMENTS -->
+  <section class="capabilities-section" id="capabilities" aria-labelledby="cap-h">
     <div class="wrap">
-      <div class="sec-head">
-        <div class="label">Preview</div>
-        <h2 id="preview-h">The actual workspace</h2>
-        <p>Screenshots taken directly from the application — same interface you'll land in.</p>
+      <div class="plate-meta">
+        <span class="dot" aria-hidden="true"></span>
+        <span>Plate III · Studio Instrumentation</span>
       </div>
-      <div class="gallery">
-        <figure class="big">
+      <h2 class="section-title" id="cap-h">Engineered for Spatial Rigor</h2>
+      <p class="section-intro">
+        Six specialized instruments designed specifically for spatial designers, architects, and interior strategists.
+      </p>
+
+      <div class="cap-matrix">
+        <div class="cap-cell">
+          <div>
+            <div class="cap-num">[01]</div>
+            <h3 class="cap-title">Tactile Maquette Rendering</h3>
+            <p class="cap-body">
+              Monochromatic architectural maquette styling with soft contact shadows, cast plaster massing, honed travertine floor plates, and warm natural sun studies.
+            </p>
+          </div>
+          <div class="cap-subspec">ENGINE · THREE.JS PCF SOFT SHADOWS</div>
+        </div>
+
+        <div class="cap-cell">
+          <div>
+            <div class="cap-num">[02]</div>
+            <h3 class="cap-title">Deterministic Clearance Checks</h3>
+            <p class="cap-body">
+              Geometric vector analysis measuring 1.50 m turning envelopes, doorway egress corridors (reference 1.20 m), and seating density ratios live on every drag.
+            </p>
+          </div>
+          <div class="cap-subspec">ALGORITHM · RAY-CAST CLEARANCE MATRIX</div>
+        </div>
+
+        <div class="cap-cell">
+          <div>
+            <div class="cap-num">[03]</div>
+            <h3 class="cap-title">Client Layout Sheet PDF</h3>
+            <p class="cap-body">
+              Generate publication-grade 2D architectural drawing sheets directly in the browser via client-side vector synthesis—complete with schedules, title block, and stamps.
+            </p>
+          </div>
+          <div class="cap-subspec">EXPORT · CLIENT-SIDE VECTOR SYNTHESIS</div>
+        </div>
+
+        <div class="cap-cell">
+          <div>
+            <div class="cap-num">[04]</div>
+            <h3 class="cap-title">Live Cost Schedule</h3>
+            <p class="cap-body">
+              Instantaneous financial delta calculation on every placement: furniture subtotals, delivery &amp; install margins, and contingency buffers with immediate breakdown.
+            </p>
+          </div>
+          <div class="cap-subspec">ECONOMICS · REAL-TIME QUANTITY ROLLUP</div>
+        </div>
+
+        <div class="cap-cell">
+          <div>
+            <div class="cap-num">[05]</div>
+            <h3 class="cap-title">Command Palette &amp; Telemetry</h3>
+            <p class="cap-body">
+              Rapid keyboard-driven control system (<span class="mono">⌘K</span> / <span class="mono">Ctrl+K</span>) with contextual action ranking based on active selection and working mode.
+            </p>
+          </div>
+          <div class="cap-subspec">PROTOCOL · FUZZY KEYWORD DISPATCH</div>
+        </div>
+
+        <div class="cap-cell">
+          <div>
+            <div class="cap-num">[06]</div>
+            <h3 class="cap-title">Local-First Architecture</h3>
+            <p class="cap-body">
+              Zero accounts, zero external database round-trips, and zero tracking scripts. Your spatial blueprints remain privately preserved inside your browser instance.
+            </p>
+          </div>
+          <div class="cap-subspec">PRIVACY · 100% LOCAL STORAGE DATA</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PLATE 04: ARCHITECTURAL FOLIO -->
+  <section class="folio-section" id="folio" aria-labelledby="folio-h">
+    <div class="wrap">
+      <div class="plate-meta">
+        <span class="dot" aria-hidden="true"></span>
+        <span>Plate IV · Selected Typologies</span>
+      </div>
+      <h2 class="section-title" id="folio-h">The Atelier Archive</h2>
+      <p class="section-intro">
+        Curated spatial scenarios across commercial and hospitality interior layouts, with their surrounding urban context.
+      </p>
+
+      <div class="folio-grid">
+        <figure class="folio-card heroic">
           <picture>
-            <source type="image/webp" srcset="verification-screenshots/optimized/civic_core_plaza-480.webp 480w, verification-screenshots/optimized/civic_core_plaza-768.webp 768w, verification-screenshots/optimized/civic_core_plaza-1200.webp 1200w, verification-screenshots/optimized/civic_core_plaza-1440.webp 1440w" sizes="(max-width: 920px) 100vw, 55vw">
-            <img src="verification-screenshots/optimized/civic_core_plaza-1440.jpg" srcset="verification-screenshots/optimized/civic_core_plaza-480.jpg 480w, verification-screenshots/optimized/civic_core_plaza-768.jpg 768w, verification-screenshots/optimized/civic_core_plaza-1200.jpg 1200w, verification-screenshots/optimized/civic_core_plaza-1440.jpg 1440w" sizes="(max-width: 920px) 100vw, 55vw" alt="Civic core plaza layout with compliance panel showing fire egress, capacity and accessibility status" width="1440" height="900" loading="lazy" decoding="async">
+            <source type="image/webp" srcset="verification-screenshots/optimized/makers_yard_plaza-480.webp 480w, verification-screenshots/optimized/makers_yard_plaza-768.webp 768w, verification-screenshots/optimized/makers_yard_plaza-1200.webp 1200w, verification-screenshots/optimized/makers_yard_plaza-1440.webp 1440w" sizes="(max-width: 860px) 100vw, 58vw">
+            <img src="verification-screenshots/optimized/makers_yard_plaza-1440.jpg" alt="Restaurant concept interior in the maquette workspace" loading="lazy">
           </picture>
-          <figcaption><span class="idx">02</span>Design-intelligence panel — live fire egress, capacity and accessibility status</figcaption>
+          <figcaption class="folio-card-caption">
+            <div>
+              <div class="folio-caption-meta">TYPOLOGY 01 · HOSPITALITY</div>
+              <div class="folio-caption-title">Restaurant Concept Scenario</div>
+            </div>
+            <span class="mono" style="font-size: 11px;">HOSPITALITY TYPOLOGY</span>
+          </figcaption>
         </figure>
-        <figure>
+
+        <figure class="folio-card">
           <picture>
-            <source type="image/webp" srcset="screens/optimized/floorplan-480.webp 480w, screens/optimized/floorplan-768.webp 768w, screens/optimized/floorplan-1200.webp 1200w, screens/optimized/floorplan-1918.webp 1918w" sizes="(max-width: 920px) 100vw, 42vw">
-            <img src="screens/optimized/floorplan-1918.jpg" srcset="screens/optimized/floorplan-480.jpg 480w, screens/optimized/floorplan-768.jpg 768w, screens/optimized/floorplan-1200.jpg 1200w, screens/optimized/floorplan-1918.jpg 1918w" sizes="(max-width: 920px) 100vw, 42vw" alt="Floor plan camera mode showing a laid-out interior with dimensioned rooms" width="1918" height="941" loading="lazy" decoding="async">
+            <source type="image/webp" srcset="screens/optimized/floorplan-480.webp 480w, screens/optimized/floorplan-768.webp 768w, screens/optimized/floorplan-1200.webp 1200w, screens/optimized/floorplan-1918.webp 1918w" sizes="(max-width: 860px) 100vw, 40vw">
+            <img src="screens/optimized/floorplan-1918.jpg" alt="Top-down plan view with dimension overlay" loading="lazy">
           </picture>
-          <figcaption><span class="idx">03</span>Floor plan mode</figcaption>
+          <figcaption class="folio-card-caption">
+            <div>
+              <div class="folio-caption-meta">MODE · TOP-DOWN DRAFT</div>
+              <div class="folio-caption-title">Plan View &amp; Dimension Overlay</div>
+            </div>
+            <span class="mono" style="font-size: 11px;">PLAN VIEW · LIVE MODEL</span>
+          </figcaption>
         </figure>
-        <figure>
+
+        <figure class="folio-card">
           <picture>
-            <source type="image/webp" srcset="screens/optimized/cityoverview-480.webp 480w, screens/optimized/cityoverview-768.webp 768w, screens/optimized/cityoverview-1200.webp 1200w, screens/optimized/cityoverview-1920.webp 1920w" sizes="(max-width: 920px) 100vw, 42vw">
-            <img src="screens/optimized/cityoverview-1920.jpg" srcset="screens/optimized/cityoverview-480.jpg 480w, screens/optimized/cityoverview-768.jpg 768w, screens/optimized/cityoverview-1200.jpg 1200w, screens/optimized/cityoverview-1920.jpg 1920w" sizes="(max-width: 920px) 100vw, 42vw" alt="City overview camera mode showing multiple buildings and blocks" width="1920" height="954" loading="lazy" decoding="async">
+            <source type="image/webp" srcset="verification-screenshots/optimized/civic_core_plaza-480.webp 480w, verification-screenshots/optimized/civic_core_plaza-768.webp 768w, verification-screenshots/optimized/civic_core_plaza-1200.webp 1200w, verification-screenshots/optimized/civic_core_plaza-1440.webp 1440w" sizes="(max-width: 860px) 100vw, 40vw">
+            <img src="verification-screenshots/optimized/civic_core_plaza-1440.jpg" alt="Civic Core district massing in the city view" loading="lazy">
           </picture>
-          <figcaption><span class="idx">04</span>City overview mode</figcaption>
-        </figure>
-        <figure>
-          <picture>
-            <source type="image/webp" srcset="verification-screenshots/optimized/makers_yard_plaza-480.webp 480w, verification-screenshots/optimized/makers_yard_plaza-768.webp 768w, verification-screenshots/optimized/makers_yard_plaza-1200.webp 1200w, verification-screenshots/optimized/makers_yard_plaza-1440.webp 1440w" sizes="(max-width: 920px) 100vw, 42vw">
-            <img src="verification-screenshots/optimized/makers_yard_plaza-1440.jpg" srcset="verification-screenshots/optimized/makers_yard_plaza-480.jpg 480w, verification-screenshots/optimized/makers_yard_plaza-768.jpg 768w, verification-screenshots/optimized/makers_yard_plaza-1200.jpg 1200w, verification-screenshots/optimized/makers_yard_plaza-1440.jpg 1440w" sizes="(max-width: 920px) 100vw, 42vw" alt="Makers yard plaza scenario layout" width="1440" height="900" loading="lazy" decoding="async">
-          </picture>
-          <figcaption><span class="idx">05</span>Makers Yard scenario</figcaption>
-        </figure>
-        <figure>
-          <picture>
-            <source type="image/webp" srcset="verification-screenshots/optimized/garden_loop_plaza-480.webp 480w, verification-screenshots/optimized/garden_loop_plaza-768.webp 768w, verification-screenshots/optimized/garden_loop_plaza-1200.webp 1200w, verification-screenshots/optimized/garden_loop_plaza-1440.webp 1440w" sizes="(max-width: 920px) 100vw, 42vw">
-            <img src="verification-screenshots/optimized/garden_loop_plaza-1440.jpg" srcset="verification-screenshots/optimized/garden_loop_plaza-480.jpg 480w, verification-screenshots/optimized/garden_loop_plaza-768.jpg 768w, verification-screenshots/optimized/garden_loop_plaza-1200.jpg 1200w, verification-screenshots/optimized/garden_loop_plaza-1440.jpg 1440w" sizes="(max-width: 920px) 100vw, 42vw" alt="Garden loop plaza scenario layout" width="1440" height="900" loading="lazy" decoding="async">
-          </picture>
-          <figcaption><span class="idx">06</span>Garden Loop scenario</figcaption>
+          <figcaption class="folio-card-caption">
+            <div>
+              <div class="folio-caption-meta">CONTEXT 01 · CIVIC CORE</div>
+              <div class="folio-caption-title">District Massing &amp; Public Realm</div>
+            </div>
+            <span class="mono" style="font-size: 11px;">CITY VIEW · LIVE MODEL</span>
+          </figcaption>
         </figure>
       </div>
     </div>
   </section>
 
-  <!-- WORKFLOW -->
-  <section class="alt" id="workflow" aria-labelledby="wf-h">
+  <!-- PLATE 05: THE PROTOCOL -->
+  <section class="protocol-section" id="protocol" aria-labelledby="proto-h">
     <div class="wrap">
-      <div class="sec-head">
-        <div class="label">Workflow</div>
-        <h2 id="wf-h">How a session actually runs</h2>
+      <div class="plate-meta">
+        <span class="dot" aria-hidden="true"></span>
+        <span>Plate V · Execution Protocol</span>
       </div>
-      <ol class="workflow">
-        <li><span class="step-n">01</span><h4>Pick a template</h4><p>Start from a scenario template or a blank plot, and set the plot dimensions.</p></li>
-        <li><span class="step-n">02</span><h4>Place &amp; arrange</h4><p>Add furniture and objects from the catalog directly into the 3D scene.</p></li>
-        <li><span class="step-n">03</span><h4>Check &amp; measure</h4><p>Read live compliance status, measure distances, and resolve flagged clearance issues.</p></li>
-        <li><span class="step-n">04</span><h4>Present &amp; export</h4><p>Switch to presentation mode for a walkthrough, then export a PDF report of the result.</p></li>
+      <h2 class="section-title" id="proto-h">Session Architecture</h2>
+
+      <ol class="protocol-timeline">
+        <li class="protocol-step">
+          <span class="protocol-step-num">01</span>
+          <div>
+            <h3 class="protocol-step-title">Select Structural Footprint</h3>
+            <p class="protocol-step-desc">
+              Initialize a spatial session from an architectural typology template (Café, Bookstore, Gallery, Co-working) or configure a blank boundary envelope with custom ceiling heights.
+            </p>
+          </div>
+          <div class="protocol-step-meta">
+            <span>PARAMETER</span><br>
+            <b style="color: var(--ink);">Room Geometry &amp; Datum</b>
+          </div>
+        </li>
+
+        <li class="protocol-step">
+          <span class="protocol-step-num">02</span>
+          <div>
+            <h3 class="protocol-step-title">Articulate Furniture &amp; Joinery</h3>
+            <p class="protocol-step-desc">
+              Place items from the physical material catalog—tables, service counters, lounge seating, storage partitions, and pendant luminaires—with collision-aware clamping.
+            </p>
+          </div>
+          <div class="protocol-step-meta">
+            <span>JOINERY</span><br>
+            <b style="color: var(--ink);">Oak, Travertine &amp; Steel</b>
+          </div>
+        </li>
+
+        <li class="protocol-step">
+          <span class="protocol-step-num">03</span>
+          <div>
+            <h3 class="protocol-step-title">Verify Spatial Clearances</h3>
+            <p class="protocol-step-desc">
+              Inspect live egress vectors, door sweep clearances, and accessibility bottlenecks. Tap any flagged issue in the contextual inspector to apply immediate corrective spacing.
+            </p>
+          </div>
+          <div class="protocol-step-meta">
+            <span>AUDIT</span><br>
+            <b style="color: var(--ink);">Reference Clearance Rules</b>
+          </div>
+        </li>
+
+        <li class="protocol-step">
+          <span class="protocol-step-num">04</span>
+          <div>
+            <h3 class="protocol-step-title">Export Client Layout Sheet</h3>
+            <p class="protocol-step-desc">
+              Switch to presentation mode for client walkthroughs, then compile a publication-ready vector PDF containing the dimensioned plan, clearance summary, and material budget.
+            </p>
+          </div>
+          <div class="protocol-step-meta">
+            <span>DELIVERABLE</span><br>
+            <b style="color: var(--ink);">Vector Sheet + jsPDF</b>
+          </div>
+        </li>
       </ol>
     </div>
   </section>
 
-  <!-- CTA -->
-  <div class="cta-block">
-    <div class="wrap cta-row">
+  <!-- CTA PLATE -->
+  <section class="cta-plate">
+    <div class="wrap cta-grid">
       <div>
-        <h2>Open the workspace</h2>
-        <p>No sign-up. The current scenario loads directly into the workspace.</p>
+        <div class="plate-meta" style="color: var(--accent-terracotta);">
+          <span class="dot" style="background: var(--accent-terracotta);"></span>
+          <span>Access the Studio Instrument</span>
+        </div>
+        <h2 class="cta-headline">Enter the ZKR Atelier Workspace.</h2>
+        <p class="cta-narrative">
+          No sign-in required. Launch directly into the active Canal House Café planning template and begin spatial drafting immediately.
+        </p>
       </div>
-      <a class="btn btn-primary" href="app.html">Enter Workspace →</a>
-    </div>
-  </div>
 
-  <footer class="site-footer">
-    <div class="wrap">
-      <div class="foot-colophon">
-        <div>
-          <span class="nav-word" style="font-size:15px; display:block;">ZKR / ATELIER</span>
-          <span class="label" style="display:block; margin-top:3px;">Architectural Planning Instrument</span>
-          <p class="foot-desc">
-            A real-time 3D spatial planning instrument for laying out commercial interiors,
-            verifying spatial compliance and fire egress, measuring clearances, and generating client-ready
-            PDF reports — all directly in the browser without leaving the scene.
-          </p>
-        </div>
-        <div>
-          <div class="label" style="margin-bottom:12px;">Architecture &amp; Engine</div>
-          <ul class="foot-list">
-            <li><span>3D Engine:</span> <b>Three.js WebGL</b></li>
-            <li><span>Spatial Logic:</span> <b>Deterministic rules</b></li>
-            <li><span>Report Export:</span> <b>Client-side jsPDF</b></li>
-            <li><span>Telemetry:</span> <b>Local-first / Zero tracking</b></li>
-          </ul>
-        </div>
-        <div>
-          <div class="label" style="margin-bottom:12px;">Workspace Controls</div>
-          <ul class="foot-list">
-            <li><span class="mono">⌘ / Ctrl + K</span> <span>Command palette</span></li>
-            <li><span class="mono">M</span> <span>Measure distance</span></li>
-            <li><span class="mono">F</span> <span>Fire egress toggle</span></li>
-            <li><span class="mono">Esc</span> <span>Presentation mode</span></li>
-          </ul>
-        </div>
-      </div>
-      <div class="foot-row" style="margin-top:32px; padding-top:20px; border-top:1px solid var(--line);">
-        <p class="label">ZKR / Atelier — Spatial Planning Instrument</p>
-        <p class="label">Pure WebGL &amp; ES Modules · No backend required</p>
+      <div class="cta-button-group">
+        <a class="btn-atelier" href="app.html">
+          <span>Launch Atelier Workspace</span>
+          <span class="mono">→</span>
+        </a>
+        <span class="cta-badge">BROWSER-NATIVE · ZERO CLOUD TRACKING</span>
       </div>
     </div>
-  </footer>
+  </section>
 </main>
 
+<!-- COLOPHON (FOOTER) -->
+<footer class="colophon">
+  <div class="wrap">
+    <div class="colophon-grid">
+      <div class="colophon-bio">
+        <span class="colophon-title">ZKR / ATELIER</span>
+        <span class="mono" style="font-size: 10px; color: var(--accent-terracotta); letter-spacing: 0.12em;">PLANNING INSTRUMENT</span>
+        <p class="colophon-desc">
+          A contemporary architectural planning instrument for commercial interior layouts, spatial clearance studies, and live financial scheduling. Built on client-side WebGL and deterministic geometric algorithms.
+        </p>
+      </div>
+
+      <div>
+        <div class="colophon-col-head">Architecture &amp; Core</div>
+        <ul class="colophon-list">
+          <li><span>Rendering Engine:</span> <b>Three.js WebGL 2.0</b></li>
+          <li><span>Clearance Math:</span> <b>Deterministic 2D/3D</b></li>
+          <li><span>Report Output:</span> <b>Vector jsPDF Client</b></li>
+          <li><span>Privacy Model:</span> <b>100% Local-First</b></li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="colophon-col-head">Key Commands</div>
+        <ul class="colophon-list">
+          <li><span>Command Palette:</span> <span class="mono">⌘ / Ctrl + K</span></li>
+          <li><span>Measure Distance:</span> <span class="mono">M</span></li>
+          <li><span>Toggle Grid:</span> <span class="mono">G</span></li>
+          <li><span>Presentation Mode:</span> <span class="mono">P / Esc</span></li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="colophon-col-head">Studio Colophon</div>
+        <ul class="colophon-list">
+          <li><span>Typographic Scale:</span> <b>Syne / Plus Jakarta</b></li>
+          <li><span>Telemetry Font:</span> <b>JetBrains Mono</b></li>
+          <li><span>Palette:</span> <b>Mineral &amp; Terracotta</b></li>
+          <li><span>Release:</span> <span class="mono">v2.4 Editorial</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="colophon-bottom">
+      <div>ZKR Atelier · Architectural Spatial Planning Instrument</div>
+      <div>Designed with contemporary craftsmanship &amp; mathematical rigor</div>
+    </div>
+  </div>
+</footer>
+
+<!-- INTERACTIVE DRAFTER SCRIPT -->
 <script>
 (function(){
-  var toggle = document.getElementById('navToggle');
-  var menu = document.getElementById('mobileMenu');
-  if(!toggle || !menu) return;
-
-  function openMenu(){
-    menu.hidden = false;
-    requestAnimationFrame(function(){ menu.classList.add('is-open'); });
-    toggle.setAttribute('aria-expanded','true');
-    toggle.setAttribute('aria-label','Close menu');
+  // --- Mobile Drawer Navigation ---
+  const navToggle = document.getElementById('navToggle');
+  const mobileDrawer = document.getElementById('mobileDrawer');
+  if (navToggle && mobileDrawer) {
+    function toggleDrawer(open) {
+      const willOpen = open !== undefined ? open : !mobileDrawer.classList.contains('is-open');
+      mobileDrawer.classList.toggle('is-open', willOpen);
+      mobileDrawer.hidden = !willOpen;
+      navToggle.setAttribute('aria-expanded', String(willOpen));
+    }
+    navToggle.addEventListener('click', () => toggleDrawer());
+    mobileDrawer.querySelectorAll('a').forEach(a => {
+      a.addEventListener('click', () => toggleDrawer(false));
+    });
   }
-  function closeMenu(){
-    menu.classList.remove('is-open');
-    toggle.setAttribute('aria-expanded','false');
-    toggle.setAttribute('aria-label','Open menu');
-    setTimeout(function(){ if(!menu.classList.contains('is-open')) menu.hidden = true; }, 200);
+
+  // --- Interactive Drafter Canvas ---
+  const canvas = document.getElementById('drafterCanvas');
+  const wrap = document.getElementById('drafterWrap');
+  if (!canvas || !wrap) return;
+
+  const ctx = canvas.getContext('2d');
+  let dpr = window.devicePixelRatio || 1;
+  let W = 0, H = 0;
+
+  // Architectural scenario in room coordinates (12m x 5m virtual space)
+  const room = { w: 12.0, d: 5.0 }; // meters
+  // Doorway exit on right wall
+  const exitDoor = { x: 12.0, y: 2.5, width: 1.2 };
+  // Static perimeter joinery (shelves, counters, walls)
+  const obstacles = [
+    { x: 1.0, y: 1.0, w: 2.2, h: 0.8, label: 'Lounge Banquette' },
+    { x: 1.0, y: 3.2, w: 1.8, h: 1.0, label: 'Storage Console' },
+    { x: 9.5, y: 0.6, w: 2.0, h: 0.8, label: 'Perimeter Shelf' },
+    { x: 9.5, y: 3.6, w: 2.0, h: 0.8, label: 'Bar Counter' }
+  ];
+
+  // Draggable island
+  const island = {
+    x: 6.0, y: 2.5, w: 2.4, h: 1.2,
+    isDragging: false,
+    dragOffset: { x: 0, y: 0 }
+  };
+
+  function resizeCanvas() {
+    W = wrap.clientWidth;
+    H = wrap.clientHeight;
+    dpr = window.devicePixelRatio || 1;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.resetTransform();
+    ctx.scale(dpr, dpr);
+    drawScene();
   }
-  function isOpen(){ return toggle.getAttribute('aria-expanded') === 'true'; }
+  window.addEventListener('resize', resizeCanvas);
 
-  toggle.addEventListener('click', function(e){
-    e.stopPropagation();
-    isOpen() ? closeMenu() : openMenu();
-  });
+  function toScreen(rx, ry) {
+    const pad = 48;
+    const availW = W - pad * 2;
+    const availH = H - pad * 2;
+    const scale = Math.min(availW / room.w, availH / room.d);
+    const ox = (W - room.w * scale) / 2;
+    const oy = (H - room.d * scale) / 2;
+    return {
+      x: ox + rx * scale,
+      y: oy + ry * scale,
+      scale: scale
+    };
+  }
 
-  menu.querySelectorAll('a').forEach(function(link){
-    link.addEventListener('click', closeMenu);
-  });
+  function toRoom(sx, sy) {
+    const pad = 48;
+    const availW = W - pad * 2;
+    const availH = H - pad * 2;
+    const scale = Math.min(availW / room.w, availH / room.d);
+    const ox = (W - room.w * scale) / 2;
+    const oy = (H - room.d * scale) / 2;
+    return {
+      x: (sx - ox) / scale,
+      y: (sy - oy) / scale,
+      scale: scale
+    };
+  }
 
-  document.addEventListener('click', function(e){
-    if(isOpen() && !menu.contains(e.target) && e.target !== toggle && !toggle.contains(e.target)){
-      closeMenu();
+  function computeMinClearance() {
+    // Distance from island box to structural walls and obstacles
+    let minD = 999;
+    // Walls
+    const dLeft = island.x - island.w / 2;
+    const dRight = (room.w - (island.x + island.w / 2));
+    const dTop = island.y - island.h / 2;
+    const dBottom = (room.d - (island.y + island.h / 2));
+    minD = Math.min(minD, dLeft, dRight, dTop, dBottom);
+
+    // Obstacles
+    obstacles.forEach(o => {
+      const ox1 = o.x, ox2 = o.x + o.w;
+      const oy1 = o.y, oy2 = o.y + o.h;
+      const ix1 = island.x - island.w / 2, ix2 = island.x + island.w / 2;
+      const iy1 = island.y - island.h / 2, iy2 = island.y + island.h / 2;
+
+      const dx = Math.max(0, Math.max(ox1 - ix2, ix1 - ox2));
+      const dy = Math.max(0, Math.max(oy1 - iy2, iy1 - oy2));
+      const dist = Math.hypot(dx, dy);
+      if (dist < minD) minD = dist;
+    });
+
+    return Math.max(0, minD);
+  }
+
+  function drawScene() {
+    if (!W || !H) return;
+    ctx.clearRect(0, 0, W, H);
+
+    const origin = toScreen(0, 0);
+    const s = origin.scale;
+    const roomPx = {
+      x: origin.x,
+      y: origin.y,
+      w: room.w * s,
+      h: room.d * s
+    };
+
+    // 1. Room Floor & Blueprint Grid
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(roomPx.x, roomPx.y, roomPx.w, roomPx.h);
+
+    // Architectural 0.5m grid
+    ctx.strokeStyle = '#F0ECE4';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= room.w; x += 0.5) {
+      const p1 = toScreen(x, 0);
+      const p2 = toScreen(x, room.d);
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+    }
+    for (let y = 0; y <= room.d; y += 0.5) {
+      const p1 = toScreen(0, y);
+      const p2 = toScreen(room.w, y);
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+    }
+    ctx.stroke();
+
+    // 2. Structural Perimeter Walls
+    ctx.strokeStyle = '#141413';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(roomPx.x, roomPx.y, roomPx.w, roomPx.h);
+
+    // 3. Exit Door Opening
+    const doorTop = toScreen(exitDoor.x, exitDoor.y - exitDoor.width / 2);
+    const doorH = exitDoor.width * s;
+    ctx.clearRect(doorTop.x - 2, doorTop.y, 4, doorH);
+    ctx.strokeStyle = '#386B52';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(doorTop.x, doorTop.y);
+    ctx.lineTo(doorTop.x, doorTop.y + doorH);
+    ctx.stroke();
+
+    // Door sweep arc
+    ctx.strokeStyle = '#386B52';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(doorTop.x, doorTop.y, doorH, 0.5 * Math.PI, 1.0 * Math.PI, false);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Door label
+    ctx.fillStyle = '#386B52';
+    ctx.font = '600 10px "JetBrains Mono"';
+    ctx.fillText('EXIT (1.2M)', doorTop.x - 70, doorTop.y + doorH / 2 + 3);
+
+    // 4. Static Obstacles
+    obstacles.forEach(o => {
+      const p = toScreen(o.x, o.y);
+      const ow = o.w * s;
+      const oh = o.h * s;
+
+      ctx.fillStyle = '#F3EFE6';
+      ctx.fillRect(p.x, p.y, ow, oh);
+      ctx.strokeStyle = '#D8D1C5';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(p.x, p.y, ow, oh);
+
+      ctx.fillStyle = '#7D7971';
+      ctx.font = '500 10px "JetBrains Mono"';
+      ctx.fillText(o.label, p.x + 8, p.y + oh / 2 + 3);
+    });
+
+    // 5. Compute Clearances
+    const minClear = computeMinClearance();
+    const isCompliant = minClear >= 0.90;
+    const clearanceColor = isCompliant ? '#386B52' : '#C85A32';
+
+    // 6. Island turning envelope (1.50 m reference circle)
+    const islandP = toScreen(island.x, island.y);
+    const adaRadius = 0.75 * s; // 1.50m diameter
+
+    ctx.strokeStyle = clearanceColor;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 4]);
+    ctx.fillStyle = isCompliant ? 'rgba(56, 107, 82, 0.05)' : 'rgba(200, 90, 50, 0.08)';
+    ctx.beginPath();
+    ctx.arc(islandP.x, islandP.y, adaRadius + (island.w * s) / 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 7. Egress Path Vector to Door
+    ctx.strokeStyle = clearanceColor;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(islandP.x, islandP.y);
+    const exitTarget = toScreen(exitDoor.x, exitDoor.y);
+    ctx.lineTo(exitTarget.x, exitTarget.y);
+    ctx.stroke();
+
+    // Distance on egress line
+    const egressMeters = Math.hypot(exitDoor.x - island.x, exitDoor.y - island.y);
+    const midX = (islandP.x + exitTarget.x) / 2;
+    const midY = (islandP.y + exitTarget.y) / 2;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(midX - 28, midY - 9, 56, 18);
+    ctx.strokeStyle = clearanceColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(midX - 28, midY - 9, 56, 18);
+    ctx.fillStyle = clearanceColor;
+    ctx.font = '600 9.5px "JetBrains Mono"';
+    ctx.textAlign = 'center';
+    ctx.fillText(egressMeters.toFixed(2) + ' m', midX, midY + 3.5);
+    ctx.textAlign = 'left';
+
+    // 8. Draw Island Box
+    const iw = island.w * s;
+    const ih = island.h * s;
+    const ix = islandP.x - iw / 2;
+    const iy = islandP.y - ih / 2;
+
+    ctx.fillStyle = island.isDragging ? '#141413' : '#1C1C1A';
+    ctx.fillRect(ix, iy, iw, ih);
+    ctx.strokeStyle = isCompliant ? '#C85A32' : '#C85A32';
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(ix, iy, iw, ih);
+
+    // Island Label & Dimensions
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 11px "Plus Jakarta Sans"';
+    ctx.fillText('Central Island', ix + 12, iy + ih / 2 - 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.font = '500 9.5px "JetBrains Mono"';
+    ctx.fillText(`${island.w.toFixed(1)} × ${island.h.toFixed(1)} m`, ix + 12, iy + ih / 2 + 13);
+
+    // 9. Update HUD
+    const clearEl = document.getElementById('drafterClearanceVal');
+    const statusEl = document.getElementById('drafterStatusVal');
+    const egressEl = document.getElementById('drafterEgressVal');
+
+    if (clearEl) {
+      clearEl.textContent = minClear.toFixed(2) + ' m';
+      clearEl.className = 'drafter-hud-val ' + (isCompliant ? 'status-ok' : 'status-warn');
+    }
+    if (statusEl) {
+      statusEl.textContent = isCompliant ? 'CLEARANCE OK' : 'CRITICAL PINCH (< 0.90m)';
+      statusEl.className = 'drafter-hud-val ' + (isCompliant ? 'status-ok' : 'status-warn');
+    }
+    if (egressEl) {
+      egressEl.textContent = egressMeters.toFixed(2) + ' m';
+    }
+  }
+
+  // Mouse & Touch Dragging
+  function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: clientX - rect.left,
+      y: clientY - rect.top
+    };
+  }
+
+  function isOverIsland(pos) {
+    const origin = toScreen(island.x, island.y);
+    const s = origin.scale;
+    const iw = island.w * s;
+    const ih = island.h * s;
+    return (
+      pos.x >= origin.x - iw / 2 &&
+      pos.x <= origin.x + iw / 2 &&
+      pos.y >= origin.y - ih / 2 &&
+      pos.y <= origin.y + ih / 2
+    );
+  }
+
+  wrap.addEventListener('mousedown', (e) => {
+    const pos = getPos(e);
+    if (isOverIsland(pos)) {
+      island.isDragging = true;
+      const r = toRoom(pos.x, pos.y);
+      island.dragOffset.x = island.x - r.x;
+      island.dragOffset.y = island.y - r.y;
+      wrap.style.cursor = 'grabbing';
     }
   });
 
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape' && isOpen()){
-      closeMenu();
-      toggle.focus();
+  window.addEventListener('mousemove', (e) => {
+    const pos = getPos(e);
+    if (!island.isDragging) {
+      wrap.style.cursor = isOverIsland(pos) ? 'grab' : 'default';
+      return;
+    }
+    const r = toRoom(pos.x, pos.y);
+    const newX = r.x + island.dragOffset.x;
+    const newY = r.y + island.dragOffset.y;
+
+    // Clamp within structural room boundary
+    island.x = Math.max(island.w / 2 + 0.1, Math.min(room.w - island.w / 2 - 0.1, newX));
+    island.y = Math.max(island.h / 2 + 0.1, Math.min(room.d - island.h / 2 - 0.1, newY));
+    drawScene();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (island.isDragging) {
+      island.isDragging = false;
+      wrap.style.cursor = 'default';
+      drawScene();
     }
   });
 
-  menu.addEventListener('keydown', function(e){
-    if(e.key === 'Tab' && isOpen()){
-      var focusables = menu.querySelectorAll('a, button');
-      if(!focusables.length) return;
-      var first = focusables[0];
-      var last = focusables[focusables.length - 1];
-      if(e.shiftKey && document.activeElement === first){
-        e.preventDefault();
-        toggle.focus();
-      } else if(!e.shiftKey && document.activeElement === last){
-        e.preventDefault();
-        toggle.focus();
-      }
+  // Touch Support
+  wrap.addEventListener('touchstart', (e) => {
+    const pos = getPos(e);
+    if (isOverIsland(pos)) {
+      island.isDragging = true;
+      const r = toRoom(pos.x, pos.y);
+      island.dragOffset.x = island.x - r.x;
+      island.dragOffset.y = island.y - r.y;
+      e.preventDefault();
     }
+  }, { passive: false });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!island.isDragging) return;
+    const pos = getPos(e);
+    const r = toRoom(pos.x, pos.y);
+    const newX = r.x + island.dragOffset.x;
+    const newY = r.y + island.dragOffset.y;
+    island.x = Math.max(island.w / 2 + 0.1, Math.min(room.w - island.w / 2 - 0.1, newX));
+    island.y = Math.max(island.h / 2 + 0.1, Math.min(room.d - island.h / 2 - 0.1, newY));
+    drawScene();
+    e.preventDefault();
+  }, { passive: false });
+
+  window.addEventListener('touchend', () => {
+    island.isDragging = false;
   });
 
-  window.addEventListener('resize', function(){
-    if(window.innerWidth > 920 && isOpen()) closeMenu();
-  });
+  // Initial draw
+  setTimeout(resizeCanvas, 80);
 })();
 </script>
+
 </body>
 </html>
