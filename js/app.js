@@ -179,7 +179,7 @@ const state = {
   activeItem: null,        // placed item currently selected (for rotate/delete)
   placedItems: [],
   costPanelOpen: false,
-  roomArea: 120, // m²
+  roomArea: 120, // m²; derived from ROOM_W * ROOM_D (constants declared below)
   maxCapacity: 40,
   cityVisible: true,
   furnitureFilter: 'all',
@@ -2998,6 +2998,29 @@ function findCollidingItem(x, z, radius, excludeId, self) {
   }
   return null;
 }
+// Rotation validation uses the item's real rotated footprint and the same
+// collision test as placement/dragging, but never moves the item's centre.
+// Invalid rotations return a reason and leave position, rotation and history
+// untouched. Non-floor decorations do not participate in collision checks.
+function rotationValidation(item, rad) {
+  if (!item || !Number.isFinite(rad)) return { ok: false, reason: 'Invalid rotation' };
+  if (NON_FLOOR_TYPES.has(item.type)) return { ok: true };
+  const candidate = {
+    type: item.type, dims: item.dims, rotation: rad, footprintRadius: item.footprintRadius,
+    position: { x: item.position.x, z: item.position.z },
+  };
+  const fp = footprintOf(candidate);
+  const pts = fp.kind === 'circle'
+    ? [{ x: fp.cx - fp.r, z: fp.cz - fp.r }, { x: fp.cx + fp.r, z: fp.cz + fp.r }]
+    : fp.pts;
+  if (pts.some(p => p.x < -ROOM_W / 2 || p.x > ROOM_W / 2 || p.z < -ROOM_D / 2 || p.z > ROOM_D / 2)) {
+    return { ok: false, reason: 'Rotation would cross a room boundary' };
+  }
+  const hit = findCollidingItem(item.position.x, item.position.z, item.footprintRadius || 0.4, item.id, candidate);
+  if (hit) return { ok: false, reason: `Overlaps ${hit.name}` };
+  return { ok: true };
+}
+
 // Spiral outward from the requested point looking for a clash-free, in-room
 // spot. Returns null if nothing opens up nearby (room too full there).
 function findNearestValidSpot(x, z, radius, excludeId, maxRadius = 2.4, self) {
@@ -3108,9 +3131,13 @@ function setItemPositionChecked(item, x, z) {
 }
 function setItemRotationRad(item, rad) {
   const from = item.rotation;
-  if (Math.abs(from - rad) < 1e-4) return;
+  if (!Number.isFinite(rad)) return { ok: false, reason: 'Invalid rotation' };
+  if (Math.abs(from - rad) < 1e-4) return { ok: true, unchanged: true };
+  const check = rotationValidation(item, rad);
+  if (!check.ok) { showToast(`Cannot rotate: ${check.reason}`, 'fa-ban'); return check; }
   applyItemRotation(item.id, rad);
   pushHistory({ action: 'rotate', id: item.id, from, to: rad });
+  return { ok: true };
 }
 
 function duplicateActiveItem() {
@@ -3599,7 +3626,10 @@ function loadTemplate(name) {
   clearAll({ skipHistory: true, silent: true });
   undoStack.length = 0; redoStack.length = 0; updateHistoryButtons();
   state.template = name;
-  state.roomArea = Math.round(tpl.area * 0.0929);
+  // Room geometry is the source of truth for physical floor area. Template
+  // `area` is scenario metadata in ft² (used for shell costing and display),
+  // not the size of the 3D room, which is fixed at ROOM_W × ROOM_D.
+  state.roomArea = ROOM_W * ROOM_D;
   state.maxCapacity = tpl.capacity;
   setRoomFinish(tpl.floor);
   drawSign(tpl.label);
@@ -3610,7 +3640,7 @@ function loadTemplate(name) {
 
   projectNameEl.textContent = tpl.label + ' Concept';
   document.getElementById('templateBadge').textContent = tpl.label;
-  document.getElementById('areaStat').innerHTML = `${state.roomArea} m² <span class="font-mono text-[10px] font-normal" style="color: var(--charcoal-3);">/ ${tpl.area.toLocaleString()} ft²</span>`;
+  document.getElementById('areaStat').innerHTML = `${state.roomArea} m² <span class="font-mono text-[10px] font-normal" style="color: var(--charcoal-3);">/ ${tpl.area.toLocaleString()} ft² scenario</span>`;
   document.getElementById('areaStatSmall').textContent = state.roomArea + ' m²';
 
   state.templateFilter = tpl.category;
@@ -4366,6 +4396,10 @@ function transitionToView(view) {
   animate();
 }
 
+function syncViewPressed(view) {
+  document.querySelectorAll('#viewToggle button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+}
+
 function setCityScale(scale) {
   const view = scale === 'city' ? 'city' : scale === 'district' ? 'district' : scale === 'street' ? 'street' : 'perspective';
   state.cityScale = scale;
@@ -4383,7 +4417,12 @@ function setCityScale(scale) {
   transitionToView(view);
   const label = scale === 'interior' ? 'INTERIOR / PERSPECTIVE' : scale === 'city' ? 'CITY / OVERVIEW' : scale === 'district' ? 'DISTRICT / FOCUS' : 'STREET / CLOSE';
   document.getElementById('viewportReadout').innerHTML = `<b>CAM</b> · ${label}`;
-  document.querySelectorAll('[data-city-scale]').forEach(button => button.classList.toggle('active', button.dataset.cityScale === scale));
+  document.querySelectorAll('[data-city-scale]').forEach(button => {
+    const active = button.dataset.cityScale === scale;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  syncViewPressed(view);
   updateCityInterface();
   bus.emit('scale', { scale });
 }
@@ -4431,7 +4470,8 @@ document.querySelectorAll('#viewToggle button').forEach(btn => {
     if (egressGroup) egressGroup.visible = true;
     scene.fog.near = 26; scene.fog.far = 82;
     document.getElementById('viewportReadout').innerHTML = '<b>CAM</b> · PLAN / TOP';
-    document.querySelectorAll('[data-city-scale]').forEach(button => button.classList.remove('active'));
+    document.querySelectorAll('[data-city-scale]').forEach(button => { button.classList.remove('active'); button.setAttribute('aria-pressed', 'false'); });
+    syncViewPressed('top');
     updateCityInterface();
     transitionToView('top');
   });
@@ -4497,7 +4537,8 @@ function trapTabKey(container, e) {
 const costPanelEl = document.getElementById('costPanel');
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab') return;
-  if (exportModal.classList.contains('open')) trapTabKey(exportModal, e);
+  if (helpModalEl.classList.contains('open')) trapTabKey(helpModalEl, e);
+  else if (exportModal.classList.contains('open')) trapTabKey(exportModal, e);
   else if (state.costPanelOpen) trapTabKey(costPanelEl, e);
 });
 
@@ -4571,8 +4612,8 @@ document.addEventListener('fullscreenchange', () => {
 
 // ---------- Keyboard shortcuts help modal ----------
 const helpModalEl = document.getElementById('helpModal');
-function openHelpModal() { helpModalEl.classList.add('open'); }
-function closeHelpModal() { helpModalEl.classList.remove('open'); }
+function openHelpModal() { helpModalEl.classList.add('open'); openOverlayFocus(helpModalEl); }
+function closeHelpModal() { helpModalEl.classList.remove('open'); closeOverlayFocus(); }
 document.getElementById('closeHelp')?.addEventListener('click', closeHelpModal);
 helpModalEl?.addEventListener('click', (e) => { if (e.target === helpModalEl) closeHelpModal(); });
 
@@ -4655,15 +4696,12 @@ container.addEventListener('dblclick', (e) => {
 function rotateSelected(angle) {
   const item = state.activeItem || state.placedItems[state.placedItems.length - 1];
   if (!item) return;
+  const nextRotation = item.rotation + angle;
+  const check = rotationValidation(item, nextRotation);
+  if (!check.ok) { showToast(`Cannot rotate: ${check.reason}`, 'fa-ban'); return; }
   const prevRotation = item.rotation;
-  item.rotation += angle;
-  item.mesh.rotation.y = item.rotation;
-  if (selectionRing && state.activeItem && state.activeItem.id === item.id) {
-    selectionRing.position.set(item.position.x, 0.015, item.position.z);
-  }
-  if (!suppressHistory) pushHistory({ action: 'rotate', id: item.id, from: prevRotation, to: item.rotation });
-  updateStats();
-  bus.emit('itemchange', { item });
+  applyItemRotation(item.id, nextRotation);
+  if (!suppressHistory) pushHistory({ action: 'rotate', id: item.id, from: prevRotation, to: nextRotation });
   showToast(`Rotated ${item.name}`, 'fa-rotate');
 }
 
@@ -4882,7 +4920,7 @@ function renderNotifications() {
     list.innerHTML = `<div class="notif-empty">${t('notif.empty')}</div>`;
   } else {
     list.innerHTML = notificationLog.slice(0, 12).map(n => `
-      <div class="notif-item">
+      <div class="notif-item" role="listitem">
         <i class="fa-solid ${n.icon}" aria-hidden="true"></i>
         <div>
           <div class="notif-item-text">${n.msg}</div>
@@ -4935,6 +4973,32 @@ function saveProjectToStorage() {
     console.warn('ZKR Atelier: could not persist session locally', e);
   }
 }
+// Saved projects are trusted only as far as their types and numeric ranges.
+// Invalid entries are skipped rather than allowed to corrupt the scene; valid
+// projects keep exactly the same on-disk shape, so this is not a format change.
+function sanitizeStoredNumber(value, min = -Infinity, max = Infinity) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+function sanitizeStoredItems(items) {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const it of items) {
+    if (!it || typeof it !== 'object' || !ITEM_CATALOG[it.type]) continue;
+    const x = sanitizeStoredNumber(it.x, -ROOM_W / 2, ROOM_W / 2);
+    const z = sanitizeStoredNumber(it.z, -ROOM_D / 2, ROOM_D / 2);
+    const rotation = sanitizeStoredNumber(it.rotation);
+    if (x === null || z === null || rotation === null) continue;
+    const id = (typeof it.id === 'string' || typeof it.id === 'number') ? it.id : (Date.now() + Math.random());
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, type: it.type, x, z, rotation });
+  }
+  return out;
+}
+
 function loadProjectFromStorage() {
   let data;
   try {
@@ -4945,26 +5009,30 @@ function loadProjectFromStorage() {
     console.warn('ZKR Atelier: saved session was unreadable, starting fresh', e);
     return false;
   }
-  if (!data || !TEMPLATES[data.template]) return false;
+  if (!data || typeof data !== 'object' || typeof data.template !== 'string' || !TEMPLATES[data.template]) return false;
   loadTemplate(data.template);       // rebuilds correct walls/shell/signage for that template
   clearAll({ skipHistory: true, silent: true }); // then remove its default curated furniture set
-  if (Array.isArray(data.items)) {
-    suppressHistory = true;
-    data.items.forEach(it => {
-      if (ITEM_CATALOG[it.type]) {
-        placeItem(it.type, { x: it.x, z: it.z }, it.rotation || 0, { id: it.id, skipAnim: true, skipBoundaryCheck: true });
-      }
-    });
-    suppressHistory = false;
+  const storedItems = sanitizeStoredItems(data.items);
+  if (Array.isArray(data.items) && storedItems.length !== data.items.length) {
+    console.warn('ZKR Atelier: skipped invalid saved items', data.items.length - storedItems.length);
   }
+  suppressHistory = true;
+  storedItems.forEach(it => {
+    placeItem(it.type, { x: it.x, z: it.z }, it.rotation, { id: it.id, skipAnim: true, skipBoundaryCheck: true });
+  });
+  suppressHistory = false;
   const nameEl = projectNameEl;
-  if (nameEl && data.projectName) nameEl.textContent = data.projectName;
-  if (data.brandColor) {
+  if (nameEl) {
+    nameEl.textContent = (typeof data.projectName === 'string' && data.projectName.trim())
+      ? data.projectName.slice(0, 120)
+      : (nameEl.textContent.trim() || 'Untitled Project');
+  }
+  if (typeof data.brandColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(data.brandColor)) {
     document.getElementById('brandColor').value = data.brandColor;
     setBrandColor(data.brandColor);
   }
   if (data.lang && I18N[data.lang]) applyLanguage(data.lang, { silent: true });
-  state.pendingMeasurements = Array.isArray(data.measurements) ? data.measurements : []; // restored once the measure tool exists
+  state.pendingMeasurements = Array.isArray(data.measurements) ? data.measurements.filter(m => m && typeof m === 'object') : []; // restored once the measure tool exists
   updateStats();
   bus.emit('baseline');
   return true;
@@ -5039,6 +5107,7 @@ window.addEventListener('keydown', (e) => {
 const exportModal = document.getElementById('exportModal');
 const exportCanvas = document.getElementById('exportCanvas');
 const exportCtx = exportCanvas.getContext('2d');
+let exportAnimFrame = null; // single owner of the export-sheet animation; never the main render loop
 
 // One reference per session so the layout sheet and the report always carry the same REF.
 let _exportRef = null;
@@ -5047,14 +5116,22 @@ function getExportRef() {
   if (!_exportRef || !_exportRef.startsWith(prefix + '-')) _exportRef = prefix + '-' + Math.floor(Math.random() * 9000 + 1000);
   return _exportRef;
 }
+function stopExportAnimation() {
+  if (exportAnimFrame !== null) {
+    cancelAnimationFrame(exportAnimFrame);
+    exportAnimFrame = null;
+  }
+}
 function openExportModal() {
   exportModal.classList.add('open');
   document.getElementById('exportRef').textContent = getExportRef();
+  stopExportAnimation();
   runExportAnimation();
   openOverlayFocus(exportModal);
 }
 function closeExportModal() {
   exportModal.classList.remove('open');
+  stopExportAnimation();
   closeOverlayFocus();
 }
 document.getElementById('exportBtn').addEventListener('click', openExportModal);
@@ -5062,6 +5139,7 @@ document.getElementById('closeExport').addEventListener('click', closeExportModa
 document.getElementById('closeExport2').addEventListener('click', closeExportModal);
 
 function runExportAnimation() {
+  stopExportAnimation();
   exportCtx.clearRect(0, 0, 920, 560);
   
   const steps = [
@@ -5098,8 +5176,9 @@ function runExportAnimation() {
       }
     }
     
-    if (progress < 1) requestAnimationFrame(animate);
+    if (progress < 1) exportAnimFrame = requestAnimationFrame(animate);
     else {
+      exportAnimFrame = null;
       [...stepsEl.children].forEach(el => {
         el.classList.add('done');
         el.querySelector('.step-dot').innerHTML = '<i class="fa-solid fa-check text-[9px]"></i>';
@@ -5270,8 +5349,9 @@ function drawExportSheet(progress) {
     ctx.fillText('SCHEDULE', infoX + 12, infoY + 17);
     
     const seats = state.placedItems.reduce((s,i) => s+i.seats, 0);
-    const total = state.placedItems.reduce((s,i) => s+i.price, 0);
-    const totalWithFees = Math.round(total * 1.2);
+    const subtotal = state.placedItems.reduce((s,i) => s+i.price, 0);
+    const cost = computeCostBreakdown(subtotal);
+    const totalWithFees = Math.round(cost.total);
     
     ctx.font = "11px 'Manrope', sans-serif";
     const rows = [
@@ -5280,8 +5360,8 @@ function drawExportSheet(progress) {
       ['Seats', seats + ''],
       ['Density', (seats/state.roomArea).toFixed(2) + ' /m²'],
       ['Fire egress', seats > state.maxCapacity ? 'OVER LIMIT' : 'OK'],
-      ['Subtotal', '$' + total.toLocaleString()],
-      ['+ delivery', '$' + Math.round(total*0.12).toLocaleString()],
+      ['Subtotal', '$' + subtotal.toLocaleString()],
+      ['+ est. fees', '$' + Math.round(cost.delivery + cost.contingency).toLocaleString()],
       ['Total', '$' + totalWithFees.toLocaleString()],
     ];
     rows.forEach((r, i) => {
@@ -5359,9 +5439,18 @@ function drawExportSheet(progress) {
 }
 
 // ========== DOWNLOAD ==========
+function getJsPDF() {
+  const lib = window.jspdf?.jsPDF;
+  if (typeof lib !== 'function') {
+    showToast('PDF library unavailable - try the HTML report', 'fa-triangle-exclamation');
+    return null;
+  }
+  return lib;
+}
 document.getElementById('downloadPdf').addEventListener('click', () => {
-  const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const JsPDF = getJsPDF();
+  if (!JsPDF) return;
+  const pdf = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const imgData = exportCanvas.toDataURL('image/png');
   pdf.addImage(imgData, 'PNG', 8, 8, 281, 193);
   pdf.setFontSize(8);
@@ -5377,8 +5466,9 @@ document.getElementById('exportCostBtn').addEventListener('click', () => {
     showToast('Add furniture before exporting a quote', 'fa-triangle-exclamation');
     return;
   }
-  const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const JsPDF = getJsPDF();
+  if (!JsPDF) return;
+  const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const subtotal = state.placedItems.reduce((s,i) => s+i.price, 0);
   const total = Math.round(computeCostBreakdown(subtotal).total);
   

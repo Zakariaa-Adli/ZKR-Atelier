@@ -1,10 +1,76 @@
-# ZKR Atelier — Planning Instrument
+# ZKR Atelier — Architectural Planning Instrument
 
-## Running it
+**Live demo:** [https://zkr-atelier.vercel.app](https://zkr-atelier.vercel.app)
+**Repository:** [Zakariaa-Adli/ZKR-Atelier](https://github.com/Zakariaa-Adli/ZKR-Atelier)
 
-This app uses ES module imports (`import * as THREE from 'three'`) and an
-import map, which browsers only allow over `http://` or `https://`, not
-`file://`. Serve the folder with any static server, for example:
+ZKR Atelier is a browser-native architectural planning instrument for **concept-stage interior layout**. It combines a 3D workspace, a furniture catalog, spatial-clearance analysis, cost estimation and client-ready PDF export in one local-first application. It is designed for quick spatial experiments and presentations — **it is not a BIM or CAD replacement** and its compliance outputs are advisory, not certified building-code verification.
+
+## Problems it solves
+
+- Test an interior layout without installing CAD or creating an account.
+- See clearance, capacity and cost consequences while moving furniture in 3D.
+- Produce a shareable HTML/PDF report directly in the browser.
+- Keep project data local: no backend, no account, no telemetry.
+
+## What actually works
+
+| Capability | Where it lives | Notes |
+|---|---|---|
+| 3D interior workspace | `js/app.js` (renderer, room, lighting) | Procedural room, orbit/first-person cameras, day/night presets, quality tiers, ACES tone mapping, soft shadows, postprocessing. |
+| Furniture placement and editing | `js/app.js` (placement, drag, duplicate, delete, rotate) | Click an item, then click the floor; drag to move; context toolbar for rotate/duplicate/delete. |
+| Boundary and collision checks | `js/app.js`, `js/spatial-analysis.js` | Oriented-rectangle / circle footprints with separating-axis tests and a clearance buffer. A planning approximation, not a survey. |
+| Scenario templates and catalog | `js/app.js` | Category tabs, template layouts and a furniture catalog. Template placement uses a legacy boundary path. |
+| Undo / redo | `js/app.js` | History of add/remove/move/rotate actions; not persisted across reload. |
+| Measurement tool | `js/measure.js` | Click two floor points for a live distance label; measurements persist locally. |
+| Capacity, clearance and accessibility analysis | `js/spatial-analysis.js`, `js/app.js` | Heuristic checks with documented thresholds (for example 0.90 m turning clearance); advisory only. |
+| Fire-egress status | `js/app.js`, `js/report.js` | Seat count against the template capacity limit. **Drawn egress paths are illustrative and are not measured.** |
+| Cost estimation | `js/app.js`, `js/cost-delta.js` | Furniture subtotal plus 12% delivery/install and 8% contingency; live delta pill. |
+| Exports | `js/report.js`, `js/app.js` | HTML report, vector PDF report, layout-sheet PDF and quote PDF, generated in the browser. |
+| Design / Inspect / Present modes | `js/modes.js` | Mode-aware UI driven mostly by CSS classes and a small controller. |
+| Command palette and shortcuts | `js/command-palette.js`, `js/app.js` | Ctrl/⌘K palette, single-key tools, contextual commands, Escape precedence. |
+| City visualization | `js/app.js` | Static procedural buildings, roads and greenery. **There is no moving traffic or pedestrian simulation**; the activity percentage is a time-based display value. |
+| Local persistence | `js/app.js` | Saves to `localStorage` under `zkr-atelier-session-v1`; state is validated on load. |
+| Responsive panels | `css/*.css`, `js/ui-enhancements.js` | Collapsible side panels, bottom-sheet inspector on small screens, command palette access to hidden tools. |
+| 2D interactive drafter | `index.html` (inline script) | Landing-page canvas with a draggable island. It uses a simpler 12 × 5 m model and is **not synchronized** with the 3D workspace. |
+
+## Technology stack
+
+- **Language/runtime:** vanilla JavaScript ES modules; no build step.
+- **3D:** Three.js r160 and addons, loaded locally through an import map in `app.html`.
+- **PDF:** jsPDF 2.5.1, vendored locally.
+- **UI:** local Tailwind CSS browser build, Font Awesome 6.4.0 (local), Google Fonts (the only remote dependency).
+- **Hosting:** static site on Vercel; `vercel.json` sets `outputDirectory: "."`.
+- **Tooling:** none required — no `package.json`, bundler, test runner or lockfile at present.
+
+## Architecture and important modules
+
+The application has two entry points: `index.html` (marketing page with inline CSS and a 2D drafter) and `app.html` (the 3D workspace).
+
+`js/app.js` is the orchestration layer and currently contains most of the application logic (scene, city, furniture factories, analytics, persistence, export and boot). It communicates with smaller feature modules through a small event bus and a shared context object:
+
+| Module | Responsibility |
+|---|---|
+| `js/app.js` | Scene/renderer, state, templates, placement, analytics, export, boot. |
+| `js/bus.js` | Minimal `Map`-based event emitter (`on`/`emit`) with guarded dispatch. |
+| `js/ws.js` | Shared workspace state (`ctx`, `mode`, `overlay`, `issue`). |
+| `js/workspace.js` | Receives the `ctx` bridge from `app.js`, wires feature modules, returns a per-frame callback. |
+| `js/spatial-analysis.js` | Pure footprint geometry, clearance and analysis helpers. |
+| `js/inspector.js` | Contextual selection inspector; moves between panel and bottom sheet. |
+| `js/measure.js` | Measurement tool and DOM label projection. |
+| `js/modes.js` | Design / Inspect / Present mode controller. |
+| `js/report.js` | Report data builder and HTML/PDF generation. |
+| `js/cost-delta.js` | Live cost-delta pill. |
+| `js/command-palette.js` | Keyboard command registry and palette UI. |
+| `js/spatial-overlay.js` | In-scene compliance overlay. |
+| `js/ui-enhancements.js` | Additive panel collapse/resize and accordion behavior. |
+
+Data flow: `app.js` owns the mutable project state, emits events on `bus.js`, and feature modules subscribe. `workspace.js` receives a `ctx` object containing scene handles and existing actions, so feature modules do not re-implement core behavior.
+
+A detailed, unmodified copy of the previous implementation notes and QA history is preserved in [`docs/DEVELOPMENT_HISTORY.md`](./docs/DEVELOPMENT_HISTORY.md). A technical audit and phased improvement plan are available in `ZKR_ATELIER_TECHNICAL_AUDIT.md` and `ZKR_ATELIER_PRODUCT_EVOLUTION_MASTER_PLAN.md`.
+
+## Installation and local development
+
+No package installation is required. Because the app uses native ES modules and an import map, it must be served over HTTP(S), not opened with `file://`.
 
 ```bash
 # Python
@@ -14,256 +80,68 @@ python3 -m http.server 8080
 npx serve .
 ```
 
-Then open `http://localhost:8080`. An internet connection is required —
-Three.js, Tailwind, Font Awesome, jsPDF, and the Google Fonts are loaded
-from CDNs rather than bundled locally.
+Then open:
 
-## Structure
+- `http://localhost:8080/` — landing page and 2D drafter.
+- `http://localhost:8080/app.html` — 3D workspace.
 
-```
-index.html            Markup shell only — no inline CSS/JS
-css/
-  main.css            Original design tokens, components, and layout rules
-  enhancements.css     New UX pass: panel collapse/resize, accordions, nav
-                       and toolbar regrouping — loaded after main.css and
-                       wins deliberately
-js/
-  app.js              The original application logic — 3D scene, city,
-                       furniture, templates, capacity/fire-egress/costing,
-                       export — unchanged in behavior
-  ui-enhancements.js  New, additive-only: panel rail-collapse, drag-to-resize
-                       dividers, and accordion sections. Doesn't touch any
-                       state or ID that app.js depends on.
+All three.js addons, jsPDF, Tailwind and Font Awesome files are vendored locally. Google Fonts is fetched from the network; without it, fallback fonts are used.
+
+## Testing
+
+Requirements: **Node.js 20 or newer** (CI uses Node 24). The application itself needs no installation; the test tooling does:
+
+```bash
+npm install           # or: npm ci  (clean, lockfile-based install)
+npm test              # unit tests
+npm run test:unit     # unit tests only
+npm run test:browser  # browser tests (requires local Chrome/Chromium)
+npm run check:syntax  # syntax check for all app and test JS files
 ```
 
-## What changed in this pass
+Browser tests use `playwright-core` with an installed Chrome/Chromium. Set `CHROME_PATH` to override detection; otherwise standard Windows, macOS and Linux paths are checked. GitHub Actions uses the Chrome preinstalled on `ubuntu-latest`. No browser binaries are downloaded locally and no external network services are used during tests.
 
-### Camera + mouse controls (priority 1–2 from the brief)
-- **Fixed a real, unguarded bug**: the toolbar zoom in/out buttons moved
-  `camera.position` directly with no distance clamp. `OrbitControls`'
-  `minDistance`/`maxDistance` only guard its own internal wheel/pinch
-  handling — not external camera moves — so repeated clicks could push the
-  camera through the floor (zoom in) or lose the scene (zoom out) with no
-  limit. Extracted a shared `dollyCamera(factor, focusPoint)` helper that
-  clamps to the existing limits, used by both buttons now.
-- **Fixed a real interaction-priority bug**: `renderer.domElement` (where
-  `OrbitControls` attaches) is a *child* of `container` (where the
-  furniture drag-to-move listener attaches). A mousedown during an armed
-  furniture drag was bubbling to both handlers simultaneously — the camera
-  would orbit *while* the furniture was being dragged, exactly the
-  "interaction fights itself" failure the brief called out. Fixed by
-  disabling `controls.enabled` for the duration of the actual drag (not the
-  whole "armed" state, so the user can still orbit before committing to a
-  drag) and restoring it on release.
-- **Closed the edge case that fix could have introduced**: if a drag is
-  cancelled (e.g. `Escape`) while a camera-flight animation
-  (`focusOnPoint` / `transitionToView`) is mid-flight, blindly restoring
-  `controls.enabled = true` would let user input interrupt the animation.
-  Added a shared `cameraTransitionActive` flag set by both animation
-  functions; the drag-cancel paths now only restore control if nothing
-  else currently owns it.
-- **Added cursor-focused zoom feel** without replacing `OrbitControls`'
-  zoom (kept exactly as-is, so touch/pinch-zoom on tablets is untouched):
-  a parallel `wheel` listener (passive, no `preventDefault`/
-  `stopPropagation`, so it never competes with `OrbitControls`' own
-  handling) raycasts the ground plane under the cursor and nudges
-  `controls.target` toward it on each tick — so sustained scrolling
-  naturally re-centers on the area being looked at, the way the brief
-  asked for, without a risky wholesale zoom-system replacement.
+Currently covered:
 
-### QA performed this pass
-**Verified:** JS syntax after every edit (including catching and fixing a
-self-introduced syntax error — an `str_replace` accidentally deleted a
-function signature line — before it went any further, not left for later).
-Zero duplicate top-level declarations file-wide. HTML tag balance. Traced
-every `controls.enabled` write site in the file by hand to confirm none of
-the fixes left an unguarded or conflicting state transition.
-**Logically checked, not measured:** the wheel-listener's ground-plane
-raycast is reasoned to be cheap (a plane intersection, no scene traversal)
-rather than benchmarked.
-**Cannot verify in this environment:** actual in-browser feel of the zoom/
-drag interactions — same standing limitation as every prior pass, restated
-here because this pass is specifically about interaction *feel*, where
-that limitation matters most.
+- **Unit (`tests/unit/`):** wall-gap reporting, rotated footprints, safe presentation-summary rendering (XSS payloads), and cost-delta fee consistency.
+- **Browser (`tests/browser/`):** workspace smoke test, template area consistency, rotation validation and undo/redo, stored-project validation, export animation lifecycle, and PDF-library failure/normal paths.
 
-### Full furniture catalog (previously 6 of ~24 factories were upgraded — now all of them)
-Every factory in `ITEM_CATALOG` now uses the shared geometry/material
-helpers: `roundedBoxGeometry`, `roundedPanelGeometry`, `materialVariant`,
-`taperedLegGeometry`, and a new `MATERIALS` library (oak, walnut, painted
-wood, black/brushed/polished metal, concrete, stone, marble, glass, fabric,
-leather, plaster, ceramic, foliage) so every piece reads as one coherent
-system instead of some items looking upgraded and others looking like the
-original primitives next to them. Covered: round/oval/rect tables, desk,
-counter, reception desk, dining/accent chairs, stool, armchair, sofa, bed,
-display shelf, tall bookshelf, clothing rack, gallery pedestal, planter,
-pendant light, rug, painting, column, glass partition, outdoor bench,
-umbrella table, planter box. Construction details added where they read as
-real furniture rather than filler: a table stretcher bar and edge band, a
-slight book-lean on shelves, a fluted column instead of a bare cylinder, a
-partition rebuilt as actual glass (`MeshPhysicalMaterial` with transmission)
-matching what it's already labeled as ("Glass Partition") in the catalog.
+GitHub Actions (`.github/workflows/ci.yml`) validates syntax, unit tests and browser tests on `push` to `main`, `pull_request` targeting `main`, and manual `workflow_dispatch`, using Node 24 and `npm ci`.
 
-### Lighting
-- Soft-shadow fix from the previous pass, confirmed still in place
-  (`renderer.shadowMap.type = THREE.PCFSoftShadowMap`).
-- Pendant lights now emit a real `THREE.PointLight` (warm, short-range,
-  no shadow-casting to keep cost down) in addition to the emissive bulb
-  mesh, so they actually illuminate the furniture beneath them. Checked
-  the total dynamic light count against the busiest template (up to 6
-  pendants + 4 base scene lights = 10 total, all but one non-shadow-casting)
-  before deciding this was a safe addition rather than assuming it.
+Known testing limitations: no coverage measurement, no Firefox/Safari or physical-device matrix, no GPU/frame-time benchmark, and browser tests depend on the installed Chrome/Chromium version. CI execution must be verified on GitHub after this workflow is committed and pushed; it has not been run on GitHub from this local environment.
 
-### Atelier facade ("the hero building")
-- Added a stone plinth band around the two solid walls — a material
-  transition at street level, the single biggest "grounded, designed
-  building" cue that was missing.
-- Canopy now uses a brushed-metal material and has two support struts
-  instead of floating as a flat slab.
-- The storefront sign's emissive glow is now tied to the actual brand
-  color (was a fixed gray regardless of brand), and updates live when the
-  brand color changes — same mechanism that already redraws the sign text.
+## How to use the application
 
-### A bug caught and fixed before shipping, not after
-While adding the plinth/canopy materials, the first draft referenced a
-`MATERIALS_PRE` object that doesn't exist, from code that runs at module
-top-level *before* the real `MATERIALS` library is declared later in the
-file — a temporal-dead-zone `ReferenceError` on load. Caught by inspection
-before testing, not left in: rewritten to use inline materials with a
-comment explaining why (this code executes during initial scene
-construction, not inside a function called later).
+1. From the landing page, choose **Enter Workspace** to open `app.html`.
+2. Pick a scenario template on the left, or click a furniture item and then click the floor to place it.
+3. Drag items to move them; use the floating toolbar to rotate, duplicate or delete.
+4. Use the top controls to switch between 3D perspective, city and floor-plan views.
+5. Use the right panel to inspect compliance analytics, capacity and cost.
+6. Press `Ctrl/⌘ + K` for the command palette, or `?` for keyboard shortcuts.
+7. Use **Export PDF** to generate a client report or layout sheet.
+8. Work is saved automatically in the browser's local storage.
 
-### QA performed this pass
-**Verified (static, deterministic):** JS syntax (`node --check` as ES
-module) after every edit, not just at the end; HTML tag balance; CSS brace
-balance in both stylesheets; zero duplicate top-level `const`/`function`
-declarations across the whole file; every furniture factory cross-checked
-against `ITEM_CATALOG` to confirm none were missed; the rounded-geometry
-helper's bounding box traced by hand against `BoxGeometry` semantics.
-**Logically checked, not exhaustively proven:** the pendant point-light
-count is reasoned to be safe based on total scene light count and lack of
-shadow-casting, not measured on a GPU. The new facade geometry's exact
-visual proportions (plinth height, canopy strut angle) are chosen values,
-not verified against a render.
-**Cannot verify in this environment:** actual visual appearance. This
-sandbox has no network access to the CDNs the app loads (Three.js,
-Tailwind, Font Awesome, Google Fonts), so nothing in this project has been
-seen rendered in a browser at any point across any pass. Everything above
-is code-correctness verification, not visual QA.
+## Screenshots
 
-### Furniture, materials, and lighting (previously the weakest area — flagged, now actually addressed)
-- **Soft shadows fixed.** `sunLight.shadow.radius = 4` was already configured
-  but inert — `radius` only has an effect under `PCFSoftShadowMap`, and the
-  renderer was set to `PCFShadowMap` (hard-edged shadows), so that setting
-  was silently doing nothing. One-line fix, immediately softer, more
-  realistic shadow edges everywhere, at no performance cost.
-- **New shared furniture-quality helpers** (`roundedBoxGeometry`,
-  `roundedPanelGeometry`, `materialVariant`, `taperedLegGeometry`) so pieces
-  get rounded edges instead of raw box corners, tapered legs instead of
-  square posts, and subtle per-instance color variation instead of every
-  copy of the same chair being an identical clone. Verified the geometry
-  math by hand (both rounded-geometry helpers produce the same bounding box
-  as `BoxGeometry(width, height, depth)`, centered at origin — confirmed via
-  the rotation matrix, not just assumed).
-- **Rebuilt the highest-visibility pieces** with these helpers: dining chair,
-  accent chair, round table, rectangular table, armchair, sofa — these are
-  the items every template places the most of, so this is where the
-  "looks procedural" complaint was most visible. Round table also gained a
-  visible edge band; rectangular table gained a stretcher bar between legs
-  (real furniture construction detail, not just a slab on posts).
-- Leg/geometry reuse was kept consistent with the original's efficient
-  pattern (one shared geometry per call, not one per leg) — checked
-  specifically so this didn't quietly regress performance while chasing
-  visual quality.
+![Landing page](./new_index_hero.png)
+![Workspace](./new_app_workspace.png)
+![City view](./screens/optimized/cityoverview-1200.webp)
+![Floor plan](./screens/optimized/floorplan-1200.webp)
 
-### Honest scope note
-This pass deliberately did NOT touch: city building variety, the atelier's
-own architecture, the remaining furniture factories (stools, desks,
-shelving, counters, beds, etc. still use the older primitive geometry), or
-a full material library (wood/stone/concrete/fabric PBR sets). Those are
-real, valid parts of the original ask that are still outstanding — flagging
-that explicitly rather than implying "the visual pass is done" because a
-few pieces got upgraded.
+Additional verification captures are in [`verification-screenshots/`](./verification-screenshots/) with a short index in [`verification-screenshots/README.md`](./verification-screenshots/README.md).
 
-### Mandatory fix — cars driving through the atelier
-The city traffic loop's "spine route" used two straight lanes at
-`z:[-3.1, 3.1]` spanning the full city width. That's symmetric around the
-origin, so it ran directly through the shop's own parcel
-(`x:[-6,6], z:[-5,5]`) — cars were driving straight through the building.
-Fixed by adding a rectangular detour (extra waypoints) around the parcel on
-both lanes, with real clearance past the walls on every side. Verified
-programmatically (segment-vs-rectangle check across all 12 route points)
-that no part of the route intersects the parcel. Pedestrian walk routes
-were already clear of the parcel — checked, not touched.
+## Known limitations
 
-### Mandatory fixes (interior workspace)
-- **Boundary enforcement is now footprint-aware.** Every item's real bounding-box
-  size is used to clamp it inside the room, instead of a flat 0.5m margin —
-  so large furniture can no longer have part of its footprint stick through
-  a wall. Template-authored layouts and undo/redo history restoration keep
-  the exact original (legacy) behavior via an explicit `skipBoundaryCheck`
-  flag, so nothing about existing templates changed.
-- **Collision detection** — a broad-phase, circle-based check (documented in
-  code as a deliberate simplification: cheap, rotation-invariant, slightly
-  generous on long thin items) blocks furniture from being dropped inside
-  another piece. The placement preview tints red/green live so you can see
-  validity before you click, and an invalid click is rejected with a toast
-  instead of silently placing.
-- **Drag-to-move existing items** — arm "Move" (via the floating context
-  toolbar or by re-selecting), drag, and the same boundary/collision rules
-  apply; if you drop on an invalid spot it snaps to the nearest clear space
-  instead of leaving items stacked. Fully wired into undo/redo as a new
-  `move` history action.
-- **Camera limits** — min/max zoom distance already existed; added a pan
-  clamp so dragging the orbit target can't send the camera arbitrarily far
-  from the project ("lose the project").
-
-### New professional tools
-- **Floating context toolbar** (Move / Rotate / Duplicate / Delete) appears
-  above whatever's selected, tracking it in screen space every frame.
-- **Duplicate** (`Ctrl/Cmd+D`), **rotate alias** (`R`), **grid toggle**
-  (`G`), **measurement tool** (click two floor points for a live distance
-  label), and **double-click to focus the camera on an item** — all real,
-  wired features, cross-checked against the existing shortcut list so
-  nothing already bound (e.g. `F` for Fire Egress) was overwritten.
-- **Keyboard shortcuts help modal** (`?` key or the rail's `?` icon).
-- **Dark icon rail** (catalog / grid / measure / analytics-panel toggle /
-  cost / help) styled after the reference direction you shared, driving
-  real existing actions rather than decorative dead buttons.
-- **Compact "Performance & Analytics" card** at the top of the right panel:
-  Fire Egress + Capacity compliance status, and Estimated Cost + Furniture
-  Subtotal. Both financial figures are the app's real computed numbers —
-  deliberately not fabricating a "Built Value" metric that has no basis in
-  this app's model, unlike the reference mockup's invented figure.
-
-### From the previous pass (still in place)
-- Refactored into `index.html` + `css/` + `js/` (see Structure below).
-- Regrouped top nav, bottom toolbar, and side panels into clearer clusters.
-- Panel rail-collapse and drag-resize — now correctly implemented via CSS
-  grid custom properties (`--panel-left-w` / `--panel-right-w`) rather than
-  inline widths, which don't affect a fixed-track grid. (A bug in the first
-  pass's resize code was caught and fixed here.)
-- Accordion sections for Capacity / Fire Egress / Spatial Register / Brand /
-  Costing.
-- Consolidated the four competing CSS "design passes" main.css had
-  accumulated into one decisive layer (`enhancements.css`).
-
-## Known scope limits — read before assuming these are done
-
-The reference image and prior briefs also asked for: fully varied
-procedural city architecture (the app already has a real, working traffic
-and pedestrian system — cars follow routes via `loopPathPoint`, pedestrians
-walk sidewalks with pause/resume behavior — so that wasn't rebuilt, only
-left alone since it already works), a full oriented-box collision system
-(this pass uses circle-approximated collision, documented above as a
-conscious simplification), and literal 100% pixel-parity with a static,
-painterly AI-generated illustration (not achievable for a real-time WebGL
-scene without misrepresenting what was actually built — see the concrete
-list of what *was* pulled from that reference above).
-
-The `getFootprintRadius`, `findNearestValidSpot`, `armMoveSelected`, and
-`focusOnPoint` functions in `js/app.js` are reasonable next places to build
-from if you want to go further — e.g. true oriented-box collision, or a
-snap-to-wall/snap-to-grid assist during drag.
+- **No traffic or pedestrian simulation.** The city scene is static; the activity percentage is a formula, not agent-based simulation.
+- **Fire-egress paths are illustrative**, not measured; egress status is a seat-count comparison against template capacity.
+- **Compliance and accessibility results are heuristics**, not legal code verification. Thresholds are documented in `js/spatial-analysis.js`.
+- **Area inconsistency is a known defect:** the room geometry is 12 × 10 m (120 m²), while template loading currently derives a different `roomArea` from imperial template values. This is scheduled for correction in Phase 0 Batch 1.
+- **Rotation currently bypasses placement validation** in some paths; also scheduled for Batch 1.
+- **The landing-page 2D drafter is a separate simplified model** (12 × 5 m) and is not synchronized with the 3D workspace.
+- **Automated unit and browser tests exist** (see "Testing"); CI is not configured yet.
+- **Accessibility is incomplete:** no skip links, the landing canvas is not keyboard-operable, some dialogs lack focus management, and several small labels fall below WCAG AA contrast.
+- **No favicon, Open Graph or canonical metadata** on the landing page yet.
+- **No GPU benchmarks are published.** Do not infer performance numbers from this README.
 
 ## Copyright & Attribution
 

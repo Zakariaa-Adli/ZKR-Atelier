@@ -76,16 +76,37 @@ export function initModes(ctx) {
     const total = ctx.computeCostBreakdown(subtotal).total;
     const a = state.analysis;
     const issues = a ? a.counts.collision + a.counts.critical + a.counts.warning : 0;
-    el.innerHTML = `
-      <div class="ps-eyebrow">${ctx.TEMPLATES[state.template]?.label || ''}</div>
-      <div class="ps-name">${$('projectName').textContent.trim() || 'Untitled project'}</div>
-      <div class="ps-grid">
-        <span>Floor area<b>${state.roomArea} m²</b></span>
-        <span>Objects<b>${state.placedItems.length}</b></span>
-        <span>Seats<b>${seats} / ${state.maxCapacity}</b></span>
-        <span>Est. cost<b>${money(total)}</b></span>
-      </div>
-      <div class="ps-foot">${issues ? `${issues} spatial note${issues > 1 ? 's' : ''} open` : 'No spatial issues detected'}</div>`;
+
+    // Build the summary with textContent so the user-editable project name
+    // (and every other value) is displayed as text, never parsed as HTML.
+    const eyebrow = document.createElement('div');
+    eyebrow.className = 'ps-eyebrow';
+    eyebrow.textContent = ctx.TEMPLATES[state.template]?.label || '';
+
+    const name = document.createElement('div');
+    name.className = 'ps-name';
+    name.textContent = ($('projectName')?.textContent.trim() || 'Untitled project');
+
+    const grid = document.createElement('div');
+    grid.className = 'ps-grid';
+    const stat = (label, value) => {
+      const span = document.createElement('span');
+      span.textContent = label;
+      const b = document.createElement('b');
+      b.textContent = value;
+      span.appendChild(b);
+      grid.appendChild(span);
+    };
+    stat('Floor area', `${state.roomArea} m²`);
+    stat('Objects', String(state.placedItems.length));
+    stat('Seats', `${seats} / ${state.maxCapacity}`);
+    stat('Est. cost', money(total));
+
+    const foot = document.createElement('div');
+    foot.className = 'ps-foot';
+    foot.textContent = issues ? `${issues} spatial note${issues > 1 ? 's' : ''} open` : 'No spatial issues detected';
+
+    el.replaceChildren(eyebrow, name, grid, foot);
     el.hidden = !summaryOn;
   }
   bus.on('layout', () => { if (ws.mode === 'present') renderSummary(); });

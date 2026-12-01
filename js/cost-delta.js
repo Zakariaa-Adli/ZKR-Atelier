@@ -21,8 +21,11 @@ export function initCostDelta(ctx) {
   const describe = (added, removed) => {
     const one = (arr, verb) => arr.length === 1 ? `${arr[0].name} ${verb}` : `${arr.length} items ${verb}`;
     const sum = (arr) => arr.reduce((s, x) => s + x.price, 0);
-    if (added.length && !removed.length) return `${one(added, 'added')} · ${money(sum(added))} + fees`;
-    if (removed.length && !added.length) return `${one(removed, 'removed')} · ${money(sum(removed))} + fees`;
+    // Use the same breakdown as the displayed total, so the explanation of a
+    // delta always matches the fee-inclusive amount actually shown.
+    const feeInclusive = (arr) => ctx.computeCostBreakdown(sum(arr)).total;
+    if (added.length && !removed.length) return `${one(added, 'added')} · ${money(feeInclusive(added))} incl. est. fees`;
+    if (removed.length && !added.length) return `${one(removed, 'removed')} · ${money(feeInclusive(removed))} incl. est. fees`;
     return `${added.length} added, ${removed.length} removed`;
   };
 

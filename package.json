@@ -1,0 +1,16 @@
+{
+  "name": "zkr-atelier",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Test tooling for the static ZKR Atelier application (no build step).",
+  "scripts": {
+    "test": "npm run test:unit",
+    "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "test:browser": "node --test \"tests/browser/*.test.js\"",
+    "check:syntax": "node scripts/check-syntax.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}

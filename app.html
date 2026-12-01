@@ -28,10 +28,12 @@
 
 </head>
 <body data-view="perspective">
+<a class="skip-link" href="#workspaceMain">Skip to workspace</a>
 
 <div class="app-bg"></div>
 
-<div class="app">
+<main class="app" id="workspaceMain">
+  <h1 class="sr-only">ZKR Atelier workspace</h1>
   <!-- TOP BAR -->
   <header class="topbar">
     <div class="flex items-center gap-5">
@@ -69,13 +71,13 @@
 
     <div class="nav-cluster-group">
       <div class="view-toggle" id="viewToggle">
-        <button data-view="perspective" class="active" title="3D Perspective view">
+        <button data-view="perspective" class="active" aria-pressed="true" title="3D Perspective view">
           <i class="fa-solid fa-cube text-[10px]" aria-hidden="true"></i><span data-i18n="view.perspective">3D Perspective</span>
         </button>
-        <button data-view="city" title="City Overview">
+        <button data-view="city" aria-pressed="false" title="City Overview">
           <i class="fa-solid fa-city text-[10px]" aria-hidden="true"></i><span data-i18n="view.city">City Overview</span>
         </button>
-        <button data-view="top" title="Floor Plan view">
+        <button data-view="top" aria-pressed="false" title="Floor Plan view">
           <i class="fa-solid fa-vector-square text-[10px]" aria-hidden="true"></i><span data-i18n="view.floor">Floor Plan</span>
         </button>
       </div>
@@ -140,11 +142,11 @@
       </div>
 
       <div class="notif-wrap" id="notifWrap">
-        <button class="btn btn-icon" id="notifBtn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" title="Notifications">
+        <button class="btn btn-icon" id="notifBtn" aria-label="Notifications" aria-expanded="false" title="Notifications">
           <i class="fa-solid fa-bell" aria-hidden="true"></i>
           <span class="notif-dot" id="notifDot" hidden></span>
         </button>
-        <div class="nav-dropdown-menu nav-dropdown-menu--notif" id="notifMenu" role="menu">
+        <div class="nav-dropdown-menu nav-dropdown-menu--notif" id="notifMenu" role="list" aria-label="Activity">
           <div class="notif-menu-header">
             <span class="notif-menu-title" data-i18n="notif.title">Activity</span>
             <button class="notif-clear-btn" id="notifClearBtn" data-i18n="notif.clear">Clear all</button>
@@ -196,9 +198,9 @@
 
     <div class="tr-cluster tr-city" aria-label="City context">
       <div class="tr-city-scales" role="group" aria-label="City scale">
-        <button type="button" class="tr-chip" data-city-scale="city">City</button>
-        <button type="button" class="tr-chip" data-city-scale="district">District</button>
-        <button type="button" class="tr-chip" data-city-scale="street">Street</button>
+        <button type="button" class="tr-chip" data-city-scale="city" aria-pressed="false">City</button>
+        <button type="button" class="tr-chip" data-city-scale="district" aria-pressed="false">District</button>
+        <button type="button" class="tr-chip" data-city-scale="street" aria-pressed="false">Street</button>
       </div>
       <button type="button" class="tr-chip tr-chip--accent" id="cityBuildBtn"><i class="fa-solid fa-compass-drafting" aria-hidden="true"></i>Set plot</button>
       <span class="tr-sep" aria-hidden="true"></span>
@@ -649,7 +651,7 @@
       </button>
     </div>
   </div>
-</div>
+</main>
 
 <!-- Inspector bottom sheet (≤900px): the inspector section is moved in here by inspector.js -->
 <div class="inspector-sheet" id="inspectorSheet" aria-label="Inspector sheet">

@@ -1,0 +1,383 @@
+import fs from 'node:fs';
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { startServer } from './helpers/server.js';
+
+function resolveChromePath() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const candidates = [
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ];
+  const found = candidates.find(p => fs.existsSync(p));
+  if (!found) throw new Error('No Chrome/Chromium found. Set CHROME_PATH to a Chrome executable.');
+  return found;
+}
+const CHROME = resolveChromePath();
+const STORAGE_KEY = 'zkr-atelier-session-v1';
+let server, browser;
+
+before(async () => {
+  server = await startServer();
+  browser = await chromium.launch({
+    executablePath: CHROME,
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'],
+  });
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+async function withApp(fn, { initScript, path = '/app.html?debug' } = {}) {
+  const context = await browser.newContext();
+  if (initScript) await context.addInitScript(initScript);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  await page.route('https://fonts.googleapis.com/**', route => route.abort());
+  await page.route('https://fonts.gstatic.com/**', route => route.abort());
+  await page.goto(`${server.url}${path}`);
+  if (path.includes('app.html')) await page.waitForFunction(() => !!window.__zkr);
+  else await page.waitForFunction(() => !!document.querySelector('canvas'));
+  try {
+    await fn({ page, errors });
+  } finally {
+    await context.close();
+  }
+}
+
+test('smoke: workspace loads, renders a canvas and supports place/undo', async () => {
+  await withApp(async ({ page, errors }) => {
+    const initial = await page.evaluate(() => ({
+      title: document.title,
+      hasCanvas: !!document.querySelector('#canvasContainer canvas'),
+      count: window.__zkr.state.placedItems.length,
+    }));
+    assert.match(initial.title, /ZKR Atelier/);
+    assert.equal(initial.hasCanvas, true);
+    assert.ok(initial.count > 0);
+
+    const interaction = await page.evaluate(() => {
+      const z = window.__zkr;
+      const before = z.state.placedItems.length;
+      z.placeItemAt('chair', 0, 0);
+      const added = z.state.placedItems.length;
+      document.getElementById('undoBtn').click();
+      return { before, added, undone: z.state.placedItems.length };
+    });
+    assert.equal(interaction.added, interaction.before + 1);
+    assert.equal(interaction.undone, interaction.before);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('room area stays consistent across templates and reports', async () => {
+  await withApp(async ({ page, errors }) => {
+    const result = await page.evaluate(async () => {
+      const z = window.__zkr;
+      const { buildReport } = await import('/js/report.js');
+      const out = {};
+      for (const name of ['cafe', 'bakery', 'restaurant']) {
+        z.loadTemplate(name);
+        out[name] = {
+          area: z.state.roomArea,
+          expected: z.ROOM_W * z.ROOM_D,
+          hud: document.getElementById('areaStat').textContent.trim(),
+          scenarioFt2: z.TEMPLATES[name].area,
+          reportRoom: buildReport(z.ws.ctx).room,
+        };
+      }
+      return out;
+    });
+    for (const name of ['cafe', 'bakery', 'restaurant']) {
+      const r = result[name];
+      assert.equal(r.area, 120);
+      assert.equal(r.expected, 120);
+      assert.ok(r.hud.startsWith('120 m²'));
+      assert.equal(r.reportRoom.width, 12);
+      assert.equal(r.reportRoom.depth, 10);
+      assert.equal(r.reportRoom.area, 120);
+      assert.equal(r.reportRoom.areaFt2, r.scenarioFt2);
+    }
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('rotation validation, undo/redo and rejection paths', async () => {
+  await withApp(async ({ page, errors }) => {
+    const r = await page.evaluate(() => {
+      const z = window.__zkr;
+      const hist = () => z.ws.ctx.historyState().undo;
+      z.loadTemplate('cafe');
+      z.state.placedItems.slice().forEach(i => z.ws.ctx.removePlacedItem(i));
+      const item = z.placeItemAt('counter', 0, 0);
+      z.ws.ctx.setActiveItem(item);
+      const start = { rotation: item.rotation, undo: hist(), dims: item.dims };
+      document.getElementById('rotateRight').click();
+      const open = { rotation: item.rotation, undo: hist() };
+      document.getElementById('undoBtn').click();
+      const undone = { rotation: item.rotation, undo: hist() };
+      document.getElementById('redoBtn').click();
+      const redone = { rotation: item.rotation, undo: hist() };
+      item.position.x = -5.8; item.position.z = 0; item.mesh.position.set(-5.8, 0, 0);
+      const beforeWall = { rotation: item.rotation, x: item.position.x, undo: hist() };
+      document.getElementById('rotateRight').click();
+      const nearWall = { rotation: item.rotation, x: item.position.x, undo: hist(), toast: document.getElementById('toastMsg').textContent };
+      item.position.x = 0; item.position.z = 0; item.mesh.position.set(0, 0, 0);
+      z.placeItemAt('counter', 0.2, 0);
+      z.ws.ctx.setActiveItem(item);
+      const beforeObject = { rotation: item.rotation, undo: hist() };
+      document.getElementById('rotateRight').click();
+      const nearObject = { rotation: item.rotation, undo: hist(), toast: document.getElementById('toastMsg').textContent };
+      const bad = z.ws.ctx.setItemRotationRad(item, NaN);
+      const inf = z.ws.ctx.setItemRotationRad(item, Infinity);
+      return { start, open, undone, redone, beforeWall, nearWall, beforeObject, nearObject, bad, inf, afterBad: { rotation: item.rotation, undo: hist() } };
+    });
+    assert.equal(r.start.rotation, 0);
+    assert.ok(r.open.rotation > 0);
+    assert.equal(r.open.undo, r.start.undo + 1);
+    assert.equal(r.undone.rotation, r.start.rotation);
+    assert.equal(r.redone.rotation, r.open.rotation);
+    assert.equal(r.nearWall.rotation, r.beforeWall.rotation);
+    assert.equal(r.nearWall.x, r.beforeWall.x);
+    assert.equal(r.nearWall.undo, r.beforeWall.undo);
+    assert.match(r.nearWall.toast, /Cannot rotate/);
+    assert.equal(r.nearObject.rotation, r.beforeObject.rotation);
+    assert.equal(r.nearObject.undo, r.beforeObject.undo);
+    assert.match(r.nearObject.toast, /Cannot rotate/);
+    assert.equal(r.bad.ok, false);
+    assert.equal(r.inf.ok, false);
+    assert.equal(r.afterBad.rotation, r.redone.rotation);
+    assert.equal(r.afterBad.undo, r.beforeObject.undo);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('stored project validation preserves valid data and rejects malformed data', async () => {
+  await withApp(async ({ page, errors }) => {
+    const valid = {
+      projectName: 'Valid Saved Project', template: 'bakery', brandColor: '#3F6B5C', lang: 'en',
+      items: [
+        { id: 'a', type: 'round_table', x: 1.5, z: -2, rotation: 0.5 },
+        { id: 'b', type: 'oval_table', x: '2.25', z: '1.75', rotation: '0.25' },
+      ], measurements: [],
+    };
+    await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [STORAGE_KEY, valid]);
+    await page.reload();
+    await page.waitForFunction(() => !!window.__zkr);
+    const restored = await page.evaluate(() => ({
+      count: window.__zkr.state.placedItems.length,
+      template: window.__zkr.state.template,
+      name: document.getElementById('projectName').textContent.trim(),
+      brand: window.__zkr.state.brandColor,
+      second: window.__zkr.state.placedItems[1] && { x: window.__zkr.state.placedItems[1].position.x, rotation: window.__zkr.state.placedItems[1].rotation },
+    }));
+    assert.equal(restored.count, 2);
+    assert.equal(restored.template, 'bakery');
+    assert.equal(restored.name, 'Valid Saved Project');
+    assert.equal(restored.brand, '#3F6B5C');
+    assert.deepEqual(restored.second, { x: 2.25, rotation: 0.25 });
+
+    const mixed = {
+      projectName: { bad: true }, template: 'cafe', brandColor: 'red', lang: 'xx',
+      items: [
+        { id: 1, type: 'round_table', x: 'NaN', z: 0, rotation: 0 },
+        { id: 2, type: 'round_table', x: null, z: 0, rotation: 0 },
+        { id: 3, type: 'unknown', x: 0, z: 0, rotation: 0 },
+        { id: 4, type: 'round_table', x: 99, z: 0, rotation: 0 },
+        { id: 5, type: 'oval_table', x: 1, z: 1, rotation: 0 },
+        { id: 6, type: 'rect_table', x: 0, z: 0, rotation: 'bad' },
+      ], measurements: [1, null],
+    };
+    await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [STORAGE_KEY, mixed]);
+    await page.reload();
+    await page.waitForFunction(() => !!window.__zkr);
+    const afterMixed = await page.evaluate(() => ({
+      count: window.__zkr.state.placedItems.length,
+      brand: window.__zkr.state.brandColor,
+      lang: window.__zkr.state.lang,
+      name: document.getElementById('projectName').textContent.trim(),
+    }));
+    assert.equal(afterMixed.count, 1);
+    assert.equal(afterMixed.brand, '#C85A32');
+    assert.equal(afterMixed.lang, 'en');
+    assert.equal(afterMixed.name, 'Cafe Concept');
+
+    const overlong = { projectName: 'X'.repeat(200), template: 'cafe', items: [] };
+    await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [STORAGE_KEY, overlong]);
+    await page.reload();
+    await page.waitForFunction(() => !!window.__zkr);
+    const nameLength = await page.evaluate(() => document.getElementById('projectName').textContent.trim().length);
+    assert.equal(nameLength, 120);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('export animation has one owner and stops on modal close', async () => {
+  const initScript = () => {
+    window.__exp = { active: new Set(), cancels: 0 };
+    const raf = window.requestAnimationFrame.bind(window);
+    const caf = window.cancelAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => {
+      const isExport = cb.toString().includes('drawExportSheet');
+      let id;
+      const wrapped = (t) => { if (isExport) window.__exp.active.delete(id); cb(t); };
+      id = raf(wrapped);
+      if (isExport) window.__exp.active.add(id);
+      return id;
+    };
+    window.cancelAnimationFrame = (id) => { window.__exp.cancels++; window.__exp.active.delete(id); return caf(id); };
+  };
+  await withApp(async ({ page, errors }) => {
+    const start = await page.evaluate(() => window.__exp.active.size);
+    assert.equal(start, 0);
+    for (let i = 0; i < 3; i++) {
+      await page.click('#exportBtn');
+      const opened = await page.evaluate(() => ({ active: window.__exp.active.size, isOpen: document.getElementById('exportModal').classList.contains('open') }));
+      assert.equal(opened.active, 1);
+      assert.equal(opened.isOpen, true);
+      await page.click('#closeExport');
+      const closed = await page.evaluate(() => ({ active: window.__exp.active.size, cancels: window.__exp.cancels, isOpen: document.getElementById('exportModal').classList.contains('open') }));
+      assert.equal(closed.active, 0);
+      assert.equal(closed.isOpen, false);
+      assert.ok(closed.cancels >= i + 1);
+    }
+    const webgl = await page.evaluate(() => !!document.querySelector('#canvasContainer canvas')?.getContext('webgl2'));
+    assert.equal(webgl, true);
+    assert.deepEqual(errors, []);
+  }, { initScript });
+});
+
+test('PDF export entry points handle missing, malformed and available libraries', async () => {
+  await withApp(async ({ page, errors }) => {
+    const missing = await page.evaluate(() => {
+      window.jspdf = undefined;
+      document.getElementById('exportCostBtn').click();
+      return document.getElementById('toastMsg').textContent;
+    });
+    assert.match(missing, /PDF library unavailable/);
+
+    const malformed = await page.evaluate(() => {
+      window.jspdf = { jsPDF: 'not-a-function' };
+      document.getElementById('downloadPdf').click();
+      return document.getElementById('toastMsg').textContent;
+    });
+    assert.match(malformed, /PDF library unavailable/);
+
+    const working = await page.evaluate(() => {
+      window.__saved = 0;
+      window.jspdf = { jsPDF: class {
+        constructor() {}
+        addImage() {}
+        setFontSize() {}
+        setTextColor() {}
+        setFillColor() {}
+        setDrawColor() {}
+        setFont() {}
+        rect() {}
+        line() {}
+        addPage() {}
+        text() {}
+        save() { window.__saved++; }
+      } };
+      document.getElementById('exportCostBtn').click();
+      document.getElementById('downloadPdf').click();
+      return { saved: window.__saved, toast: document.getElementById('toastMsg').textContent };
+    });
+    assert.equal(working.saved, 2);
+    assert.match(working.toast, /PDF downloaded successfully/);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('workspace exposes a main landmark, heading and working skip link', async () => {
+  await withApp(async ({ page, errors }) => {
+    const info = await page.evaluate(() => ({
+      hasMain: !!document.querySelector('main#workspaceMain'),
+      heading: document.querySelector('main h1')?.textContent.trim(),
+      skip: document.querySelector('a.skip-link')?.getAttribute('href'),
+    }));
+    assert.equal(info.hasMain, true);
+    assert.match(info.heading, /ZKR Atelier workspace/);
+    assert.equal(info.skip, '#workspaceMain');
+    await page.focus('a.skip-link');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => location.hash), '#workspaceMain');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('view and city controls expose accurate aria-pressed states', async () => {
+  await withApp(async ({ page, errors }) => {
+    const read = () => page.evaluate(() => ({
+      view: Object.fromEntries([...document.querySelectorAll('#viewToggle button')].map(b => [b.dataset.view, b.getAttribute('aria-pressed')])),
+      city: Object.fromEntries([...document.querySelectorAll('[data-city-scale]')].map(b => [b.dataset.cityScale, b.getAttribute('aria-pressed')])),
+    }));
+    let state = await read();
+    assert.equal(state.view.perspective, 'true');
+    assert.equal(state.view.city, 'false');
+    await page.click('#viewToggle button[data-view="city"]');
+    state = await read();
+    assert.equal(state.view.city, 'true');
+    assert.equal(state.view.perspective, 'false');
+    await page.click('[data-city-scale="district"]');
+    state = await read();
+    assert.equal(state.city.district, 'true');
+    assert.equal(state.view.city, 'false');
+    await page.click('#viewToggle button[data-view="top"]');
+    state = await read();
+    assert.equal(state.view.top, 'true');
+    assert.equal(state.city.district, 'false');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('help modal traps focus, closes with Escape and restores the trigger', async () => {
+  await withApp(async ({ page, errors }) => {
+    await page.focus('#railHelpBtn');
+    await page.keyboard.press('Enter');
+    const opened = await page.evaluate(() => ({
+      open: document.getElementById('helpModal').classList.contains('open'),
+      inside: document.getElementById('helpModal').contains(document.activeElement),
+    }));
+    assert.equal(opened.open, true);
+    assert.equal(opened.inside, true);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.getElementById('helpModal').contains(document.activeElement)), true);
+    await page.keyboard.press('Escape');
+    const closed = await page.evaluate(() => ({
+      open: document.getElementById('helpModal').classList.contains('open'),
+      active: document.activeElement?.id,
+    }));
+    assert.equal(closed.open, false);
+    assert.equal(closed.active, 'railHelpBtn');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('landing drafter canvas is keyboard operable and updates its readout', async () => {
+  await withApp(async ({ page, errors }) => {
+    await page.waitForTimeout(250);
+    const attrs = await page.evaluate(() => {
+      const c = document.getElementById('drafterCanvas');
+      return { tabindex: c.getAttribute('tabindex'), label: c.getAttribute('aria-label') };
+    });
+    assert.equal(attrs.tabindex, '0');
+    assert.match(attrs.label, /arrow keys/i);
+    const hud = () => page.evaluate(() => ['drafterClearanceVal', 'drafterStatusVal', 'drafterEgressVal'].map(id => document.getElementById(id)?.textContent));
+    const before = await hud();
+    await page.focus('#drafterCanvas');
+    for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowRight');
+    const after = await hud();
+    assert.ok(after.some((value, index) => value !== before[index]));
+    assert.deepEqual(errors, []);
+  }, { path: '/index.html' });
+});

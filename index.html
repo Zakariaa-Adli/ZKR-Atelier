@@ -20,12 +20,12 @@
     --line-dark: #2A2A28;
     --ink: #141413;
     --ink-graphite: #4A4844;
-    --ink-tertiary: #7D7971;
+    --ink-tertiary: #6B6860;
     --ink-light: #FBF9F5;
     --ink-light-muted: #A3A099;
-    --accent-terracotta: #C85A32;
-    --accent-terracotta-dark: #B04924;
-    --accent-terracotta-soft: rgba(200, 90, 50, 0.08);
+    --accent-terracotta: #B84E28;
+    --accent-terracotta-dark: #963D1D;
+    --accent-terracotta-soft: rgba(184, 78, 40, 0.08);
     --accent-ochre: #C48E3A;
     --accent-sage: #386B52;
     --font-display: 'Syne', sans-serif;
@@ -35,6 +35,8 @@
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  .skip-link { position: absolute; left: 12px; top: -60px; z-index: 10000; padding: 8px 12px; background: var(--ink); color: var(--canvas-paper); border-radius: 2px; text-decoration: none; }
+  .skip-link:focus { top: 12px; }
   body {
     background: var(--canvas-paper);
     color: var(--ink);
@@ -503,6 +505,7 @@
     height: 100%;
     display: block;
   }
+  #drafterCanvas:focus-visible { outline: 3px solid var(--accent-terracotta); outline-offset: 3px; }
   .drafter-hud-overlay {
     position: absolute;
     bottom: 16px;
@@ -911,11 +914,13 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
     * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
   }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#top">Skip to content</a>
 
 <!-- MASTHEAD -->
 <header class="masthead">
@@ -1072,8 +1077,8 @@
         </div>
 
         <div class="drafter-canvas-wrap" id="drafterWrap">
-          <canvas id="drafterCanvas" width="1160" height="480"></canvas>
-          <div class="drafter-hud-overlay">
+          <canvas id="drafterCanvas" width="1160" height="480" tabindex="0" role="img" aria-label="Interactive clearance drafter. Use arrow keys to move the island; hold Shift for larger steps."></canvas>
+          <div class="drafter-hud-overlay" aria-live="polite">
             <div>CLEARANCE: <span class="drafter-hud-val status-ok" id="drafterClearanceVal">1.45 m</span></div>
             <div>STATUS: <span class="drafter-hud-val status-ok" id="drafterStatusVal">CLEARANCE OK</span></div>
             <div>EGRESS PATH: <span class="drafter-hud-val" id="drafterEgressVal">5.82 m</span></div>
@@ -1770,6 +1775,21 @@
 
   window.addEventListener('touchend', () => {
     island.isDragging = false;
+  });
+
+  // Keyboard alternative for the drag interaction
+  canvas.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 0.5 : 0.25;
+    let dx = 0, dy = 0;
+    if (e.key === 'ArrowLeft') dx = -step;
+    else if (e.key === 'ArrowRight') dx = step;
+    else if (e.key === 'ArrowUp') dy = -step;
+    else if (e.key === 'ArrowDown') dy = step;
+    else return;
+    e.preventDefault();
+    island.x = Math.max(island.w / 2 + 0.1, Math.min(room.w - island.w / 2 - 0.1, island.x + dx));
+    island.y = Math.max(island.h / 2 + 0.1, Math.min(room.d - island.h / 2 - 0.1, island.y + dy));
+    drawScene();
   });
 
   // Initial draw

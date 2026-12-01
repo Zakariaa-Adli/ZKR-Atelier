@@ -265,17 +265,23 @@ export function analyzeLayout(items, room, info = () => ({})) {
     const gaps = boundaryGaps(A, room);
     const againstWall = gaps.some(g => g.gap < COLLISION_BUFFER);
     const w = gaps.find(g => g.gap >= COLLISION_BUFFER) || gaps[0];
-    perItem.get(a.id).wall = { wall: w.wall, gap: w.gap, againstWall };
-    if (w.gap >= COLLISION_BUFFER) {
-      noteNearest(a.id, w.gap, 'wall:' + w.wall);
-      if (w.gap < tightest) { tightest = w.gap; tightestIds = [a.id]; }
-      const severity = classifyClearance(w.gap);
-      if (severity !== 'ok') {
-        const rec = { id: a.id, wall: w.wall, clearance: w.gap, severity, segment: { a: w.from, b: w.to }, point: { x: (w.from.x + w.to.x) / 2, z: (w.from.z + w.to.z) / 2 } };
-        walls.push(rec);
-        counts[severity]++;
-        const r = perItem.get(a.id); r.worst = worseOf(r.worst, severity); r.wallIssue = rec;
-      }
+    const itemRec = perItem.get(a.id);
+    itemRec.wall = { wall: w.wall, gap: w.gap, againstWall };
+    itemRec.wallIssues = [];
+    // Each wall is judged independently. An item can leave more than one
+    // unusable sliver, so every qualifying gap gets its own record.
+    for (const g of gaps) {
+      if (g.gap < COLLISION_BUFFER) continue; // placed against that wall
+      noteNearest(a.id, g.gap, 'wall:' + g.wall);
+      if (g.gap < tightest) { tightest = g.gap; tightestIds = [a.id]; }
+      const severity = classifyClearance(g.gap);
+      if (severity === 'ok') continue;
+      const rec = { id: a.id, wall: g.wall, clearance: g.gap, severity, segment: { a: g.from, b: g.to }, point: { x: (g.from.x + g.to.x) / 2, z: (g.from.z + g.to.z) / 2 } };
+      walls.push(rec);
+      counts[severity]++;
+      itemRec.wallIssues.push(rec);
+      itemRec.worst = worseOf(itemRec.worst, severity);
+      itemRec.wallIssue = rec;
     }
   }
   pairs.sort((p, q) => p.clearance - q.clearance);

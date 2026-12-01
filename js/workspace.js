@@ -39,7 +39,7 @@ export function initWorkspace(ctx) {
     },
     downloadReportPdf() {
       const lib = window.jspdf?.jsPDF;
-      if (!lib) { ctx.showToast('PDF library unavailable — try the HTML report', 'fa-triangle-exclamation'); return; }
+      if (typeof lib !== 'function') { ctx.showToast('PDF library unavailable — try the HTML report', 'fa-triangle-exclamation'); return; }
       reportPdf(buildReport(ctx), lib).save(`zkr-${slug()}-compliance-report.pdf`);
       ctx.showToast('Compliance report (PDF) downloaded', 'fa-circle-check');
     },
