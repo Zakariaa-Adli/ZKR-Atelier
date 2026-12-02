@@ -12,6 +12,7 @@ import { bus } from './bus.js';
 import { MIN_ACCESSIBLE_CLEARANCE, COLLISION_BUFFER, NON_FLOOR_TYPES, analyzeLayout, footprintOf, footprintClearance } from './spatial-analysis.js';
 import { ws, clearIssue } from './ws.js';
 import { initWorkspace } from './workspace.js';
+import { initEnvironment } from './environment.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -172,6 +173,7 @@ function applyLanguage(lang, opts = {}) {
 // ========== STATE ==========
 const state = {
   view: 'perspective',
+  environmentStatus: 'pending',
   template: 'cafe',
   brandColor: '#C85A32',
   fireSafety: false,
@@ -435,6 +437,7 @@ function setQuality(tier, opts = {}) {
   document.querySelectorAll('#qualityDropdownMenu button[data-quality]').forEach(b => {
     b.classList.toggle('active', b.dataset.quality === tier);
   });
+  environment?.setQuality?.(tier);
   if (!opts.silent) showToast(`Rendering quality: ${tier[0].toUpperCase()}${tier.slice(1)}`, 'fa-gauge-high');
 }
 
@@ -5520,6 +5523,12 @@ applyLanguage('en', { silent: true });
 // runtime auto-downgrade (checkAdaptivePerformance) still applies on top of
 // whichever tier this picks, and the user can always override via the
 // quality dropdown.
+const environment = initEnvironment({
+  THREE, scene, renderer,
+  getQuality: () => state.quality,
+  onStatus: (s) => { state.environmentStatus = s; },
+});
+window.addEventListener('beforeunload', () => environment.dispose());
 setQuality(container.clientWidth < 820 ? 'medium' : 'high', { silent: true });
 setCityVisible(state.cityVisible);
 const _restoredSession = loadProjectFromStorage();
