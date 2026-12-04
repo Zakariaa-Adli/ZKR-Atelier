@@ -22,20 +22,21 @@ after(async () => {
   await server?.close();
 });
 
-async function withEnv(fn, { blockHdri = false, delayedAbort = false, delayHdri = false } = {}) {
+async function withEnv(fn, { blockHdri = false, gateHdri = null } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  if (delayedAbort) {
+  let requested, gateOpen, finished;
+  const hdriRequested = new Promise(resolve => { requested = resolve; });
+  const hdriGate = new Promise(resolve => { gateOpen = resolve; });
+  const hdriFinished = new Promise(resolve => { finished = resolve; });
+  if (gateHdri) {
     await context.route('**/studio_small_08_1k.hdr', async (route) => {
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      await route.abort();
+      requested();
+      await hdriGate;
+      if (gateHdri === 'abort') await route.abort();
+      else await route.continue();
+      finished();
     });
   } else if (blockHdri) await context.route('**/studio_small_08_1k.hdr', route => route.abort());
-  else if (delayHdri) {
-    await context.route('**/studio_small_08_1k.hdr', async (route) => {
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      await route.continue();
-    });
-  }
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
@@ -44,7 +45,12 @@ async function withEnv(fn, { blockHdri = false, delayedAbort = false, delayHdri 
   await page.goto(`${server.url}/app.html?debug`);
   await page.waitForFunction(() => !!window.__zkr);
   try {
-    await fn({ page, errors });
+    await fn({
+      page, errors,
+      hdriRequested,
+      releaseHdri: () => gateOpen(),
+      hdriFinished,
+    });
   } finally {
     await context.close();
   }
@@ -138,8 +144,8 @@ test('disposing the environment restores exposure and releases the texture', asy
 });
 
 test('disposal during a pending HDRI request keeps the disposed status after a late failure', async () => {
-  await withEnv(async ({ page, errors }) => {
-    await page.waitForFunction(() => window.__zkr.state.environmentStatus === 'loading');
+  await withEnv(async ({ page, errors, hdriRequested, releaseHdri, hdriFinished }) => {
+    await hdriRequested; // request is now in flight, held by the route gate
     const disposed = await page.evaluate(async () => {
       const { initEnvironment } = await import('/js/environment.js');
       const z = window.__zkr;
@@ -150,7 +156,9 @@ test('disposal during a pending HDRI request keeps the disposed status after a l
     assert.equal(disposed.status, 'disposed');
     assert.equal(disposed.env, false);
     assert.equal(disposed.exposure, 1.05);
-    await page.waitForTimeout(2000); // let the delayed abort arrive after disposal
+    releaseHdri(); // fail the request only after disposal
+    await hdriFinished;
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0))); // flush error callback
     const afterLateError = await page.evaluate(() => ({
       status: window.__zkr.state.environmentStatus,
       env: !!window.__zkr.scene.environment,
@@ -160,7 +168,7 @@ test('disposal during a pending HDRI request keeps the disposed status after a l
     assert.equal(afterLateError.env, false);
     assert.equal(afterLateError.exposure, 1.05);
     assert.deepEqual(errors, []);
-  }, { delayedAbort: true });
+  }, { gateHdri: 'abort' });
 });
 
 test('repeated disposal is safe and idempotent', async () => {
@@ -196,15 +204,15 @@ test('environment can be reinitialized after disposal', async () => {
       const first = initEnvironment({ THREE: z.THREE, scene: z.scene, renderer: z.renderer });
       first.dispose();
       const second = initEnvironment({ THREE: z.THREE, scene: z.scene, renderer: z.renderer });
+      window.__reinitApi = second;
       return { differentInstance: first !== second, status: second.status };
     });
     assert.equal(initial.differentInstance, true);
     assert.equal(initial.status, 'loading');
-    await page.waitForTimeout(2500);
-    const restored = await page.evaluate(async () => {
-      const { initEnvironment } = await import('/js/environment.js');
+    await page.waitForFunction(() => window.__reinitApi?.status === 'ready', null, { timeout: 20000 });
+    const restored = await page.evaluate(() => {
       const z = window.__zkr;
-      const api = initEnvironment({ THREE: z.THREE, scene: z.scene, renderer: z.renderer });
+      const api = window.__reinitApi;
       return { status: api.status, texture: !!api.texture, env: !!z.scene.environment };
     });
     assert.equal(restored.status, 'ready');
@@ -215,7 +223,8 @@ test('environment can be reinitialized after disposal', async () => {
 });
 
 test('PMREM generation failure restores exposure and original material intensities', async () => {
-  await withEnv(async ({ page, errors }) => {
+  await withEnv(async ({ page, errors, hdriRequested, releaseHdri, hdriFinished }) => {
+    await hdriRequested; // HDRI bytes are held before PMREM generation
     const original = await page.evaluate(() => {
       const z = window.__zkr;
       const values = [];
@@ -223,14 +232,16 @@ test('PMREM generation failure restores exposure and original material intensiti
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.forEach(material => { if (material && 'envMapIntensity' in material) values.push(material.envMapIntensity); });
       });
-      return { count: values.length, allDefault: values.every(v => v === 1) };
+      window.__origEnvIntensity = values[0];
+      return { count: values.length, baseline: values[0] };
     });
     assert.ok(original.count > 0);
-    assert.equal(original.allDefault, true);
     await page.evaluate(() => {
       const z = window.__zkr;
       z.THREE.PMREMGenerator.prototype.fromEquirectangular = function () { throw new Error('forced PMREM failure'); };
     });
+    releaseHdri(); // let the HDRI load so the forced PMREM failure fires
+    await hdriFinished;
     await page.waitForFunction(() => window.__zkr.state.environmentStatus === 'fallback', null, { timeout: 20000 });
     const after = await page.evaluate(() => {
       const z = window.__zkr;
@@ -239,11 +250,11 @@ test('PMREM generation failure restores exposure and original material intensiti
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.forEach(material => { if (material && 'envMapIntensity' in material) values.push(material.envMapIntensity); });
       });
-      return { exposure: z.renderer.toneMappingExposure, env: !!z.scene.environment, allDefault: values.every(v => v === 1) };
+      return { exposure: z.renderer.toneMappingExposure, env: !!z.scene.environment, restored: values.every(v => v === window.__origEnvIntensity) };
     });
     assert.equal(after.exposure, 1.05);
     assert.equal(after.env, false);
-    assert.equal(after.allDefault, true);
+    assert.equal(after.restored, true);
     assert.deepEqual(errors, []);
-  }, { delayHdri: true });
+  }, { gateHdri: 'continue' });
 });

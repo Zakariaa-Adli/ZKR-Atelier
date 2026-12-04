@@ -262,3 +262,79 @@ Time to `window.__zkr` was ~7.8 s before and ~10.9 s after in one run, but a pai
 - One HDRI only; no preset switcher or background environment option.
 - `envMapIntensity` trim is applied by traversal plus bus events; if future materials are created outside those events, reapply explicitly.
 - Real-device performance and visual comparison still required before expanding the asset set.
+
+---
+
+## 13. Batch 2 implementation record — PBR materials pilot (completed)
+
+**Status:** implemented and verified locally. Only two material categories were added: light stone/concrete floor and warm wood. No GLB furniture, city redesign or renderer change.
+
+### Architecture
+
+- New `js/pbr.js` is the single PBR loader/registry. `applyPbr(material, kind)` is used by the existing `MATERIALS` factories (`oak`, `walnut`, `concrete`, `stone`) and the room `floorMat`, so no parallel material system was created.
+- Materials are tagged with `userData.pbrKind = 'stone' | 'wood'`. On successful load the module traverses the scene and applies `map`, `normalMap`, `roughnessMap` and `aoMap`; `layout`/`itemchange` events reapply to new furniture.
+- Colour maps use `SRGBColorSpace`; normal/roughness/AO use linear/no-colour space. Maps use `RepeatWrapping` with repeat 2×2 (stone) and 2×2 (wood), anisotropy 4.
+- The old decorative floor seam lines (`plankGroup`, tagged `floorSeams`) are hidden only while stone PBR is active; they are restored on low quality/fallback/dispose. Stone floor tint is neutralised to `#F5F1EA` while mapped, with original colours restored on detach.
+- Loading is deferred until after first frame + 250 ms. One `TextureLoader` loads four maps per set; the two sets load in parallel. A failed set disposes its partial maps and keeps flat materials.
+
+### Assets and provenance
+
+| Category | Asset | Source | License | Files |
+|---|---|---|---|---|
+| Stone/concrete floor | `floor_tiles_02` | https://polyhaven.com/a/floor_tiles_02 | CC0 1.0 | 1K JPG: diff, nor_gl, rough, ao |
+| Warm wood | `oak_veneer_01` | https://polyhaven.com/a/oak_veneer_01 | CC0 1.0 | 1K JPG: diff, nor_gl, rough, ao |
+
+Full sizes, MD5 and SHA-256 for all eight files are recorded in `assets/pbr/README.md`. Total added payload is about 3.6 MB.
+
+### Files changed in Batch 2
+
+| File | Purpose |
+|---|---|
+| `js/pbr.js` | New PBR loader, registry, quality gating, fallback and disposal |
+| `js/app.js` | Integrate `applyPbr` into `MATERIALS` and `floorMat`, add `pbrStatus`, init/dispose hooks, tag floor seams |
+| `assets/pbr/README.md` | Asset provenance/license/checksum ledger |
+| `assets/pbr/floor_tiles_02/*.jpg` | Four CC0 1K stone maps |
+| `assets/pbr/oak_veneer_01/*.jpg` | Four CC0 1K wood maps |
+| `tests/browser/pbr.test.js` | Four focused browser tests |
+| `tests/browser/environment.test.js` | Two timing/assertion fixes for pre-existing HDRI lifecycle tests made flaky by slower startup |
+
+### Fallback and quality behaviour
+
+- Any missing/failed map keeps flat materials; status becomes `fallback`, partial textures are disposed, no unhandled page error.
+- `low` quality detaches maps, restores original colours and floor seams, disposes textures and sets `disabled-low`. Higher quality reloads once and reapplies.
+- `dispose()` detaches maps, restores colours/seams, disposes all textures and resets the singleton.
+- Original HDRI lifecycle is unchanged; PBR and IBL coexist with separate singletons/status fields.
+
+### Visual validation
+
+Compared before/after screenshots at 1440 × 900:
+- **Default café:** floor changed from flat beige to light stone tiles with subtle grout; old dark seam overlay removed; terracotta accents, HUD and analysis overlays unchanged.
+- **Restaurant:** same floor change; table tops show subtle warm wood grain; layout/UI unchanged.
+- **Wood surfaces:** oak/walnut furniture shows fine grain without gloss or stretching.
+- No washed-out palette, seams, stretching or unusual reflections were observed after neutralising the floor tint.
+
+### Performance (headless SwiftShader, same methodology as baseline)
+
+| Scenario | Before PBR (calls / 2 frames, fps) | After PBR | Notes |
+|---|---|---|---|
+| Interior | 4,606 / 9.4 | 4,562 / 8.7 | +8 textures (25 → 33); draw calls/triangles unchanged |
+| Restaurant | 4,788 / 11.2 | 4,744 / 10.4 | FPS noisy in software rendering |
+| City | 4,934 / 17.7 | 4,952 / 16.5 | city textures rise as scene loads; no hardware benchmark |
+
+Time to `window.__zkr` was ~10.1 s after (vs ~7.8–10.9 s previously; noisy). **No reliable hardware GPU benchmark was possible**; all numbers are headless SwiftShader observations only.
+
+### Test results
+
+- `npm ci` OK; `npm run check:syntax` → **43 files, 0 failed**.
+- `npm run test:unit` → **19 passed**.
+- `npm run test:browser` → **22 passed** (18 previous + 4 PBR tests).
+- `npm test` → 19 passed (unit only). Total combined: **41 tests passed**, 0 failed/skipped.
+- `git diff --check` clean.
+
+### Remaining issues for Batch 3
+
+- Only two material categories; marble, fabric, leather and metal remain flat-colour.
+- 1K maps are fixed; no per-tier resolution variants or KTX2 compression.
+- AO maps rely on available UV channels; on geometries without a second UV set they may have no visible effect.
+- Textures are not yet deferred per-tile or streamed; low tier disposes and reloads on upgrade.
+- Real-device visual/performance verification is still required before adding more assets.

@@ -13,6 +13,7 @@ import { MIN_ACCESSIBLE_CLEARANCE, COLLISION_BUFFER, NON_FLOOR_TYPES, analyzeLay
 import { ws, clearIssue } from './ws.js';
 import { initWorkspace } from './workspace.js';
 import { initEnvironment } from './environment.js';
+import { applyPbr, initPbrMaterials } from './pbr.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -49,14 +50,14 @@ function getEl(id) {
 // ordering hazard entirely; it only depends on THREE, which is already
 // imported above.
 const MATERIALS = {
-  oak:          () => new THREE.MeshStandardMaterial({ color: 0x9E7E5A, roughness: 0.82, metalness: 0 }),
-  walnut:       () => new THREE.MeshStandardMaterial({ color: 0x3E2B20, roughness: 0.78, metalness: 0 }),
+  oak:          () => applyPbr(new THREE.MeshStandardMaterial({ color: 0x9E7E5A, roughness: 0.82, metalness: 0 }), 'wood'),
+  walnut:       () => applyPbr(new THREE.MeshStandardMaterial({ color: 0x3E2B20, roughness: 0.78, metalness: 0 }), 'wood'),
   paintedWood:  (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.70, metalness: 0 }),
   blackMetal:   () => new THREE.MeshStandardMaterial({ color: 0x1E1D1C, roughness: 0.55, metalness: 0.40 }),
   brushedMetal: () => new THREE.MeshStandardMaterial({ color: 0xA68B5E, roughness: 0.45, metalness: 0.75 }),
   polishedMetal:() => new THREE.MeshStandardMaterial({ color: 0xC4BFB6, roughness: 0.25, metalness: 0.85 }),
-  concrete:     () => new THREE.MeshStandardMaterial({ color: 0xB8B2A6, roughness: 0.94, metalness: 0 }),
-  stone:        () => new THREE.MeshStandardMaterial({ color: 0xDDD5C5, roughness: 0.88, metalness: 0 }),
+  concrete:     () => applyPbr(new THREE.MeshStandardMaterial({ color: 0xB8B2A6, roughness: 0.94, metalness: 0 }), 'stone'),
+  stone:        () => applyPbr(new THREE.MeshStandardMaterial({ color: 0xDDD5C5, roughness: 0.88, metalness: 0 }), 'stone'),
   marble:       () => new THREE.MeshStandardMaterial({ color: 0xE8E3D7, roughness: 0.35, metalness: 0.02 }),
   glass:        () => new THREE.MeshPhysicalMaterial({ color: 0xF0EEE9, roughness: 0.12, transparent: true, opacity: 0.28, metalness: 0.02, transmission: 0.55, clearcoat: 0.5 }),
   fabric:       (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.95, metalness: 0 }),
@@ -174,6 +175,7 @@ function applyLanguage(lang, opts = {}) {
 const state = {
   view: 'perspective',
   environmentStatus: 'pending',
+  pbrStatus: 'pending',
   template: 'cafe',
   brandColor: '#C85A32',
   fireSafety: false,
@@ -438,6 +440,7 @@ function setQuality(tier, opts = {}) {
     b.classList.toggle('active', b.dataset.quality === tier);
   });
   environment?.setQuality?.(tier);
+  pbr?.setQuality?.(tier);
   if (!opts.silent) showToast(`Rendering quality: ${tier[0].toUpperCase()}${tier.slice(1)}`, 'fa-gauge-high');
 }
 
@@ -581,7 +584,7 @@ const roomGroup = new THREE.Group();
 scene.add(roomGroup);
 
 // Floor — Honed Travertine Stone
-const floorMat = new THREE.MeshStandardMaterial({ color: 0xE5DFD5, roughness: 0.88, metalness: 0 });
+const floorMat = applyPbr(new THREE.MeshStandardMaterial({ color: 0xE5DFD5, roughness: 0.88, metalness: 0 }), 'stone');
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), floorMat);
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
@@ -613,6 +616,7 @@ for (let i = -ROOM_D/2; i <= ROOM_D/2; i += 0.4) {
   ]);
   plankGroup.add(new THREE.Line(geom, plankMat));
 }
+plankGroup.userData.floorSeams = true;
 roomGroup.add(plankGroup);
 
 // Walls — Gallery Plaster
@@ -5529,6 +5533,12 @@ const environment = initEnvironment({
   onStatus: (s) => { state.environmentStatus = s; },
 });
 window.addEventListener('beforeunload', () => environment.dispose());
+const pbr = initPbrMaterials({
+  THREE, scene,
+  getQuality: () => state.quality,
+  onStatus: (s) => { state.pbrStatus = s; },
+});
+window.addEventListener('beforeunload', () => pbr.dispose());
 setQuality(container.clientWidth < 820 ? 'medium' : 'high', { silent: true });
 setCityVisible(state.cityVisible);
 const _restoredSession = loadProjectFromStorage();
