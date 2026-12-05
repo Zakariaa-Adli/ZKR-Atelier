@@ -92,3 +92,48 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Errors/blockers:** None. No storage/project data overwritten; no duplicate modal or listeners; no errors in browser tests.
 - **Remaining risks:** Storage-disabled browsers dismiss onboarding for the current session only; no dedicated square social/brand image was added (P1-R1 limitation); DPR > 1 performance remains unmeasured.
 - **Next action:** User-authorized commit of P2-5; then `P2-2` Grid + wall snapping.
+
+---
+
+## 2026-12-05 — Entry 6: P2-2 Grid + Wall Snapping
+
+- **Objective:** Add precise 0.25 m grid and wall snapping to the existing validated placement path without bypassing boundary/collision checks or changing editing workflows.
+- **Files changed:** `js/spatial-analysis.js`, `js/app.js`, `js/command-palette.js`, `tests/unit/spatial-analysis.test.js`, `tests/browser/snapping.test.js`, `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`.
+- **What changed:**
+  - `js/spatial-analysis.js`: Added pure `GRID_SPACING = 0.25`, `WALL_SNAP_THRESHOLD = 0.5` (two grid cells), `snapToGrid()`, `footprintExtents()` and `snapPlacement()`. Grid origin is the room centre; wall candidates use real rotated footprint extents; fixed wall order (north, south, west, east) with strict `<` gives deterministic ties. Snapping returns a candidate only — app.js still owns validation.
+  - `js/app.js`: Planning grid divisions changed from 0.5 m to 0.25 m to match snapping; added `snapEnabled` (on by default), `toggleSnap()` and `resolvePlacement()`; preview, fresh placement, drag-move and numeric edits all call the same resolver from the raw pointer/input point; ghost preview stores `ghostSpot` and validity from the snapped candidate; `placeItem()` snaps before `findNearestValidSpot()` validation; `skipBoundaryCheck` (templates/undo/restore) is untouched.
+  - `js/command-palette.js`: Added "Disable snapping"/"Enable snapping" command using the existing `ctx.toggleSnap()` action — no new toolbar UI or settings system.
+  - `tests/unit/spatial-analysis.test.js`: 5 new pure tests for grid math/idempotence, all four walls, threshold/corner tie-breaking, rotated footprints, over-wide items and disabled snapping.
+  - `tests/browser/snapping.test.js`: 5 new integration tests for pointer preview/final agreement, snapping toggle, numeric edits + rotation, drag-move snapping, and rejection of invalid snapped overlays.
+- **Tests executed & exact results:**
+  - `npm run check:syntax` → **58 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **29 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **47 passed, 0 failed, 0 cancelled, 0 skipped** (~229 s, exit 0).
+  - `node --test --test-concurrency=1 tests/browser/snapping.test.js` → **5 passed, 0 failed** (exit 0).
+  - `git diff --check` → exit 0.
+- **Errors/blockers:** None. All existing placement/rotation/GLB/PBR/environment/city tests remain green; no duplicate grid objects or furniture.
+- **Remaining risks:** Wall threshold of 0.5 m is a chosen product value (two grid cells), not a measured ergonomic result; pixel-space projection quantises pointer tests slightly, so browser assertions use invariants (grid alignment) rather than exact requested raw coordinates; DPR > 1 performance remains unmeasured.
+- **Next action:** User-authorized commit of P2-2; then `P2-4` Project Save/Load JSON with schema versioning.
+
+---
+
+## 2026-12-05 — Entry 7: P2-4 Project Save/Load with JSON Schema Versioning
+
+- **Objective:** Add portable, versioned project files with safe atomic import, validation, migration structure and round-trip fidelity without changing local-first storage or project architecture.
+- **Files changed/created:** `js/project-file.js` (new), `tests/unit/project-file.test.js` (new), `tests/browser/project-file.test.js` (new), `js/app.js`, `js/command-palette.js`, `app.html`, `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
+- **What changed:**
+  - `js/project-file.js`: Pure schema module (`FORMAT_ID`, `CURRENT_SCHEMA_VERSION = 1`, `LIMITS`, frozen `MIGRATIONS`), `createProjectDocument`, deterministic `serializeProjectDocument`, strict `validateProjectDocument` (strips unknown properties), injectable `applyMigrationChain`, `migrateProjectDocument`, and safe `parseProjectFile`.
+  - `js/app.js`: `captureProjectDocument()` builds plain data from current state (canonical live time 10.5 when `timeAuto`, no per-instance procedural dims); `saveProjectFile()` downloads `zkr-<name>.json`; `importProjectDocumentFile()` validates before any scene change, confirms destructive replacement, snapshots current doc, calls `applyProjectDocument()`, and rolls back to the previous doc on reconstruction failure; `exactPlacement` restores validated coordinates verbatim without legacy margin clamping; UI wired in export modal plus command palette actions.
+  - `app.html`: Save JSON / Load JSON buttons, hidden file input and `aria-live` status inside the existing export modal.
+  - `js/command-palette.js`: Save/Load project JSON commands reusing existing ctx actions.
+  - Tests: 8 unit tests (schema, validation, security, migration chain, round-trip) and 4 browser integration tests (download structure, atomic import/edit/snap, invalid-file rejection with preservation, three-cycle byte stability).
+- **Tests executed & exact results:**
+  - `npm run check:syntax` → **61 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **37 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 tests/browser/project-file.test.js` → **4 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **51 passed, 0 failed, 0 cancelled, 0 skipped** (~266 s, exit 0).
+  - `git diff --check` → exit 0.
+  - P2-2 grid visual spot check at 1440×900 and 390×844: grid visible, contained in room, no page overflow, no obvious visual issue.
+- **Errors/blockers:** None. Two test-expectation issues were corrected during development (async import wait; live-time/procedural-dims drift); both were resolved by canonicalizing live time and omitting non-authoritative procedural dims, not by weakening assertions.
+- **Remaining risks:** No historical exported formats exist; migrations map is intentionally empty and only structure/current-version behavior is exercised. Per-instance procedural material variation is not serialized. `localStorage` retains its legacy session shape; exported JSON uses the new versioned schema. DPR > 1 performance remains unmeasured.
+- **Next action:** User-authorized commit of P2-2 and P2-4 (both in working tree); then `P2-6` Mobile control parity per roadmap order.

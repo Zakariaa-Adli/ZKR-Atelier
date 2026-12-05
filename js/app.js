@@ -9,7 +9,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { bus } from './bus.js';
-import { MIN_ACCESSIBLE_CLEARANCE, COLLISION_BUFFER, NON_FLOOR_TYPES, analyzeLayout, footprintOf, footprintClearance } from './spatial-analysis.js';
+import { MIN_ACCESSIBLE_CLEARANCE, COLLISION_BUFFER, NON_FLOOR_TYPES, GRID_SPACING, WALL_SNAP_THRESHOLD, analyzeLayout, footprintOf, footprintClearance, snapPlacement } from './spatial-analysis.js';
 import { ws, clearIssue } from './ws.js';
 import { initWorkspace } from './workspace.js';
 import { initEnvironment } from './environment.js';
@@ -19,6 +19,8 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { facadeKindFor, drawFacadeBase, facadeMaterialFor, buildInstancedGreenery, getCityVisualsStats, disposeCityVisuals } from './city-visuals.js';
 import { createAssetManifest } from './asset-manifest.js';
+import { FORMAT_ID, CURRENT_SCHEMA_VERSION, LIMITS, createProjectDocument, serializeProjectDocument, parseProjectFile } from './project-file.js';
+import { downloadText } from './report.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -626,8 +628,9 @@ floor.userData.isFloor = true;
 roomGroup.add(floor);
 
 // Optional planning grid — off by default, toggled with the toolbar/'G' key.
-// 0.5m spacing reads clearly at interior scale without cluttering the wood floor.
-const planningGrid = new THREE.GridHelper(Math.max(ROOM_W, ROOM_D), Math.max(ROOM_W, ROOM_D) * 2, 0x9E9B93, 0xD4CEC3);
+// Its 0.25 m cells now match the placement snap spacing exactly, so what the
+// grid shows is what snapping produces (GRID_SPACING is the single source).
+const planningGrid = new THREE.GridHelper(Math.max(ROOM_W, ROOM_D), Math.max(ROOM_W, ROOM_D) / GRID_SPACING, 0x9E9B93, 0xD4CEC3);
 planningGrid.material.transparent = true;
 planningGrid.material.opacity = 0.22;
 planningGrid.position.y = 0.012;
@@ -2778,6 +2781,7 @@ function disposeGhostItem() {
     }
   });
   ghostItem = null;
+  ghostSpot = null;
 }
 
 function selectItem(key) {
@@ -2849,6 +2853,28 @@ function getBuildPlotIntersection(e) {
 let ghostRadius = 0.4;
 let ghostSelf = null;   // true footprint of the placement preview (type, dims, rotation)
 let ghostInvalid = false;
+let ghostSpot = null;   // last validated preview centre (snapped + clamped)
+
+// Snapping is on by default and can be toggled from the command palette. It
+// uses the same pure geometry helper for preview, fresh placement, dragging and
+// numeric edits, so those paths cannot disagree about where an item lands.
+let snapEnabled = true;
+function toggleSnap(force) {
+  snapEnabled = force !== undefined ? !!force : !snapEnabled;
+  showToast(snapEnabled ? 'Snapping on — 0.25 m grid and walls' : 'Snapping off — free placement', 'fa-border-all');
+  return snapEnabled;
+}
+function resolvePlacement(x, z, radius, self) {
+  const candidate = snapEnabled && self
+    ? snapPlacement({
+      x, z, type: self.type, dims: self.dims, rotation: self.rotation || 0,
+      room: { width: ROOM_W, depth: ROOM_D },
+      gridSpacing: GRID_SPACING, wallThreshold: WALL_SNAP_THRESHOLD,
+    })
+    : { x, z };
+  return clampToRoom(candidate.x, candidate.z, radius, self);
+}
+
 container.addEventListener('mousemove', (e) => {
   if (!state.selectedItem) return;
   const hit = getMouseIntersection(e);
@@ -2867,10 +2893,13 @@ container.addEventListener('mousemove', (e) => {
     ghostRadius = getFootprintRadius(ghostItem);
     ghostSelf = { type: state.selectedItem, dims: getFootprintDims(ghostItem), rotation: 0 };
   }
-  const clamped = clampToRoom(hit.point.x, hit.point.z, ghostRadius, ghostSelf);
-  const colliding = !!findCollidingItem(clamped.x, clamped.z, ghostRadius, null, ghostSelf);
+  // Always snap from the raw raycast point — never from the previous preview
+  // position — so repeated pointer updates cannot accumulate rounding drift.
+  const spot = resolvePlacement(hit.point.x, hit.point.z, ghostRadius, ghostSelf);
+  const colliding = !!findCollidingItem(spot.x, spot.z, ghostRadius, null, ghostSelf);
   ghostInvalid = colliding;
-  ghostItem.position.set(clamped.x, 0, clamped.z);
+  ghostSpot = spot;
+  ghostItem.position.set(spot.x, 0, spot.z);
   setGhostValidity(!colliding);
 });
 
@@ -3134,11 +3163,11 @@ container.addEventListener('mousemove', (e) => {
   const hit = getMouseIntersection(e);
   if (!hit) return;
   const radius = movingItem.footprintRadius || 0.4;
-  const clamped = clampToRoom(hit.point.x, hit.point.z, radius, movingItem);
-  moveValid = !findCollidingItem(clamped.x, clamped.z, radius, movingItem.id, movingItem);
-  movingItem.mesh.position.set(clamped.x, 0, clamped.z);
+  const spot = resolvePlacement(hit.point.x, hit.point.z, radius, movingItem);
+  moveValid = !findCollidingItem(spot.x, spot.z, radius, movingItem.id, movingItem);
+  movingItem.mesh.position.set(spot.x, 0, spot.z);
   if (selectionRing) {
-    selectionRing.position.set(clamped.x, 0.015, clamped.z);
+    selectionRing.position.set(spot.x, 0.015, spot.z);
     selectionRing.material.color.set(moveValid ? state.brandColor : 0xB1443A);
   }
 });
@@ -3172,7 +3201,7 @@ window.addEventListener('mouseup', () => {
 // normal 'move' history entry so Ctrl+Z works.
 function setItemPositionChecked(item, x, z) {
   const radius = item.footprintRadius || 0.4;
-  const c = clampToRoom(x, z, radius, item);
+  const c = resolvePlacement(x, z, radius, item);
   const hit = findCollidingItem(c.x, c.z, radius, item.id, item);
   if (hit) return { ok: false, reason: `Overlaps ${hit.name}`, clamped: c };
   const from = { x: item.position.x, z: item.position.z };
@@ -3243,7 +3272,13 @@ function placeItem(type, position, rotY = 0, opts = {}) {
   // pieces "small" to the collision system and small ones "large".
   const radius = getFootprintRadius(mesh);
   const dims = getFootprintDims(mesh);
-  if (opts.skipBoundaryCheck) {
+  if (opts.exactPlacement) {
+    // Versioned project files are fully validated before import; their stored
+    // coordinates are authoritative and must be restored without re-clamping
+    // (a 0.5 m legacy margin would otherwise pull wall-adjacent items inward).
+    x = position.x;
+    z = position.z;
+  } else if (opts.skipBoundaryCheck) {
     // Legacy path used by curated template layouts and undo/redo history
     // restoration — unchanged from the original flat-margin behavior so
     // existing templates render exactly as before.
@@ -3251,7 +3286,11 @@ function placeItem(type, position, rotY = 0, opts = {}) {
     x = Math.max(-ROOM_W/2 + margin, Math.min(ROOM_W/2 - margin, position.x));
     z = Math.max(-ROOM_D/2 + margin, Math.min(ROOM_D/2 - margin, position.z));
   } else {
-    const spot = findNearestValidSpot(position.x, position.z, radius, null, 2.4, { type, dims, rotation: rotY });
+    const self = { type, dims, rotation: rotY };
+    // Snap before validation: the ghost preview and the committed item both
+    // start from the raw pointer point and pass through this exact resolver.
+    const snapped = resolvePlacement(position.x, position.z, radius, self);
+    const spot = findNearestValidSpot(snapped.x, snapped.z, radius, null, 2.4, self);
     if (!spot) {
       showToast('No clear space there — try another spot', 'fa-ban');
       return null;
@@ -5118,6 +5157,166 @@ function loadProjectFromStorage() {
   return true;
 }
 
+// ========== PORTABLE PROJECT FILES (P2-4) ==========
+// localStorage keeps its historical session shape; exported .json files use
+// the explicit versioned schema in js/project-file.js. The two formats share
+// the same underlying project data, captured by captureProjectDocument().
+function projectSchemaOptions() {
+  return {
+    room: { width: ROOM_W, depth: ROOM_D, height: ROOM_H },
+    templates: TEMPLATES,
+    catalog: ITEM_CATALOG,
+    languages: I18N,
+    lightPresets: ['live', ...Object.keys(LIGHT_PRESETS)],
+  };
+}
+
+function captureProjectDocument() {
+  return createProjectDocument({
+    project: {
+      name: projectNameEl?.textContent.trim() || 'Untitled Project',
+      template: state.template,
+      brandColor: state.brandColor,
+      language: state.lang,
+      room: { width: ROOM_W, depth: ROOM_D, height: ROOM_H },
+      settings: {
+        // Live time auto-advances every frame; its instantaneous phase is UI
+        // state, not project data. Persist the canonical live start time so
+        // repeated exports of an unchanged project stay byte-identical.
+        fireSafety: state.fireSafety,
+        cityTime: state.timeAuto ? 10.5 : state.cityTime,
+        lightPreset: state.lightPreset, timeAuto: state.timeAuto,
+      },
+    },
+    // Dimensions derive from the catalog/factory at reconstruction time;
+    // per-instance procedural variation is not serialized, which keeps
+    // repeated save → load → save cycles byte-stable.
+    items: state.placedItems.map(i => ({
+      id: i.id, type: i.type, x: i.position.x, z: i.position.z, rotation: i.rotation,
+    })),
+    measurements: ws.ctx?.measure?.serialize() || state.pendingMeasurements || [],
+  });
+}
+
+function setProjectFileStatus(message) {
+  const el = document.getElementById('projectFileStatus');
+  if (el) el.textContent = message;
+}
+
+// Applies a fully validated document. This is the only path that replaces a
+// project; import failure rolls back by calling it again with the old document.
+function applyProjectDocument(doc) {
+  const p = doc.project;
+  loadTemplate(p.template);                 // clears the room, history and template UI
+  clearAll({ skipHistory: true, silent: true });
+  suppressHistory = true;
+  doc.items.forEach(it => {
+    placeItem(it.type, { x: it.x, z: it.z }, it.rotation, {
+      id: it.id, skipAnim: true, exactPlacement: true,
+    });
+  });
+  suppressHistory = false;
+
+  if (projectNameEl) projectNameEl.textContent = p.name;
+  const colorInput = document.getElementById('brandColor');
+  if (colorInput) colorInput.value = p.brandColor;
+  setBrandColor(p.brandColor);
+  if (p.language !== state.lang) applyLanguage(p.language, { silent: true });
+
+  state.fireSafety = p.settings.fireSafety;
+  document.getElementById('fireSafetyBtn')?.classList.toggle('active', state.fireSafety);
+  if (state.fireSafety) showEgressPaths(); else hideEgressPaths();
+  state.cityTime = p.settings.cityTime;
+  state.lightPreset = p.settings.lightPreset;
+  state.timeAuto = p.settings.timeAuto;
+  document.querySelectorAll('.light-preset-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.preset === state.lightPreset);
+  });
+
+  state.pendingMeasurements = doc.measurements;
+  if (ws.ctx?.measure) ws.ctx.measure.restore(doc.measurements);
+
+  state.selectedItem = null;
+  container.classList.remove('placing');
+  disposeGhostItem();
+  deselectActiveItem();
+  undoStack.length = 0;
+  redoStack.length = 0;
+  updateHistoryButtons();
+  renderItemLibrary();
+  updateStats();
+  bus.emit('baseline');
+  flashSaveStatus();
+}
+
+function saveProjectFile() {
+  try {
+    const doc = captureProjectDocument();
+    const text = serializeProjectDocument(doc);
+    const slug = doc.project.name.replace(/[^a-z0-9-_]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'project';
+    downloadText(`zkr-${slug}.json`, text, 'application/json;charset=utf-8');
+    setProjectFileStatus(`Saved schema ${doc.version} project (${doc.items.length} items).`);
+    showToast('Project saved as JSON file', 'fa-file-arrow-down');
+    return true;
+  } catch (e) {
+    console.warn('ZKR Atelier: project export failed', e);
+    setProjectFileStatus('Could not save project file.');
+    showToast('Could not save project file', 'fa-triangle-exclamation');
+    return false;
+  }
+}
+
+let importInProgress = false;
+async function importProjectDocumentFile(file) {
+  if (importInProgress || !file) return false;
+  importInProgress = true;
+  try {
+    if (file.size > LIMITS.MAX_FILE_BYTES) {
+      setProjectFileStatus('Import failed: file is too large.');
+      showToast('Import failed — file is too large', 'fa-triangle-exclamation');
+      return false;
+    }
+    const text = await file.text();
+    const parsed = parseProjectFile(text, projectSchemaOptions());
+    if (!parsed.ok) {
+      setProjectFileStatus(`Import failed: ${parsed.error}`);
+      showToast(`Import failed — ${parsed.error}`, 'fa-triangle-exclamation');
+      return false;
+    }
+    if (state.placedItems.length
+      && !window.confirm('Replace the current project with this file? The current local session will be overwritten.')) {
+      setProjectFileStatus('Import cancelled.');
+      return false;
+    }
+    const previous = captureProjectDocument();
+    try {
+      applyProjectDocument(parsed.doc);
+      setProjectFileStatus(`Loaded schema ${parsed.doc.version} project (${parsed.doc.items.length} items).`);
+      showToast('Project loaded successfully', 'fa-circle-check');
+      return true;
+    } catch (e) {
+      console.warn('ZKR Atelier: project reconstruction failed, restoring previous project', e);
+      try { applyProjectDocument(previous); } catch (rollbackError) { console.warn('Rollback failed', rollbackError); }
+      setProjectFileStatus('Import failed — previous project restored.');
+      showToast('Import failed — previous project restored', 'fa-triangle-exclamation');
+      return false;
+    }
+  } catch (e) {
+    console.warn('ZKR Atelier: project import failed', e);
+    setProjectFileStatus('Import failed — file could not be read.');
+    showToast('Import failed — file could not be read', 'fa-triangle-exclamation');
+    return false;
+  } finally {
+    importInProgress = false;
+    const input = document.getElementById('loadProjectJsonInput');
+    if (input) input.value = '';
+  }
+}
+
+function requestProjectFile() {
+  document.getElementById('loadProjectJsonInput')?.click();
+}
+
 // ========== KEYBOARD ==========
 window.addEventListener('keydown', (e) => {
   // The first-run dialog owns the keyboard while it is open: Escape dismisses
@@ -5224,6 +5423,12 @@ function closeExportModal() {
 document.getElementById('exportBtn').addEventListener('click', openExportModal);
 document.getElementById('closeExport').addEventListener('click', closeExportModal);
 document.getElementById('closeExport2').addEventListener('click', closeExportModal);
+document.getElementById('saveProjectJson')?.addEventListener('click', saveProjectFile);
+document.getElementById('loadProjectJsonBtn')?.addEventListener('click', requestProjectFile);
+document.getElementById('loadProjectJsonInput')?.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (file) importProjectDocumentFile(file);
+});
 
 function runExportAnimation() {
   stopExportAnimation();
@@ -5661,13 +5866,13 @@ const workspaceFrame = initWorkspace({
   THREE, scene, camera, renderer, controls, container, outlinePass, state, ROOM_W, ROOM_D, ROOM_H,
   ITEM_CATALOG, TEMPLATES, FURNITURE_CATEGORIES,
   rightPanel: document.getElementById('rightPanel'),
-  showToast, t, flashSaveStatus, computeCostBreakdown, updateBreadcrumb,
+  showToast, t, flashSaveStatus, computeCostBreakdown, updateBreadcrumb, downloadText,
   getMouseIntersection, focusOnPoint, focusSelected,
   setActiveItem, deselectActiveItem, selectItem, disarmMove, armMoveSelected,
   setItemPositionChecked, setItemRotationRad, rotateSelected, duplicateActiveItem, removePlacedItem,
   undo, redo, historyState: () => ({ undo: undoStack.length, redo: redoStack.length }),
-  setCityScale, transitionToView, toggleGrid, toggleFireSafety, toggleCostPanel, enterFirstPerson, exitFirstPerson,
-  openExportModal, openHelpModal, clearIssue,
+  setCityScale, transitionToView, toggleGrid, toggleSnap, get snapEnabled() { return snapEnabled; }, toggleFireSafety, toggleCostPanel, enterFirstPerson, exitFirstPerson,
+  openExportModal, openHelpModal, clearIssue, saveProjectFile, loadProjectFile: requestProjectFile,
   closeDrawers: () => { setPanelOpen(leftPanelEl, leftPanelToggle, false); setPanelOpen(rightPanelEl, rightPanelToggle, false); },
   getProjectName: () => projectNameEl.textContent.trim() || 'Untitled Project',
   getExportRef,
@@ -5676,7 +5881,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItemAt, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {

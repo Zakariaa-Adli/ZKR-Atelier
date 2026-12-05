@@ -663,6 +663,15 @@
         <button class="btn btn-accent flex-1 justify-center" id="downloadReportPdf"><i class="fa-solid fa-file-pdf text-[11px]"></i>PDF report</button>
       </div>
     </div>
+    <div class="export-report">
+      <div class="export-report-title">Portable project <span>versioned JSON · restores furniture, settings and measurements</span></div>
+      <div class="flex gap-2">
+        <button class="btn flex-1 justify-center" id="saveProjectJson"><i class="fa-solid fa-file-arrow-down text-[11px]"></i>Save JSON</button>
+        <button class="btn btn-accent flex-1 justify-center" id="loadProjectJsonBtn"><i class="fa-solid fa-file-arrow-up text-[11px]"></i>Load JSON</button>
+        <input type="file" id="loadProjectJsonInput" accept="application/json,.json" hidden>
+      </div>
+      <div class="text-[11px] mt-2" id="projectFileStatus" role="status" aria-live="polite" style="color: var(--charcoal-3);"></div>
+    </div>
     <div class="flex gap-2">
       <button class="btn flex-1 justify-center" id="closeExport2">Close</button>
       <button class="btn btn-primary flex-1 justify-center" id="downloadPdf">

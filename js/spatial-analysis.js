@@ -29,6 +29,11 @@ export const MIN_ACCESSIBLE_CLEARANCE = 0.9;
 export const CRITICAL_FACTOR = 0.55;
 export const CRITICAL_CLEARANCE = MIN_ACCESSIBLE_CLEARANCE * CRITICAL_FACTOR; // 0.495
 export const COLLISION_BUFFER = 0.08;
+// Placement snapping constants. The visual planning grid uses the same 0.25 m
+// spacing; the wall threshold is two grid cells — enough to catch an intentional
+// "near the wall" gesture without yanking an item across the room.
+export const GRID_SPACING = 0.25;
+export const WALL_SNAP_THRESHOLD = GRID_SPACING * 2;
 
 export const NON_FLOOR_TYPES = new Set(['pendant', 'rug', 'painting']);
 export const ROUND_TYPES = new Set(['round_table', 'out_table', 'stool', 'plant', 'column']);
@@ -320,6 +325,56 @@ export function snapPoint(items, room, x, z, tol = 0.22) {
     for (let i = 0; i < 4; i++) consider(closestOnSegment(p, fp.pts[i], fp.pts[(i + 1) % 4]), 'edge', 1);
   }
   return best ? { x: best.x, z: best.z, kind: best.kind } : { x, z, kind: null };
+}
+
+// ---------- placement snapping (pure helpers, shared with app.js) ----------
+// Grid origin is the room centre (0,0): the planning grid is centred on the
+// room, and x/z coordinates are already relative to that origin.
+export function snapToGrid(value, spacing = GRID_SPACING, origin = 0) {
+  if (!Number.isFinite(value) || !Number.isFinite(spacing) || spacing <= 0) return value;
+  return Math.round((value - origin) / spacing) * spacing + origin;
+}
+
+// Rotated footprint extents relative to the item centre. Reuses footprintOf so
+// wall alignment accounts for the real dims, centre offset and rotation.
+export function footprintExtents(item) {
+  const fp = footprintOf({ ...item, position: { x: 0, z: 0 } });
+  if (fp.kind === 'circle') return { minX: -fp.r, maxX: fp.r, minZ: -fp.r, maxZ: fp.r };
+  const xs = fp.pts.map(p => p.x), zs = fp.pts.map(p => p.z);
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+}
+
+// Returns a candidate centre for placement. Grid snapping runs first; if the
+// grid-aligned point is within `wallThreshold` of a wall-aligned position, the
+// perpendicular axis is snapped to that wall and the parallel axis stays on
+// the grid. Walls are evaluated in a fixed order and ties keep the earlier
+// wall, so corner proximity is deterministic. Actual boundary/collision
+// validation still happens in app.js after this helper — snapping never
+// decides validity.
+export function snapPlacement({ x, z, type = '', dims, rotation = 0, room, grid = true, walls = true,
+  gridSpacing = GRID_SPACING, wallThreshold = WALL_SNAP_THRESHOLD }) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return { x, z, kind: null };
+  const fx = grid ? snapToGrid(x, gridSpacing) : x;
+  const fz = grid ? snapToGrid(z, gridSpacing) : z;
+  const hx = Number.isFinite(room?.width) ? room.width / 2 : null;
+  const hz = Number.isFinite(room?.depth) ? room.depth / 2 : null;
+  if (!walls || hx === null || hz === null || !dims) return { x: fx, z: fz, kind: grid ? 'grid' : null };
+
+  const e = footprintExtents({ type, dims, rotation });
+  const candidates = [
+    { wall: 'north', dist: Math.abs(fz - (-hz - e.minZ)), x: fx, z: -hz - e.minZ },
+    { wall: 'south', dist: Math.abs(fz - (hz - e.maxZ)), x: fx, z: hz - e.maxZ },
+    { wall: 'west', dist: Math.abs(fx - (-hx - e.minX)), x: -hx - e.minX, z: fz },
+    { wall: 'east', dist: Math.abs(fx - (hx - e.maxX)), x: hx - e.maxX, z: fz },
+  ];
+  let best = null;
+  for (const c of candidates) {
+    if (c.dist > wallThreshold) continue;
+    if (!best || c.dist < best.dist) best = c; // strict '<' preserves fixed tie order
+  }
+  return best
+    ? { x: best.x, z: best.z, kind: 'wall', wall: best.wall }
+    : { x: fx, z: fz, kind: grid ? 'grid' : null };
 }
 
 // Human-readable severity wording, shared by every surface that shows it.

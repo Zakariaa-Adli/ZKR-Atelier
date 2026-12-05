@@ -43,6 +43,7 @@ export function initCommandPalette(ctx, actions) {
     add({ group: 'Tools', title: 'Undo', icon: 'fa-rotate-left', kbd: [MOD, 'Z'], enabled: design && hist.undo > 0, run: () => ctx.undo() });
     add({ group: 'Tools', title: 'Redo', icon: 'fa-rotate-right', kbd: [MOD, 'Shift', 'Z'], enabled: design && hist.redo > 0, run: () => ctx.redo() });
     add({ group: 'Tools', title: 'Toggle planning grid', icon: 'fa-border-all', kbd: ['G'], run: () => ctx.toggleGrid() });
+    add({ group: 'Tools', title: ctx.snapEnabled ? 'Disable snapping' : 'Enable snapping', icon: 'fa-border-all', kw: 'grid wall align precise 0.25 free placement', run: () => ctx.toggleSnap() });
     add({ group: 'Tools', title: 'Toggle fire egress paths', icon: 'fa-route', kbd: ['F'], kw: 'exit evacuation', run: () => ctx.toggleFireSafety() });
     add({ group: 'Tools', title: 'Search furniture…', icon: 'fa-magnifying-glass', kw: 'find catalog add', enabled: design, keepOpen: true, run: () => { input.value = 'Add '; refresh(); } });
 
@@ -56,6 +57,8 @@ export function initCommandPalette(ctx, actions) {
     // Project
     add({ group: 'Project', title: 'Open cost estimate', icon: 'fa-calculator', kbd: ['C'], kw: 'price quote budget total', run: () => ctx.toggleCostPanel() });
     add({ group: 'Project', title: 'Export PDF…', icon: 'fa-file-arrow-down', kw: 'report layout sheet download', run: () => ctx.openExportModal() });
+    add({ group: 'Project', title: 'Save project (JSON)', icon: 'fa-file-arrow-down', kw: 'export file download backup portable', run: () => ctx.saveProjectFile() });
+    add({ group: 'Project', title: 'Load project (JSON)', icon: 'fa-file-arrow-up', kw: 'import file upload open restore', run: () => ctx.loadProjectFile() });
     add({ group: 'Project', title: 'Download compliance report (PDF)', icon: 'fa-file-pdf', kw: 'export', run: () => actions.downloadReportPdf() });
     add({ group: 'Project', title: 'Download compliance report (HTML)', icon: 'fa-file-code', kw: 'export standalone', run: () => actions.downloadReportHtml() });
     add({ group: 'Project', title: 'Keyboard shortcuts', icon: 'fa-keyboard', kbd: ['?'], kw: 'help', run: () => ctx.openHelpModal() });
