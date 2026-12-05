@@ -40,7 +40,7 @@ ZKR Atelier is a browser-native architectural planning instrument for **concept-
 - **PDF:** jsPDF 2.5.1, vendored locally.
 - **UI:** local Tailwind CSS browser build, Font Awesome 6.4.0 (local), Google Fonts (the only remote dependency).
 - **Hosting:** static site on Vercel; `vercel.json` sets `outputDirectory: "."`.
-- **Tooling:** none required — no `package.json`, bundler, test runner or lockfile at present.
+- **Tooling:** dev-only npm scripts in `package.json` / `package-lock.json` for tests and syntax checking; no bundler, framework or runtime dependencies.
 
 ## Architecture and important modules
 
@@ -103,12 +103,13 @@ Browser tests use `playwright-core` with an installed Chrome/Chromium. Set `CHRO
 
 Currently covered:
 
-- **Unit (`tests/unit/`):** wall-gap reporting, rotated footprints, safe presentation-summary rendering (XSS payloads), and cost-delta fee consistency.
-- **Browser (`tests/browser/`):** workspace smoke test, template area consistency, rotation validation and undo/redo, stored-project validation, export animation lifecycle, and PDF-library failure/normal paths.
+- **Unit (`tests/unit/`):** wall-gap reporting, rotated footprints, safe presentation-summary rendering (XSS payloads), cost-delta fee consistency, and asset-manifest dedupe/status/disposal behavior.
+- **Browser (`tests/browser/`):** workspace smoke, template area consistency, rotation validation and undo/redo, stored-project validation, export animation lifecycle, PDF-library failure/normal paths, accessibility (skip link, `aria-pressed`, modal focus, keyboard drafter), HDRI/PMREM lifecycle, PBR quality transitions and fallback, GLB caching/footprints/fallback, AO/GTAO/SMAA tier gating and resource cycles, and city facade/instanced greenery lifecycle.
+- **Verification at `08b747d`:** syntax 57 files / 0 failed; 24 unit tests passed; 38 browser tests passed (sequential); `git diff --check` clean.
 
-GitHub Actions (`.github/workflows/ci.yml`) validates syntax, unit tests and browser tests on `push` to `main`, `pull_request` targeting `main`, and manual `workflow_dispatch`, using Node 24 and `npm ci`.
+GitHub Actions (`.github/workflows/ci.yml`) validates syntax, unit tests and sequential browser tests on `push` to `main`, `pull_request` targeting `main`, and manual `workflow_dispatch`, using Node 24 and `npm ci`.
 
-Known testing limitations: no coverage measurement, no Firefox/Safari or physical-device matrix, no GPU/frame-time benchmark, and browser tests depend on the installed Chrome/Chromium version. CI execution must be verified on GitHub after this workflow is committed and pushed; it has not been run on GitHub from this local environment.
+Known testing limitations: no coverage measurement, no Firefox/Safari or physical-device matrix, and no rigorous GPU/frame-time benchmark; browser tests depend on the installed Chrome/Chromium version. The workflow is committed, but no GitHub Actions result was observed locally — CI execution on GitHub remains unverified.
 
 ## How to use the application
 
@@ -135,13 +136,13 @@ Additional verification captures are in [`verification-screenshots/`](./verifica
 - **No traffic or pedestrian simulation.** The city scene is static; the activity percentage is a formula, not agent-based simulation.
 - **Fire-egress paths are illustrative**, not measured; egress status is a seat-count comparison against template capacity.
 - **Compliance and accessibility results are heuristics**, not legal code verification. Thresholds are documented in `js/spatial-analysis.js`.
-- **Area inconsistency is a known defect:** the room geometry is 12 × 10 m (120 m²), while template loading currently derives a different `roomArea` from imperial template values. This is scheduled for correction in Phase 0 Batch 1.
-- **Rotation currently bypasses placement validation** in some paths; also scheduled for Batch 1.
+- **Area is consistent:** room geometry and reports both use 120 m² from `ROOM_W × ROOM_D`; template `area` values are scenario sizes in ft² and are shown separately.
+- **Rotation is validated** against room boundaries and furniture collisions; invalid rotations are rejected with a toast.
 - **The landing-page 2D drafter is a separate simplified model** (12 × 5 m) and is not synchronized with the 3D workspace.
-- **Automated unit and browser tests exist** (see "Testing"); CI is not configured yet.
-- **Accessibility is incomplete:** no skip links, the landing canvas is not keyboard-operable, some dialogs lack focus management, and several small labels fall below WCAG AA contrast.
-- **No favicon, Open Graph or canonical metadata** on the landing page yet.
-- **No GPU benchmarks are published.** Do not infer performance numbers from this README.
+- **Automated unit and browser tests exist** (see "Testing"), and CI runs them on push/PR to `main`; GitHub Actions execution has not been observed locally.
+- **Accessibility basics are in place:** skip links, a keyboard-operable landing drafter, help-modal focus trapping and improved contrast tokens. A full WCAG 2.2 AA audit, dropdown keyboard semantics, tiny-label legibility and RTL completeness remain open.
+- **Landing and workspace pages include favicon, canonical, theme-color, Open Graph and Twitter metadata** using existing project branding and screenshots.
+- **No rigorous GPU benchmark is published.** Historical HP EliteBook smoke measurements (~2 s per tier, DPR 1) are recorded in `OPENCODE_HANDOFF.md` and are indicative only; DPR > 1 is unmeasured.
 
 ## Copyright & Attribution
 
@@ -174,8 +175,9 @@ fonts, or vendor files, which remain under their own licenses.
   fonts.googleapis.com - SIL Open Font License 1.1; rights remain with their
   respective authors.
 
-Vendored third-party files are left unmodified, including their original license
-headers. Their licenses and copyright notices are listed above and are not
+Vendored third-party files retain their original license headers and are kept as
+shipped apart from whitespace-only normalization applied to two Three.js r160
+shader files. Their licenses and copyright notices are listed above and are not
 covered by this project's LICENSE.
 
 ## License

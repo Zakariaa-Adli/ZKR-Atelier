@@ -338,3 +338,14 @@ Time to `window.__zkr` was ~10.1 s after (vs ~7.8–10.9 s previously; noisy). *
 - AO maps rely on available UV channels; on geometries without a second UV set they may have no visible effect.
 - Textures are not yet deferred per-tile or streamed; low tier disposes and reloads on upgrade.
 - Real-device visual/performance verification is still required before adding more assets.
+
+---
+
+## 14. Batch 4 implementation record — Visual polish & lifecycle hardening (completed)
+
+**Status:** implemented and verified at commit `08b747d20db1eeffa6886e4b593707425890a846` (parent `e7ad5fde246a394c237861c6c5946c549d8bc04e`). No renderer replacement, framework or build step was introduced.
+
+- **Scope:** SMAA plus `ultra`-only GTAO (mutually exclusive with SSAO), deterministic facade families and instanced city greenery, lazy asset manifest, and resource-ownership/lifecycle hardening across HDRI, PBR, GLB, city and composer passes.
+- **Files:** `js/app.js`, `js/city-visuals.js`, `js/asset-manifest.js`, vendored r160 GTAO/SMAA passes and shaders, `tests/browser/ao-lifecycle.test.js`, `tests/browser/city-visuals.test.js`, `tests/unit/asset-manifest.test.js`.
+- **Verification:** syntax 57 files / 0 failed; 24 unit tests; 38 browser tests (sequential); `git diff --check` clean. Independent audit: `READY WITH DOCUMENTED MINOR RISKS`; both minor findings were resolved before commit.
+- **Benchmark note:** the HP EliteBook numbers in `OPENCODE_HANDOFF.md` are ~2 s DPR 1 smoke measurements and are indicative only; the repeatable protocol and HiDPI limitation are documented there.

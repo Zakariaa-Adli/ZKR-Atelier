@@ -1,156 +1,158 @@
-# ZKR Atelier — OpenCode Handoff
+# ZKR Atelier — OpenCode Handoff (Roadmap Reconciliation, final state)
 
-## A. Current repository state
+**Date:** 2026-12-05
+**Project path:** `C:\Users\admin\Documents\zkr-atelier`
+**Repository:** https://github.com/Zakariaa-Adli/ZKR-Atelier
+**Live demo:** https://zkr-atelier.vercel.app
+**Branch:** `main`
+**HEAD:** `08b747d20db1eeffa6886e4b593707425890a846` — `Complete Phase 1 Batch 4 visual polish and lifecycle hardening`
+**Parent:** `e7ad5fde246a394c237861c6c5946c549d8bc04e`
+**Commit status:** HEAD remains `08b747d`; **P1-R1 is implemented but uncommitted**. Working tree: `M README.md`, `M index.html`, `M app.html`, `M docs/PHASE_1_VISUAL_ROADMAP.md`, `M OPENCODE_HANDOFF.md`; untracked `ZKR_ATELIER_COMPLETE_ROADMAP.md` and `OPENCODE_MIGRATION_HANDOFF.md` (both preserved). Nothing is staged. Nothing was pushed.
 
-- **Project path:** `C:\Users\admin\Documents\zkr-atelier`
-- **Branch:** `main`
-- **HEAD:** `e7ad5fde246a394c237861c6c5946c549d8bc04e`
-- **Commit status:** Uncommitted & unpushed (per safety rules).
-- **Modified files (`M`):**
-  - `js/app.js`
-  - `js/environment.js`
-  - `js/glb.js`
-  - `js/pbr.js`
-- **Untracked files (`??`):**
-  - `AI_WORK_LOG.md`
-  - `OPENCODE_HANDOFF.md`
-  - `OPENCODE_MIGRATION_HANDOFF.md` (historical migration report — preserved untouched)
-  - `js/asset-manifest.js`
-  - `js/city-visuals.js`
-  - `js/vendor/three/jsm/postprocessing/GTAOPass.js`
-  - `js/vendor/three/jsm/postprocessing/SMAAPass.js`
-  - `js/vendor/three/jsm/shaders/GTAOShader.js`
-  - `js/vendor/three/jsm/shaders/PoissonDenoiseShader.js`
-  - `js/vendor/three/jsm/shaders/SMAAShader.js`
-  - `tests/browser/ao-lifecycle.test.js`
-  - `tests/browser/city-visuals.test.js`
-  - `tests/unit/asset-manifest.test.js`
-- **Deleted files:** None.
-- **Environment information:**
-  - Machine: HP EliteBook 845 G8, AMD Ryzen 5 PRO 5650U, 16 GB RAM, `AMD Radeon(TM) Graphics` (Driver `31.0.21924.61`).
-  - OS: Windows; Node `v24.21.0`; npm `11.19.0`; `node_modules` installed via `npm ci`.
-  - Chrome: `C:\Program Files\Google\Chrome\Application\chrome.exe`.
+The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository root. This handoff summarises current state and the **exact next batch**; read both before acting.
 
 ---
 
-## B. Work completed
+## A. Current Git state (verified this session)
 
-### 1. City facade variation & instanced greenery (`js/city-visuals.js`, `js/app.js`, `tests/browser/city-visuals.test.js`)
-- **Implementation:** Deterministic procedural facade `CanvasTexture`s (`stone`, `brick`, `plaster`, `timber`) cached in `materialCache` (4 seed buckets per family/color); 36 city/park trees batched into `InstancedMesh`es (`buildInstancedGreenery`); idempotent `disposeCityVisuals()` wired on `beforeunload`.
-- **Lifecycle contract hardening (post-audit fix):**
-  - `js/app.js`: `buildDistricts()` enforces a single-build-per-session `districtsBuilt` guard (no runtime city rebuild path exists).
-  - `js/city-visuals.js`: Tracks `activeGreeneryGroup` and `greeneryResources` separately from `materialCache`. `disposeGreenery()` detaches `activeGreeneryGroup` from its parent before disposing greenery geometries/materials; `buildInstancedGreenery()` calls `disposeGreenery()` first so even a future rebuild call cannot duplicate greenery or leak resources, while leaving cached facade materials and external/PBR resources untouched. `disposeCityVisuals()` detaches greenery before releasing all owned resources idempotently.
-- **Verification:** `tests/browser/city-visuals.test.js` (4/4 pass, including scene detachment on dispose and non-duplicating greenery replacement) + visual inspection of `city_high.png` / `city_ultra.png`.
+- `git branch --show-current` → `main`
+- `git rev-parse HEAD` → `08b747d20db1eeffa6886e4b593707425890a846`
+- `git rev-parse HEAD^` → `e7ad5fde246a394c237861c6c5946c549d8bc04e`
+- `git status --short` → only `?? OPENCODE_MIGRATION_HANDOFF.md`
+- Recent history:
+  - `08b747d` Complete Phase 1 Batch 4 visual polish and lifecycle hardening
+  - `e7ad5fd` Stabilize browser CI with sequential test execution
+  - `67acf6c` Complete Phase 1 Batch 3: GLB furniture pilot
+  - `a3c976f` Complete Phase 1 Batch 2: PBR material pilot
+  - `7a86da0` Complete Phase 1 Batch 1: HDRI and image-based lighting
+  - `8481e13` Complete Phase 0: stability, testing, CI and accessibility
+- **The untracked `OPENCODE_MIGRATION_HANDOFF.md` is a historical migration artifact. Do not stage, delete or modify it without explicit authorization.**
+- **No push occurred. No reset, clean, stash, checkout, rebase, force operation or config change occurred.**
 
-### 2. SMAA & GTAO postprocessing integration (`js/app.js`, vendored r160 passes/shaders, `tests/browser/ao-lifecycle.test.js`)
-- **Implementation:** `SMAAPass` placed after `OutputPass` (`high`/`ultra`, gated by `state.postFX`). `GTAOPass` gated exclusively to `ultra` (`ssaoPass` disabled on `ultra`, `gtaoPass` disabled on `high`/`medium`, both disabled on `low`).
-- **Fixes added in this session:**
-  - `js/app.js`: `setQuality()` now calls `composer.setPixelRatio(pixelRatio)` to keep all composer passes in sync with `renderer.setPixelRatio()` on HiDPI screens.
-  - `js/app.js`: `resize` handler now relies on `composer.setSize(w, h)` alone (removing redundant unscaled `ssaoPass`/`outlinePass`/`bloomPass.setSize(w, h)` calls that overwrote DPR-scaled targets).
-  - `js/app.js`: `beforeunload` now disposes `composer`, `ssaoPass`, `outlinePass`, `bloomPass`, `outputPass`, `smaaPass`, `gtaoPass`, plus `gtaoPass.gtaoMaterial` and `gtaoPass.blendMaterial` (omitted by upstream r160 `GTAOPass.dispose()`).
-- **Verification:** `tests/browser/ao-lifecycle.test.js` (3/3 pass).
-
-### 3. Resource lifecycle audit & leak fixes (`js/pbr.js`, `js/environment.js`, `js/glb.js`, `js/app.js`)
-- **Root cause fixed:** `ao-lifecycle.test.js` originally failed with `textures grew from 53 to 58` (+1 leaked WebGL texture per `low -> high` cycle). Diagnosis via WebGL2 `createTexture`/`deleteTexture` tracing showed `pbr.js` disposing `oak_veneer_01_diff_1k.jpg` on `low` caused Three.js r160's internal `WebGLShadowMap` `MeshDepthMaterial` to retain a stale `uniforms.map.value` reference and re-upload the already-disposed texture as an orphaned WebGL texture.
-- **Fixes implemented:**
-  - `js/pbr.js`: Cached loaded PBR maps across `low <-> medium/high/ultra` transitions (detaching/restoring on `low` and disposing GPU textures only on `dispose()`, matching `environment.js` and `glb.js`); added `loadGeneration` token for stale async callback protection; unsubscribed `bus` listeners in `dispose()`.
-  - `js/environment.js`: Saved and invoked `bus.on('layout' | 'itemchange')` unsubscribe functions in `dispose()`.
-  - `js/glb.js`: Guarded `material.map.dispose()` in `dispose()` with `!material.userData?.pbrKind`.
-  - `js/app.js`: Extracted `disposePlacedMesh()` for `removePlacedItem()` and `clearAll()`, guarding `m.map.dispose()` with `!m.userData?.pbrKind` so deleting furniture or switching templates (`loadTemplate`) never disposes shared PBR textures.
-- **Tests added/updated:**
-  - `tests/browser/ao-lifecycle.test.js`: Full 4× `Low → High → Low → Ultra → Low → High` + postFX cycle check with `WeakSet` disposed-texture reference assertion; added `removing PBR furniture and switching templates preserves shared PBR textures`.
-
-### 4. Lazy asset manifest (`js/asset-manifest.js`, `tests/unit/asset-manifest.test.js`)
-- **Implementation:** Thin 95-line registry (`ASSETS`, `createAssetManifest`) wrapping `environment.load()`, `pbr.load()`, `glb.load('chair')`, `glb.load('rect_table')` with deduplication and disposal-generation invalidation.
-- **Fix added in this session:** Prevented caching `'disabled-low'`, `'loading'`, or `'pending'` statuses as `loaded: true`.
-- **Verification:** `tests/unit/asset-manifest.test.js` (5/5 pass).
-
-### 5. Benchmark methodology & real-device smoke measurements
-
-#### A. Historical smoke measurements (indicative only)
-- **Audit note:** OpenCode's independent audit confirmed these HP EliteBook numbers are useful **indicative smoke measurements**, **not** statistically rigorous performance evidence, because they used single ~2-second sampling windows (`2000 ms` per tier). Small differences between tiers (e.g., `high` 43.8 FPS vs `ultra` 44.8 FPS) must **not** be interpreted as proving a real performance advantage.
-- **Setup:** HP EliteBook 845 G8, AMD Ryzen 5 PRO 5650U, 16 GB RAM, `ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)`, Chrome headless with hardware D3D11 WebGL2, viewport `1440×900`, `deviceScaleFactor: 1`, 1 run × ~2 s per tier:
-  - **Interior:** `low` 55.1 FPS (18.14 ms avg, 1,260 calls/f) · `medium` 47.6 FPS (21.00 ms avg, 1,551 calls/f) · `high` 43.8 FPS (22.84 ms avg, 1,603 calls/f) · `ultra` 44.8 FPS (22.34 ms avg, 1,625 calls/f).
-  - **City:** `low` 59.5 FPS (16.80 ms avg, 1,065 calls/f) · `medium` 37.7 FPS (26.53 ms avg, 2,090 calls/f) · `high` 37.4 FPS (26.75 ms avg, 2,102 calls/f) · `ultra` 39.4 FPS (25.41 ms avg, 2,098 calls/f).
-- **Visual inspection:** Reviewed `interior_high.png`, `interior_ultra.png`, `city_high.png`, `city_ultra.png`.
-
-#### B. Reproducible benchmark protocol (for future rigorous runs)
-1. **Environment & power:** Record exact CPU/GPU, OS, Chrome version, driver version, plugged-in vs battery state, and Windows power mode; close background apps to avoid thermal/power-state throttling.
-2. **Display & viewport:** Fix viewport (e.g. `1440×900`) and record exact `window.devicePixelRatio` / `deviceScaleFactor`.
-3. **Fixed scene & camera:** Use a deterministic template/view (`cafe` interior or `city` overview) with the same camera position and `postFX` state across all runs.
-4. **Warm-up:** After `environmentStatus`, `pbrStatus`, and `glbStatus` are `'ready'` (and after switching quality tier), render at least 60–120 frames (or 2–3 s) before sampling so shader compilation and render-target allocation settle.
-5. **Independent samples:** Run at least 3–5 independent sampling windows (5–10 s each) per `(scene, quality)` pair, alternating or cooling between runs.
-6. **Metrics to record:** Report **median** FPS and **median** + **p95** frame time (`ms`), plus `renderer.info.render.calls` (per frame), `triangles` (per frame), `renderer.info.memory.geometries`, `textures`, and JS heap / GPU memory where available.
-
-#### C. HiDPI (`deviceScaleFactor > 1`) limitation
-- Windows laptops commonly run at `1.25×` or `1.5×` display scaling. Because `high` and `ultra` cap `pixelRatio` at `2` (`medium` at `1.5`, `low` at `1`), `deviceScaleFactor > 1` increases fragment/postprocessing workload (render targets, SSAO/GTAO, Bloom, SMAA) quadratically with scale factor and can reduce FPS on `high`/`ultra` relative to `deviceScaleFactor: 1`. **No DPR 1.25 or 1.5 measurements have been taken; do not invent or extrapolate them.**
-
-#### D. Future benchmark results template (append; do not replace Section A)
-```markdown
-| Date | Hardware / Power | DPR | Viewport | Scene | Tier | Runs | Median FPS | Median ms | p95 ms | Calls/f | Tris/f | Geo / Tex | Notes |
-|---|---|---:|---|---|---|---|---:|---:|---:|---:|---:|---|---|
-| YYYY-MM-DD | ... | 1.25 | 1440x900 | Interior | high | 5x5s | — | — | — | — | — | — / — | ... |
-```
+Environment (historical, preserved): HP EliteBook 845 G8, AMD Ryzen 5 PRO 5650U, 16 GB RAM, AMD Radeon(TM) Graphics (driver 31.0.21924.61); Windows; Node v24.21.0; npm 11.19.0; Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe`.
 
 ---
 
-## C. Work in progress
+## B. Completed work — do not redo
 
-None — Phase 1 Batch 4 scope is complete and verified. Only Git staging/commit (intentionally withheld per Section 3 rules) remains if the user chooses to commit.
+### Phase 0 — Foundation (commit `8481e13`)
+Six batches (0–5): truthful docs/QA history, XSS-safe presentation name (`textContent`), 120 m² area from `ROOM_W * ROOM_D`, rotation through `rotationValidation`, cancellable RAF ownership, guarded `window.jspdf?.jsPDF`, all qualifying wall gaps reported (`js/spatial-analysis.js:273-285`), fee-inclusive cost delta (`js/cost-delta.js:24-28`), testing foundation, CI workflow, accessibility basics (skip links, main landmark, keyboard drafter, help-modal focus trap, `aria-pressed`). Review: `docs/PHASE_0_FINAL_REVIEW.md`.
 
----
+### Phase 1 — Visual & 3D quality
+- **Batch 1 — HDRI/IBL** (`7a86da0`): Poly Haven `studio_small_08` 1K HDR, vendored `RGBELoader`, `PMREMGenerator`, deferred load, subtle `envMapIntensity`/exposure trim, quality gating, fallback, source texture disposal. Files: `js/environment.js`, `assets/hdri/`, `tests/browser/environment.test.js`.
+- **Batch 2 — PBR materials** (`a3c976f`): stone (`floor_tiles_02`) and wood (`oak_veneer_01`) 1K map sets, `applyPbr`, `userData.pbrKind`, sRGB colour maps, quality detach/restore, flat fallback, `tests/browser/pbr.test.js`.
+- **Batch 3 — GLB furniture** (`67acf6c`): Kenney CC0 `chair.glb` + `table.glb`, `js/glb.js` caching/cloning, fixed catalog footprints, procedural fallback, low/high switching, `tests/browser/glb.test.js`.
+- **CI stabilization** (`e7ad5fd`): sequential browser tests (`--test-concurrency=1`) in `.github/workflows/ci.yml`.
+- **Batch 4 — Visual polish & lifecycle hardening** (`08b747d`):
+  - GTAO (`ultra` only, mutually exclusive with SSAO) and SMAA (`high`/`ultra`) after `OutputPass`; vendored r160 passes/shaders; `composer.setPixelRatio()` in `setQuality()`; resize via `composer.setSize()`.
+  - Procedural facade families (`stone/brick/plaster/timber`) cached by family/colour/seed bucket; 36 trees as 3 `InstancedMesh` objects in `js/city-visuals.js`.
+  - `js/asset-manifest.js`: thin loader coordinator with dedupe, status reporting, disposal-generation invalidation; excludes `disabled-low`/`loading`/`pending` from `loaded`.
+  - Lifecycle fixes: PBR maps cached across tier changes (dispose only in `dispose()`), `loadGeneration` stale-callback guard, bus listeners unsubscribed (`environment.js`, `pbr.js`), `disposePlacedMesh()`/`glb.js` guards for `pbrKind` and `sharedGlb`, full pass/composer disposal on `beforeunload` (including GTAO materials omitted by upstream r160).
+  - City lifecycle contract: `districtsBuilt` single-build guard; `disposeGreenery()` detaches the group before disposing owned resources; `buildInstancedGreenery()` replaces prior greenery; `disposeCityVisuals()` is idempotent and leaves cached facade materials intact on greenery replacement.
+  - Tests: `tests/browser/ao-lifecycle.test.js` (3), `tests/browser/city-visuals.test.js` (4), `tests/unit/asset-manifest.test.js` (5). Benchmark methodology documented below.
 
-## D. Technical decisions
-
-1. **GTAO vs SSAO:**
-   - **Compatibility:** Official r160 `GTAOPass` works in `EffectComposer` with `OutputPass` and `SMAAPass` and is strictly mutually exclusive with `SSAOPass`. Note upstream r160 `GTAOPass.dispose()` omits `gtaoMaterial` and `blendMaterial` (explicitly disposed in `app.js` `beforeunload`).
-   - **GPU cost & integrated graphics:** On Ryzen 5 PRO 5650U Radeon Graphics (`1440×900`, DPR 1), `ultra` (GTAO 8 samples + SMAA) runs at 44.8 FPS interior / 39.4 FPS city vs `high` (SSAO + SMAA) at 43.8 FPS interior / 37.4 FPS city.
-   - **Memory & complexity:** `GTAOPass` adds 3 vendored files and +6 GPU textures (3 HalfFloat RTs + DepthStencil + 2 noise textures) when enabled, without sharing a G-buffer with `SSAOPass`.
-   - **Visual improvement:** Side-by-side screenshots (`interior_high.png` vs `interior_ultra.png`) show minimal/subtle visual delta; SSAO provides slightly crisper contact darkening at wall-floor seams.
-   - **Decision:** Retain **SSAO** as the primary AO on `medium` and `high` (the desktop default), keep the already-implemented `GTAOPass` gated to `ultra` so existing Batch 4 work and tests remain intact, and do not expand GTAO further.
-
-2. **Lazy asset manifest:**
-   - Kept `js/asset-manifest.js` as a minimal coordination registry over existing loaders (`environment.js`, `pbr.js`, `glb.js`) rather than introducing a duplicate loader or build step. Default-scene assets still initiate deferred loading (`rAF + 250ms`) when `quality !== 'low'`; `low` skips loading until quality is raised.
-
-3. **Resource ownership & disposal:**
-   - `pbr.js` owns its 8 1K textures exclusively; furniture/template removal (`app.js`) and GLB template disposal (`glb.js`) must never dispose `m.map` when `m.userData?.pbrKind` is set.
-   - `pbr.js`, `environment.js`, and `glb.js` all cache loaded assets across `low <-> high` quality transitions and release GPU resources on `dispose()`.
-   - `bus.on(...)` subscriptions in `environment.js` and `pbr.js` are unsubscribed on `dispose()`.
-
-4. **Quality tiers (`QUALITY_TIERS`):**
-   - `ultra`: DPR cap 2, 2048 shadow, GTAO + Bloom + SMAA.
-   - `high` (desktop default): DPR cap 2, 1536 shadow, SSAO + Bloom + SMAA.
-   - `medium` (`<820px` default): DPR cap 1.5, 1024 shadow, SSAO only.
-   - `low`: DPR cap 1, 512 shadow, no composer AO/Bloom/SMAA, HDRI/PBR/GLB detached.
+**Independent audit status at `08b747d`: `READY WITH DOCUMENTED MINOR RISKS`.** Both prior minor findings (city lifecycle contract, benchmark documentation) were resolved before commit.
 
 ---
 
-## E. Test results
+## C. Current project architecture and constraints
 
-| Command | Status | Pass | Fail | Skip/Cancel | Notes |
-|---|---|---:|---:|---:|---|
-| `npm run check:syntax` | Passed (exit 0) | 57 | 0 | 0 | Verified after final code/test edits |
-| `npm run test:unit` | Passed (exit 0) | 24 | 0 | 0 | Includes `asset-manifest` status caching test |
-| `node --test --test-concurrency=1 tests/browser/city-visuals.test.js tests/browser/ao-lifecycle.test.js` | Passed (exit 0) | 7 | 0 | 0 | 56.32 s; ran after Entry 4 city-lifecycle edits (4 city-visuals + 3 ao-lifecycle) |
-| `node --test --test-concurrency=1 "tests/browser/*.test.js"` | Passed earlier (exit 0) | 37 | 0 | 0 | 159.37 s sequential run prior to Entry 4 `city-visuals` polish (suite now has 38 browser tests total) |
-| `git diff --check` | Passed (exit 0) | — | — | — | Clean whitespace/conflict markers |
+- Vanilla JavaScript ES modules, no build step; static Vercel deployment; Three.js r160 vendored via import map (`three`, `three/addons/` in `app.html`).
+- Entry points: `index.html` (landing + inline simplified 2D drafter) and `app.html` (3D workspace). `js/app.js` remains the orchestration monolith (~5,688 lines).
+- Modules: `bus.js`, `ws.js`, `workspace.js`, `spatial-analysis.js`, `inspector.js`, `measure.js`, `modes.js`, `report.js`, `cost-delta.js`, `command-palette.js`, `spatial-overlay.js`, `ui-enhancements.js`, plus Phase 1 modules `environment.js`, `pbr.js`, `glb.js`, `city-visuals.js`, `asset-manifest.js`.
+- Event flow: `app.js` owns mutable state, emits `layout`/`itemchange`/`baseline`/etc. on `bus.js`; `workspace.js` supplies a `ctx` bridge to feature modules.
+- Composer order: RenderPass → SSAO (`medium`/`high`) or GTAO (`ultra`) → Outline → Bloom → OutputPass → SMAA (`high`/`ultra`). `low` disables AO/Bloom/SMAA.
+- Quality tiers: `ultra` DPR≤2/2048 shadow/GTAO+Bloom+SMAA; `high` DPR≤2/1536/SSAO+Bloom+SMAA; `medium` DPR≤1.5/1024/SSAO; `low` DPR≤1/512/no composer FX, HDRI/PBR/GLB detached. Adaptative downgrade remains.
+- **Resource ownership rules (never violate):** `pbr.js` owns its 8 1K textures and disposes them only in `dispose()`; `glb.js` owns cached GLB templates; `environment.js` owns the PMREM texture and unsubscribes bus listeners in `dispose()`; `city-visuals.js` owns facade textures/materials and greenery geometry/materials; per-item disposal skips `userData.sharedGlb` and never disposes `m.map` when `m.userData?.pbrKind` is set.
+- **Preserve:** vanilla Three.js r160, import-map/vendor strategy, quality tiers, mineral/terracotta identity, editing reliability, current workflows (placement/drag/rotate/undo/redo/templates/export/persistence). No framework rewrite, bundler, WebGPU main path or new runtime dependencies.
 
-**OpenCode independent audit status:** `APPROVE WITH MINOR ISSUES` — both minor issues (city visuals lifecycle contract and benchmark methodology/HiDPI caveats) are resolved in Entry 4.
-
----
-
-## F. Next steps for OpenCode
-
-1. **Review the Batch 4 diff** (`git status`, `git diff`) with the user and commit/push Phase 1 Batch 4 only after explicit user authorization.
-2. **Optional Phase 1 doc wrap-up:** When authorized to commit, update `docs/PHASE_1_VISUAL_ROADMAP.md` with a Batch 4 completion record referencing the verified test counts and HP EliteBook measurements.
-3. **Next roadmap phase:** Proceed to Phase 2 items prioritized in `ZKR_ATELIER_PRODUCT_EVOLUTION_MASTER_PLAN.md` (e.g., grid/wall snapping, project JSON save/load, or accessibility completion) once Batch 4 is committed.
+### Historical technical decisions (retain)
+1. **GTAO vs SSAO:** SSAO remains primary on `medium`/`high`; GTAO is `ultra`-only and never simultaneous. Visual delta is subtle; do not expand GTAO without new evidence. r160 `GTAOPass.dispose()` omits `gtaoMaterial`/`blendMaterial`, so `app.js` disposes them explicitly.
+2. **Lazy manifest:** coordination registry over existing loaders, not a second loader/build step. Default assets still initiate deferred loading (`rAF + 250ms`) when quality is not `low`.
+3. **PBR leak root cause:** disposing maps on `low` caused Three.js r160 `WebGLShadowMap`/`MeshDepthMaterial` to re-upload a disposed map as an orphan texture. Maps are now cached across tier changes; only `dispose()` releases them.
+4. **City lifecycle:** districts built once per session; greenery detach-before-dispose; replacement must not dispose shared facade materials or PBR resources.
 
 ---
 
-## G. Instructions to OpenCode
+## D. Tests and verification (executed at `08b747d`, not previous results)
 
-- Read both `OPENCODE_HANDOFF.md` and `OPENCODE_MIGRATION_HANDOFF.md` (historical), plus `AI_WORK_LOG.md`, before making any changes.
-- Inspect `git status` and `git rev-parse HEAD` first.
-- Preserve all uncommitted and untracked Batch 4 work (`js/*`, `tests/*`, docs).
-- Avoid repeating already-completed Batch 4 tasks; verify any claims against actual files.
-- Never commit, push, reset, clean, stash, or discard user work without explicit authorization.
+| Command | Exit | Result |
+|---|---:|---|
+| `npm run check:syntax` | 0 | 57 files, 0 failed |
+| `npm run test:unit` | 0 | 24 passed, 0 failed |
+| `node --test --test-concurrency=1 "tests/browser/*.test.js"` | 0 | 38 passed, 0 failed, 0 cancelled, 0 skipped (~184 s) |
+| `git diff --cached --check` | 0 | clean (whitespace-only fixes to two vendored shader files were applied before committing) |
+
+P1-R1 re-verification in the working tree: syntax 57/57, unit 24/24, browser 38/38 (sequential), `git diff --check` exit 0, metadata uniqueness/canonical/asset-path validation PASS, local HTTP 200 for `/`, `/app.html`, `/public/logo/optimized/zkr-88.webp`, `/public/logo/optimized/zkr-88.jpg` and `/new_app_workspace.png`. No tests were added or weakened.
+
+Current test files: `tests/unit/` — `asset-manifest.test.js`, `cost-delta.test.js`, `modes-xss.test.js`, `spatial-analysis.test.js`; `tests/browser/` — `ao-lifecycle.test.js`, `app.test.js`, `city-visuals.test.js`, `environment.test.js`, `glb.test.js`, `pbr.test.js`. `npm test` runs **unit tests only**; the full suite is unit + sequential browser.
+
+CI workflow `.github/workflows/ci.yml` runs syntax, unit and sequential browser tests on push/PR to `main` and manual dispatch (Node 24, `npm ci`). **No GitHub Actions result has been observed** — do not claim one.
+
+---
+
+## E. Remaining phases and batches (summary; full specs in `ZKR_ATELIER_COMPLETE_ROADMAP.md`)
+
+| Phase | Remaining batches (execution IDs) |
+|---|---|
+| 1 residual | `P1-R1` Metadata/favicon/OG (original unbatched Phase 1 row — implemented in this working tree, uncommitted) |
+| 2 | `P2-1` traffic/pedestrians · `P2-2` grid/wall snapping · `P2-3` measured egress · `P2-4` project save/load JSON · `P2-5` guided first-run · `P2-6` mobile control parity · `P2-7` accessibility completion |
+| 3 | `P3-1` shared constants · `P3-2` type pure modules · `P3-3` typed `ctx` · `P3-4` extract `city.js`/`furniture.js`/`analytics.js`/`export.js` · `P3-5` ESLint+Prettier+ADRs |
+| 4 | `P4-1` custom shader · `P4-2` WebGPU/TSL branch experiment · `P4-3` multi-floor · `P4-4` AI-assisted placement (defer) |
+| 5 | `P5-1` portfolio README · `P5-2` architecture diagram/ADRs · `P5-3` demo video · `P5-4` performance methodology · `P5-5` `ATTRIBUTION.md` · `P5-6` issue/PR workflow |
+
+**Counts:** 2 phases and 10 batches complete; 23 original-plan execution items remain across 4 full phases plus the Phase 1 residual item.
+
+**[NEW RECOMMENDATIONS] (not original master-plan rows, labelled in the roadmap):** `NEW-1` README truth correction (urgent); `NEW-2` Batch 4 record in `docs/PHASE_1_VISUAL_ROADMAP.md`; `NEW-3` archive/remove 9 unused root PNGs (authorization required); `NEW-4` verify CI on GitHub after authorized push.
+
+---
+
+## F. P1-R1 COMPLETE (uncommitted) — NEXT EXACT BATCH: `P2-5` Guided first-run flow
+
+**P1-R1 implemented:**
+- `index.html` / `app.html`: accurate per-page titles and descriptions; canonical URLs (`https://zkr-atelier.vercel.app/` and `/app.html`); `theme-color` `#B84E28`; favicon from the existing `public/logo/optimized/zkr-88.webp` with JPEG fallback; full Open Graph and Twitter card metadata using the existing `new_app_workspace.png` (1600×1000 PNG) as the social image.
+- `README.md`: corrected stale tooling, test-inventory, CI, area, rotation, accessibility, favicon/metadata and benchmark claims; vendored-file note refined. Optional `NEW-2`: Batch 4 record appended to `docs/PHASE_1_VISUAL_ROADMAP.md`.
+- All required metadata tags occur exactly once per page; canonical and asset paths validated with local HTTP 200 responses. No fabricated image URLs, no new dependencies, no source/rendering changes.
+
+**Next batch — `P2-5`:** restore the hidden welcome modal as a one-time, dismissible guided first-run flow.
+- Likely files: `app.html`, `css/polish.css` (`#welcomeModal { display: none !important; }` at lines 66-68), `js/app.js`, browser tests.
+- Requirements: dismiss persistence (`WELCOME_SEEN_KEY`), focus trap/Escape/backdrop behavior, reduced-motion, no intrusive repeat for returning users; no changes to 3D/PBR/GLB/city lifecycle.
+- Verification: syntax, unit, sequential browser suite, `git diff --check`; browser test for once-only display and focus restoration.
+- Then: `P2-2` snapping → `P2-4` save/load → `P2-6` mobile parity → `P2-1` traffic → `P2-7` a11y → `P2-3` measured egress; Phase 3 after those stabilise.
+
+---
+
+## G. Known risks and limitations
+
+- `js/app.js` monolith (~5,688 lines) — highest technical debt; Phase 3 addresses it incrementally.
+- README contradictions (NEW-1) corrected in P1-R1; remaining limitations are now stated accurately in README.
+- No `ATTRIBUTION.md` (P5-5); asset provenance currently lives in `assets/*/README.md`.
+- Favicon/OG/canonical/theme-color now present on both entry pages (P1-R1); favicon uses the existing `zkr-88` logo with a JPEG fallback and OG image uses the existing workspace screenshot.
+- PBR retains 8 1K textures in memory on `low` tier by design (detached, not disposed); monitor heavy tier toggling.
+- Historical HP EliteBook numbers are ~2 s smoke windows at DPR 1; **DPR 1.25/1.5 is unmeasured and must not be extrapolated**.
+- CI execution on GitHub unverified; locally verified only.
+- No lint/format/coverage; no Firefox/Safari/physical-device matrix; no full WCAG audit.
+- Welcome modal exists but is hidden by CSS (dead onboarding); egress paths remain illustrative until P2-3.
+- 9 unused root PNGs remain (NEW-3); `.kilo/` is gone.
+
+### Benchmark methodology (preserved from prior handoff)
+- **Historical smoke measurements (indicative only):** HP EliteBook 845 G8, Ryzen 5 PRO 5650U, AMD Radeon(TM) Graphics, 1440×900, `deviceScaleFactor: 1`, ~2 s per tier, 1 run. Interior low 55.1 / medium 47.6 / high 43.8 / ultra 44.8 FPS; city low 59.5 / medium 37.7 / high 37.4 / ultra 39.4 FPS. Small tier differences (e.g. high vs ultra) must not be read as proven advantages.
+- **Repeatable protocol for future rigorous runs:** record hardware/power/OS/Chrome/driver, viewport and `devicePixelRatio`; fixed scene/camera/postFX; warm up 60–120 frames (or 2–3 s); 3–5 independent windows of 5–10 s per (scene, tier); report median FPS, median and p95 frame time, `renderer.info` calls/triangles/geometries/textures, JS/GPU memory where available.
+- **HiDPI limitation:** because high/ultra cap `pixelRatio` at 2 (medium 1.5, low 1), display scaling increases fragment/postprocessing work; no DPR > 1 measurements exist — do not invent or extrapolate them.
+- **Template:** append a table with Date | Hardware/Power | DPR | Viewport | Scene | Tier | Runs | Median FPS | Median ms | p95 ms | Calls/f | Tris/f | Geo/Tex | Notes. Never replace historical Section A data.
+
+---
+
+## H. Strict safety instructions for the next agent
+
+1. Read `OPENCODE_HANDOFF.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md` and `AI_WORK_LOG.md` first. Inspect actual files before trusting any report.
+2. Verify `git branch --show-current`, `git rev-parse HEAD`, `git status --short` before any action. Preserve every modified/untracked file, especially `OPENCODE_MIGRATION_HANDOFF.md`.
+3. **Forbidden unless explicitly authorized:** `git push`, `pull`, `reset`, `clean`, `stash`, `checkout`, `rebase`, force operations, `git add .`/`-A`/`--all`, changing Git config, deleting user files, amending/rewriting commits, committing. Use explicit `git add <path>` only when authorized for a named batch.
+4. Do not rerun the full browser suite without a concrete reason; do not weaken or delete tests/assertions; do not fabricate test results or benchmark numbers.
+5. Implement one small batch at a time with inspection → scope → resource/disposal analysis → tests → syntax/diff validation → docs/handoff update. Never redo Batches 1–4 or Phase 0.
+6. Preserve Three.js r160, vanilla architecture, import map, quality tiers and mineral/terracotta identity. No framework, bundler, WebGPU-main, backend or unnecessary dependency.
+7. Any commit/push requires explicit user authorization. If authorization is given for a commit, stage only the named paths and verify `git diff --cached --check`, `--stat` and the staged list before committing.
+
+---
+
+*This handoff was updated only as authorized documentation. No source code, tests, assets, package files or workflows were modified; no commit or push was made as part of this reconciliation.*
