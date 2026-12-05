@@ -36,8 +36,18 @@ after(async () => {
   await server?.close();
 });
 
-async function withApp(fn, { initScript, path = '/app.html?debug' } = {}) {
-  const context = await browser.newContext();
+async function withApp(fn, { initScript, path = '/app.html?debug', firstRun = false, viewport, reducedMotion } = {}) {
+  const context = await browser.newContext(viewport || reducedMotion
+    ? { ...(viewport ? { viewport } : {}), ...(reducedMotion ? { reducedMotion } : {}) }
+    : {});
+  // Existing tests exercise the established workspace, not onboarding. Mark
+  // welcome as seen by default so the first-run dialog does not intercept them;
+  // onboarding tests opt in with firstRun: true.
+  if (!firstRun) {
+    await context.addInitScript(() => {
+      try { localStorage.setItem('zkr-atelier-welcome-seen-v1', '1'); } catch (e) {}
+    });
+  }
   if (initScript) await context.addInitScript(initScript);
   const page = await context.newPage();
   const errors = [];
@@ -380,4 +390,133 @@ test('landing drafter canvas is keyboard operable and updates its readout', asyn
     assert.ok(after.some((value, index) => value !== before[index]));
     assert.deepEqual(errors, []);
   }, { path: '/index.html' });
+});
+
+test('first-run welcome dialog is accessible, traps focus and restores it on close', async () => {
+  await withApp(async ({ page, errors }) => {
+    const initial = await page.evaluate(() => {
+      const m = document.getElementById('welcomeModal');
+      const label = document.getElementById(m.getAttribute('aria-labelledby'));
+      const desc = document.getElementById(m.getAttribute('aria-describedby'));
+      const control = document.getElementById('railHelpBtn');
+      const r = control.getBoundingClientRect();
+      return {
+        open: m.classList.contains('open'),
+        role: m.getAttribute('role'),
+        modal: m.getAttribute('aria-modal'),
+        label: label?.textContent.trim(),
+        described: !!desc,
+        inside: m.contains(document.activeElement),
+        activeId: document.activeElement?.id,
+        dialogs: document.querySelectorAll('#welcomeModal').length,
+        ctas: document.querySelectorAll('#welcomeDismiss').length,
+        backgroundBlocked: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.export-modal')?.id === 'welcomeModal',
+      };
+    });
+    assert.equal(initial.open, true, 'new user should see onboarding');
+    assert.equal(initial.role, 'dialog');
+    assert.equal(initial.modal, 'true');
+    assert.match(initial.label, /Welcome to ZKR Atelier/);
+    assert.equal(initial.described, true);
+    assert.equal(initial.inside, true, 'initial focus must be inside the dialog');
+    assert.equal(initial.activeId, 'closeWelcome');
+    assert.equal(initial.dialogs, 1);
+    assert.equal(initial.ctas, 1);
+    assert.equal(initial.backgroundBlocked, true, 'backdrop must cover workspace controls');
+
+    await page.evaluate(() => document.getElementById('railHelpBtn').focus());
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.getElementById('welcomeModal').contains(document.activeElement)), true, 'Tab from outside must re-enter the dialog');
+
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'welcomeDismiss');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'closeWelcome');
+    assert.equal(await page.evaluate(() => document.getElementById('welcomeModal').contains(document.activeElement)), true);
+
+    await page.keyboard.press('Escape');
+    const dismissed = await page.evaluate(() => ({
+      open: document.getElementById('welcomeModal').classList.contains('open'),
+      seen: localStorage.getItem('zkr-atelier-welcome-seen-v1'),
+    }));
+    assert.equal(dismissed.open, false);
+    assert.equal(dismissed.seen, '1');
+
+    // Reopen via the debug hook with a known focus target, then verify restore.
+    await page.focus('#railHelpBtn');
+    await page.evaluate(() => window.__zkr.openWelcome());
+    assert.equal(await page.evaluate(() => document.getElementById('welcomeModal').contains(document.activeElement)), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'railHelpBtn');
+    assert.deepEqual(errors, []);
+  }, { firstRun: true });
+});
+
+test('welcome dismissal survives reload and leaves saved project untouched', async () => {
+  await withApp(async ({ page, errors }) => {
+    const read = () => page.evaluate(() => ({
+      open: document.getElementById('welcomeModal').classList.contains('open'),
+      seen: localStorage.getItem('zkr-atelier-welcome-seen-v1'),
+      saved: localStorage.getItem('zkr-atelier-session-v1'),
+    }));
+    const before = await read();
+    assert.equal(before.open, true);
+
+    await page.click('#welcomeDismiss');
+    const afterDismiss = await read();
+    assert.equal(afterDismiss.open, false);
+    assert.equal(afterDismiss.seen, '1');
+    assert.equal(afterDismiss.saved, before.saved, 'onboarding must not modify saved project data');
+
+    await page.reload();
+    await page.waitForFunction(() => !!window.__zkr);
+    const afterReload = await read();
+    assert.equal(afterReload.open, false, 'returning user must not be interrupted');
+    assert.equal(afterReload.seen, '1');
+    assert.equal(afterReload.saved, before.saved);
+    assert.deepEqual(errors, []);
+  }, { firstRun: true });
+});
+
+test('welcome onboarding degrades safely when storage is unavailable', async () => {
+  await withApp(async ({ page, errors }) => {
+    const opened = await page.evaluate(() => document.getElementById('welcomeModal').classList.contains('open'));
+    assert.equal(opened, true);
+    await page.click('#welcomeDismiss');
+    const closed = await page.evaluate(() => document.getElementById('welcomeModal').classList.contains('open'));
+    assert.equal(closed, false);
+    assert.deepEqual(errors, []);
+  }, {
+    firstRun: true,
+    initScript: () => {
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true,
+        get() { throw new Error('storage blocked'); },
+      });
+    },
+  });
+});
+
+test('welcome dialog fits short narrow viewports and respects reduced motion', async () => {
+  await withApp(async ({ page, errors }) => {
+    const metrics = await page.evaluate(() => {
+      const m = document.getElementById('welcomeModal');
+      const sheet = m.querySelector('.welcome-sheet');
+      const r = sheet.getBoundingClientRect();
+      return {
+        open: m.classList.contains('open'),
+        left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+        noPageOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        sheetScrollable: ['auto', 'scroll'].includes(getComputedStyle(sheet).overflowY),
+        transition: getComputedStyle(m).transitionDuration,
+      };
+    });
+    assert.equal(metrics.open, true);
+    assert.ok(metrics.left >= 0 && metrics.right <= 390, 'sheet must fit a 390px viewport');
+    assert.ok(metrics.top >= 0 && metrics.bottom <= 520, 'sheet must fit a 520px viewport');
+    assert.equal(metrics.noPageOverflow, true);
+    assert.equal(metrics.sheetScrollable, true, 'long content must scroll inside the sheet');
+    assert.equal(metrics.transition, '0s', 'reduced motion must disable transitions');
+    assert.deepEqual(errors, []);
+  }, { firstRun: true, viewport: { width: 390, height: 520 }, reducedMotion: 'reduce' });
 });

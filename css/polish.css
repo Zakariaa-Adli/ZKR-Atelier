@@ -62,9 +62,31 @@
   display: flex !important;
 }
 
-/* Suppress invasive modal on load */
-#welcomeModal {
-  display: none !important;
+/* One-time first-run welcome dialog. Hidden until boot decides this is a
+   genuinely new visit; the .open class reuses the shared export-modal styles. */
+#welcomeModal { display: none; }
+#welcomeModal.open { display: flex; }
+.welcome-sheet {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  padding: clamp(18px, 4vw, 26px);
+}
+.welcome-subtitle {
+  font-family: 'Syne', sans-serif;
+  font-size: 13px; font-weight: 700; color: var(--accent-2, #AF4925);
+  margin-bottom: 12px;
+}
+.welcome-copy { font-size: 12.5px; line-height: 1.6; color: var(--charcoal-3, #6E6B65); margin-bottom: 10px; }
+.welcome-cta { margin-top: 16px; width: 100%; justify-content: center; min-height: 44px; }
+#welcomeModal button:focus-visible {
+  outline: 2px solid var(--accent-btn, #C85A32); outline-offset: 2px;
+}
+@media (max-width: 520px) {
+  .welcome-sheet { width: calc(100vw - 24px); max-height: calc(100vh - 24px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #welcomeModal, #welcomeModal * { transition: none !important; animation: none !important; }
 }
 
 /* ============================================================

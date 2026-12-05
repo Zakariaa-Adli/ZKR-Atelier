@@ -4581,9 +4581,24 @@ function trapTabKey(container, e) {
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 const costPanelEl = document.getElementById('costPanel');
+const welcomeModalEl = document.getElementById('welcomeModal');
+const WELCOME_SEEN_KEY = 'zkr-atelier-welcome-seen-v1';
+let welcomeDismissed = false;
+function hasSeenWelcome() {
+  if (welcomeDismissed) return true;
+  try { return localStorage.getItem(WELCOME_SEEN_KEY) === '1'; }
+  catch (e) { return false; } // storage disabled: treat as a new visit, fail safe
+}
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab') return;
-  if (helpModalEl.classList.contains('open')) trapTabKey(helpModalEl, e);
+  if (welcomeModalEl?.classList.contains('open')) {
+    // Recover if focus was moved outside by a script or browser chrome.
+    if (!welcomeModalEl.contains(document.activeElement)) {
+      e.preventDefault();
+      getFocusable(welcomeModalEl)[0]?.focus();
+    } else trapTabKey(welcomeModalEl, e);
+  }
+  else if (helpModalEl.classList.contains('open')) trapTabKey(helpModalEl, e);
   else if (exportModal.classList.contains('open')) trapTabKey(exportModal, e);
   else if (state.costPanelOpen) trapTabKey(costPanelEl, e);
 });
@@ -4662,6 +4677,28 @@ function openHelpModal() { helpModalEl.classList.add('open'); openOverlayFocus(h
 function closeHelpModal() { helpModalEl.classList.remove('open'); closeOverlayFocus(); }
 document.getElementById('closeHelp')?.addEventListener('click', closeHelpModal);
 helpModalEl?.addEventListener('click', (e) => { if (e.target === helpModalEl) closeHelpModal(); });
+
+// ---------- First-run welcome dialog ----------
+// Opens once for a genuinely new user (no saved session and no seen flag).
+// Reuses the same focus/overlay helpers as the other dialogs, so Tab trapping
+// and focus restoration behave identically. Every dismissal path persists the
+// seen flag in a dedicated key; project storage is never touched.
+function openWelcome() {
+  if (!welcomeModalEl || welcomeModalEl.classList.contains('open')) return;
+  welcomeModalEl.classList.add('open');
+  openOverlayFocus(welcomeModalEl);
+}
+function dismissWelcome() {
+  if (!welcomeModalEl || !welcomeModalEl.classList.contains('open')) return;
+  welcomeModalEl.classList.remove('open');
+  closeOverlayFocus();
+  welcomeDismissed = true;
+  try { localStorage.setItem(WELCOME_SEEN_KEY, '1'); }
+  catch (e) { /* storage disabled: dismissed for this session only */ }
+}
+document.getElementById('welcomeDismiss')?.addEventListener('click', dismissWelcome);
+document.getElementById('closeWelcome')?.addEventListener('click', dismissWelcome);
+welcomeModalEl?.addEventListener('click', (e) => { if (e.target === welcomeModalEl) dismissWelcome(); });
 
 // ---------- Floating context toolbar (Move / Rotate / Duplicate / Delete) ----------
 const contextToolbarEl = document.getElementById('contextToolbar');
@@ -5083,6 +5120,13 @@ function loadProjectFromStorage() {
 
 // ========== KEYBOARD ==========
 window.addEventListener('keydown', (e) => {
+  // The first-run dialog owns the keyboard while it is open: Escape dismisses
+  // it, Tab is trapped by the document listener, and all other workspace
+  // shortcuts are suppressed so background controls cannot be driven.
+  if (welcomeModalEl?.classList.contains('open')) {
+    if (e.key === 'Escape') { e.preventDefault(); dismissWelcome(); }
+    return;
+  }
   // (contenteditable added: typing a project name must not fire shortcuts)
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable) return;
   if (e.key !== 'Escape' && ws.mode !== 'design') {
@@ -5632,7 +5676,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItemAt, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats() };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItemAt, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {
@@ -5646,35 +5690,19 @@ if (initView === 'top') {
 }
 requestAnimationFrame(tick);
 
-const WELCOME_SEEN_KEY = 'zkr-atelier-welcome-seen-v1';
-const _showFirstRunToast = _restoredSession || !!localStorage.getItem(WELCOME_SEEN_KEY);
+const _showFirstRunToast = _restoredSession || hasSeenWelcome();
+if (!_restoredSession && !hasSeenWelcome()) openWelcome();
 setTimeout(() => {
   if (_restoredSession) {
     showToast('Restored your saved session from this browser', 'fa-clock-rotate-left');
   } else if (_showFirstRunToast) {
-    // Returning first-time user who already dismissed the welcome modal on
-    // a prior visit — keep the quick mechanics reminder, skip re-explaining
-    // the whole concept.
+    // Returning user who already completed onboarding: keep a short mechanics
+    // reminder, never re-explain the whole concept.
     showToast('Try clicking a chair, then the floor. Press V to cycle views.', 'fa-hand-pointer');
   }
-  // First-ever visit: the welcome modal below covers this (both the "why"
-  // and a shorter version of the "how"), so skip the toast entirely rather
-  // than stacking a second, higher-z-index message on top of the modal.
+  // First-ever visit: the welcome dialog covers this, so skip the toast rather
+  // than stacking a second, higher-z-index message on top of the dialog.
 }, 800);
-
-// One-time purpose-framing welcome modal — explains *why* the city view
-// exists (it's the same project, same live score, in its neighborhood),
-// not just how to click things. Shown once per browser via localStorage,
-// same persistence mechanism the project-save feature already uses, so
-// it never re-interrupts a returning user.
-// Welcome modal is non-intrusive: wired to dismiss if ever opened, but does not block the workspace on initial load
-const welcomeModal = document.getElementById('welcomeModal');
-const dismissWelcome = () => {
-  welcomeModal?.classList.remove('open');
-  try { localStorage.setItem(WELCOME_SEEN_KEY, '1'); } catch (e) {}
-};
-document.getElementById('welcomeDismiss')?.addEventListener('click', dismissWelcome);
-welcomeModal?.addEventListener('click', (e) => { if (e.target === welcomeModal) dismissWelcome(); });
 
 // Set initial view state on canvas container
 const cont = document.getElementById('canvasContainer');

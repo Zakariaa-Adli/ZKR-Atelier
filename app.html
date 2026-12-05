@@ -730,11 +730,14 @@
   </div>
 </div>
 
-<div class="export-modal help-modal-backdrop" id="welcomeModal" role="dialog" aria-modal="true" aria-labelledby="welcomeModalTitle">
+<div class="export-modal help-modal-backdrop" id="welcomeModal" role="dialog" aria-modal="true" aria-labelledby="welcomeModalTitle" aria-describedby="welcomeModalIntro">
   <div class="export-sheet help-modal-sheet welcome-sheet">
-    <div class="welcome-sheet-icon" aria-hidden="true"><i class="fa-solid fa-compass-drafting"></i></div>
-    <div class="font-display font-bold text-[16px] mb-2" id="welcomeModalTitle">Design the room. See it live in the city.</div>
-    <p class="welcome-copy">
+    <div class="flex items-center justify-between mb-3">
+      <div class="font-display font-bold text-[16px]" id="welcomeModalTitle">Welcome to ZKR Atelier</div>
+      <button class="btn btn-icon" id="closeWelcome" aria-label="Close welcome"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </div>
+    <div class="welcome-subtitle">Design the room. See it live in the city.</div>
+    <p class="welcome-copy" id="welcomeModalIntro">
       Start by placing furniture in your café's floor plan — every piece you add
       updates a real project score (clearance, capacity, accessibility, space
       efficiency) in the panel on the right.

@@ -71,3 +71,24 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Errors/blockers:** None. Full browser suite (now 38 tests with the new `city-visuals.test.js` case) was not re-run after this narrow city-lifecycle polish; the earlier 37/37 sequential run predates Entry 4.
 - **Remaining risks:** `pbr.js` retains 8 1K textures in memory on `low` tier (detached); real-device HP EliteBook measurements are short 2 s smoke windows at DPR 1 (`deviceScaleFactor: 1`), so DPR > 1 behavior remains unmeasured.
 - **Next action:** OpenCode final review of `git status`, `git diff`, and `OPENCODE_HANDOFF.md` before user-authorized staging/commit.
+
+---
+
+## 2026-12-05 — Entry 5: P2-5 Guided First-Run Flow
+
+- **Objective:** Restore the hidden welcome modal as a persistent, accessible one-time onboarding flow without interrupting returning users or touching saved projects.
+- **Files changed:** `app.html`, `css/polish.css`, `js/app.js`, `tests/browser/app.test.js`, `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`.
+- **What changed:**
+  - `app.html`: Added an explicit accessible name ("Welcome to ZKR Atelier"), `aria-describedby`, a labelled close button, and retained the verified workflow copy.
+  - `css/polish.css`: Replaced `display: none !important` with `.open`-gated display; added mineral/terracotta welcome styling, responsive width/height caps, visible focus outline, reduced-motion override.
+  - `js/app.js`: Added a once-per-browser `openWelcome()`/`dismissWelcome()` controller using the existing `openOverlayFocus`/`closeOverlayFocus`/`trapTabKey` helpers; first-run detection requires no saved session and no seen flag; all dismissal paths persist via a dedicated `zkr-atelier-welcome-seen-v1` key with try/catch; welcome now participates in Tab trapping and suppresses background shortcuts/Escape conflicts while open; debug hook exposes `openWelcome`/`closeWelcome`/`hasSeenWelcome` for tests.
+  - `tests/browser/app.test.js`: `withApp()` now defaults to marking welcome seen so existing tests are unaffected; added four focused tests covering dialog semantics/focus/trap/Escape/focus restore, persistence across reload without touching saved project data, storage-unavailable fallback, and short/narrow viewport + reduced-motion behavior.
+- **Tests executed & exact results:**
+  - `npm run check:syntax` → **57 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **24 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **42 passed, 0 failed, 0 cancelled, 0 skipped** (~196 s, exit 0).
+  - `node --test --test-concurrency=1 --test-name-pattern="welcome" tests/browser/app.test.js` → **4 passed, 0 failed** (exit 0).
+  - `git diff --check` → exit 0.
+- **Errors/blockers:** None. No storage/project data overwritten; no duplicate modal or listeners; no errors in browser tests.
+- **Remaining risks:** Storage-disabled browsers dismiss onboarding for the current session only; no dedicated square social/brand image was added (P1-R1 limitation); DPR > 1 performance remains unmeasured.
+- **Next action:** User-authorized commit of P2-5; then `P2-2` Grid + wall snapping.
