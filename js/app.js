@@ -14,6 +14,7 @@ import { ws, clearIssue } from './ws.js';
 import { initWorkspace } from './workspace.js';
 import { initEnvironment } from './environment.js';
 import { applyPbr, initPbrMaterials } from './pbr.js';
+import { initGlbModels, withGlb } from './glb.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -176,6 +177,7 @@ const state = {
   view: 'perspective',
   environmentStatus: 'pending',
   pbrStatus: 'pending',
+  glbStatus: 'pending',
   template: 'cafe',
   brandColor: '#C85A32',
   fireSafety: false,
@@ -441,6 +443,7 @@ function setQuality(tier, opts = {}) {
   });
   environment?.setQuality?.(tier);
   pbr?.setQuality?.(tier);
+  glb?.setQuality?.(tier);
   if (!opts.silent) showToast(`Rendering quality: ${tier[0].toUpperCase()}${tier.slice(1)}`, 'fa-gauge-high');
 }
 
@@ -2610,12 +2613,12 @@ function makeOutdoorUmbrellaTable() {
 const ITEM_CATALOG = {
   round_table:  { name: 'Round Table',      icon: 'fa-circle',              price: 480,  seats: 0, factory: makeRoundTable, cat: 'surfaces' },
   oval_table:   { name: 'Oval Table',       icon: 'fa-ellipsis',            price: 720,  seats: 0, factory: makeOvalTable,  cat: 'surfaces' },
-  rect_table:   { name: 'Rectangle Table',  icon: 'fa-table-cells',         price: 620,  seats: 0, factory: makeRectTable,  cat: 'surfaces' },
+  rect_table:   { name: 'Rectangle Table',  icon: 'fa-table-cells',         price: 620,  seats: 0, factory: withGlb('rect_table', makeRectTable), cat: 'surfaces' },
   desk:         { name: 'Work Desk',        icon: 'fa-table-list',          price: 380,  seats: 1, factory: makeDesk,       cat: 'surfaces' },
   counter:      { name: 'Service Counter',  icon: 'fa-mug-saucer',          price: 3800, seats: 0, factory: makeCounter,    cat: 'surfaces' },
   reception:    { name: 'Reception Desk',   icon: 'fa-bell-concierge',      price: 2400, seats: 0, factory: makeReceptionDesk, cat: 'surfaces' },
 
-  chair:        { name: 'Dining Chair',     icon: 'fa-chair',               price: 95,   seats: 1, factory: () => makeChair(false), cat: 'comfort' },
+  chair:        { name: 'Dining Chair',     icon: 'fa-chair',               price: 95,   seats: 1, factory: withGlb('chair', () => makeChair(false)), cat: 'comfort' },
   accent_chair: { name: 'Accent Chair',     icon: 'fa-chair',               price: 145,  seats: 1, factory: () => makeChair(true),  cat: 'comfort' },
   stool:        { name: 'Bar Stool',        icon: 'fa-circle-half-stroke',  price: 110,  seats: 1, factory: makeStool,      cat: 'comfort' },
   armchair:     { name: 'Armchair',         icon: 'fa-couch',               price: 620,  seats: 1, factory: makeArmchair,   cat: 'comfort' },
@@ -2951,6 +2954,8 @@ container.addEventListener('click', (e) => {
 // means two long, thin items placed end-to-end will show a slightly larger
 // gap than strictly necessary. Good tradeoff for interactive placement.
 function getFootprintRadius(mesh) {
+  const fixed = mesh?.userData?.fixedDims;
+  if (fixed) return Math.max(0.28, Math.max(fixed.w, fixed.d) / 2);
   const box = new THREE.Box3().setFromObject(mesh);
   const size = box.getSize(new THREE.Vector3());
   return Math.max(0.28, Math.max(size.x, size.z) / 2);
@@ -2960,6 +2965,8 @@ function getFootprintRadius(mesh) {
 // Stored on every placed item so the inspector, the clearance analysis and
 // the report all read the same true dimensions instead of a circle radius.
 function getFootprintDims(mesh) {
+  const fixed = mesh?.userData?.fixedDims;
+  if (fixed) return { ...fixed };
   const box = new THREE.Box3().setFromObject(mesh);
   const size = box.getSize(new THREE.Vector3());
   const ctr = box.getCenter(new THREE.Vector3());
@@ -3215,7 +3222,8 @@ function placeItem(type, position, rotY = 0, opts = {}) {
   }
   mesh.position.set(x, 0, z);
   mesh.rotation.y = rotY;
-  
+  if (mesh.userData.glbType) glb.register(mesh, mesh.userData.glbType, mesh.userData.glbFallbackFactory);
+
   if (!opts.skipAnim) {
     mesh.scale.set(0.01, 0.01, 0.01);
     const targetScale = 1;
@@ -3254,7 +3262,9 @@ function removePlacedItem(placed, opts = {}) {
   const idx = state.placedItems.findIndex(i => i.id === placed.id);
   if (idx === -1) return;
   scene.remove(placed.mesh);
+  glb.unregister(placed.mesh);
   placed.mesh.traverse(c => {
+    if (c.userData.sharedGlb) return; // cached GLB assets are shared across instances
     if (c.geometry) c.geometry.dispose();
     if (c.material) {
       // Materials may carry a texture map (e.g. signage); dispose it too to avoid leaking GPU textures.
@@ -3278,7 +3288,9 @@ function clearAll(opts = {}) {
   }
   state.placedItems.forEach(i => {
     scene.remove(i.mesh);
+    glb.unregister(i.mesh);
     i.mesh.traverse(c => {
+      if (c.userData.sharedGlb) return; // cached GLB assets are shared across instances
       if (c.geometry) c.geometry.dispose();
       if (c.material) {
         if (Array.isArray(c.material)) {
@@ -5539,6 +5551,12 @@ const pbr = initPbrMaterials({
   onStatus: (s) => { state.pbrStatus = s; },
 });
 window.addEventListener('beforeunload', () => pbr.dispose());
+const glb = initGlbModels({
+  THREE,
+  getQuality: () => state.quality,
+  onStatus: (s) => { state.glbStatus = s; },
+});
+window.addEventListener('beforeunload', () => glb.dispose());
 setQuality(container.clientWidth < 820 ? 'medium' : 'high', { silent: true });
 setCityVisible(state.cityVisible);
 const _restoredSession = loadProjectFromStorage();
