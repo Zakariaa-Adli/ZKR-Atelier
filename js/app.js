@@ -15,6 +15,10 @@ import { initWorkspace } from './workspace.js';
 import { initEnvironment } from './environment.js';
 import { applyPbr, initPbrMaterials } from './pbr.js';
 import { initGlbModels, withGlb } from './glb.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { facadeKindFor, drawFacadeBase, facadeMaterialFor, buildInstancedGreenery, getCityVisualsStats, disposeCityVisuals } from './city-visuals.js';
+import { createAssetManifest } from './asset-manifest.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -375,6 +379,18 @@ ssaoPass.maxDistance = 0.12;
 ssaoPass.output = SSAOPass.OUTPUT.Default;
 composer.addPass(ssaoPass);
 
+// Batch 4: GTAO is an alternative to SSAO, never an extra AO layer. It is
+// created once, disabled by default, and enabled only on the ultra tier where
+// SSAO is turned off. MeshNormalMaterial's G-buffer render is owned by this
+// pass; no depth texture is shared with the other composer passes.
+const gtaoPass = new GTAOPass(scene, camera, container.clientWidth, container.clientHeight);
+gtaoPass.output = GTAOPass.OUTPUT.Default;
+gtaoPass.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 2, scale: 1, samples: 8 });
+gtaoPass.updatePdMaterial({ samples: 8, rings: 2, radiusExponent: 2 });
+gtaoPass.blendIntensity = 1;
+gtaoPass.enabled = false;
+composer.addPass(gtaoPass);
+
 const outlinePass = new OutlinePass(new THREE.Vector2(container.clientWidth, container.clientHeight), scene, camera);
 outlinePass.edgeStrength = 5;
 outlinePass.edgeGlow = 0.7;
@@ -392,7 +408,16 @@ composer.addPass(bloomPass);
 // of the chain — required with EffectComposer in this three.js version,
 // since the composer's intermediate render targets bypass the renderer's
 // own automatic output conversion.
-composer.addPass(new OutputPass());
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+
+// Batch 4: optional SMAA, placed after OutputPass so it works on final
+// tone-mapped colours. It is disabled by default and only enabled on the
+// higher quality tiers; disabled passes are skipped by EffectComposer, so
+// low/medium tiers pay no per-frame render-loop cost.
+const smaaPass = new SMAAPass(container.clientWidth, container.clientHeight);
+smaaPass.enabled = false;
+composer.addPass(smaaPass);
 
 function setPostFX(enabled) {
   state.postFX = enabled;
@@ -407,7 +432,9 @@ function setPostFX(enabled) {
   const cfg = QUALITY_TIERS[state.quality];
   if (cfg) {
     ssaoPass.enabled = enabled && cfg.ssao;
+    gtaoPass.enabled = enabled && cfg.gtao;
     bloomPass.enabled = enabled && cfg.bloom;
+    smaaPass.enabled = enabled && cfg.smaa;
   }
 }
 
@@ -420,24 +447,28 @@ function setPostFX(enabled) {
 // period, and reports the change once via a toast so it's never a silent,
 // confusing behavior change.
 const QUALITY_TIERS = {
-  ultra:  { pixelRatioCap: 2,    shadowMapSize: 2048, ssao: true,  ssaoKernel: 16, bloom: true  },
-  high:   { pixelRatioCap: 2,    shadowMapSize: 1536, ssao: true,  ssaoKernel: 12, bloom: true  },
-  medium: { pixelRatioCap: 1.5,  shadowMapSize: 1024, ssao: true,  ssaoKernel: 8,  bloom: false },
-  low:    { pixelRatioCap: 1,    shadowMapSize: 512,  ssao: false, ssaoKernel: 4,  bloom: false },
+  ultra:  { pixelRatioCap: 2,    shadowMapSize: 2048, ssao: false, ssaoKernel: 16, gtao: true,  bloom: true,  smaa: true  },
+  high:   { pixelRatioCap: 2,    shadowMapSize: 1536, ssao: true,  ssaoKernel: 12, gtao: false, bloom: true,  smaa: true  },
+  medium: { pixelRatioCap: 1.5,  shadowMapSize: 1024, ssao: true,  ssaoKernel: 8,  gtao: false, bloom: false, smaa: false },
+  low:    { pixelRatioCap: 1,    shadowMapSize: 512,  ssao: false, ssaoKernel: 4,  gtao: false, bloom: false, smaa: false },
 };
 state.quality = 'high';
 function setQuality(tier, opts = {}) {
   const cfg = QUALITY_TIERS[tier];
   if (!cfg) return;
   state.quality = tier;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, cfg.pixelRatioCap));
+  const pixelRatio = Math.min(window.devicePixelRatio, cfg.pixelRatioCap);
+  renderer.setPixelRatio(pixelRatio);
+  composer.setPixelRatio(pixelRatio);
   sunLight.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
   // Shadow map size changes require disposing the old shadow-map render
   // target or three.js keeps rendering into the stale (wrong-size) one.
   if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
   ssaoPass.enabled = state.postFX && cfg.ssao;
   ssaoPass.kernelRadius = cfg.ssaoKernel > 10 ? 0.42 : 0.3;
+  gtaoPass.enabled = state.postFX && cfg.gtao;
   bloomPass.enabled = state.postFX && cfg.bloom;
+  smaaPass.enabled = state.postFX && cfg.smaa;
   document.querySelectorAll('#qualityDropdownMenu button[data-quality]').forEach(b => {
     b.classList.toggle('active', b.dataset.quality === tier);
   });
@@ -784,12 +815,13 @@ function makeSurfaceNoiseTexture(baseColor, { density = 900, alpha = 0.05, size 
   return tex;
 }
 
-function makeWindowTexture(base, lit, cols = 3) {
+function makeWindowTexture(base, lit, cols = 3, facadeKind = 'stone', seed = 0) {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 96;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = typeof base === 'number' ? `#${base.toString(16).padStart(6, '0')}` : base;
-  ctx.fillRect(0, 0, 64, 96);
+  // Batch 4: the wall behind the windows now carries a coherent procedural
+  // facade pattern (stone/brick/plaster/timber) instead of one flat colour.
+  drawFacadeBase(ctx, 96, facadeKind, base, seed);
 
   // A second, correlated canvas holds ONLY the lit windows (white on black) so
   // it can be used as an emissiveMap. Without this, setting a uniform
@@ -886,8 +918,9 @@ function makeBuilding(w, h, d, baseColor, litRatio, type = 'office') {
   // 2, 3, or 4 columns per repeat — so same-family buildings stop looking
   // like the exact same box in a different color.
   const seed = facadeSeed(w, h, d, typeof baseColor === 'number' ? baseColor : 0);
+  const facadeKind = facadeKindFor(type);
   const winCols = 2 + Math.floor(seed * 3); // 2, 3, or 4
-  const winTex = makeWindowTexture(baseColor, litRatio, winCols);
+  const winTex = makeWindowTexture(baseColor, litRatio, winCols, facadeKind, seed);
   winTex.map.repeat.set(Math.max(1, Math.round(w / (1.6 + seed))), floors);
   winTex.emissiveMap.repeat.copy(winTex.map.repeat);
   // Neutral white emissive color: the actual warm/cool tint per window
@@ -900,7 +933,7 @@ function makeBuilding(w, h, d, baseColor, litRatio, type = 'office') {
     map: winTex.map, emissiveMap: winTex.emissiveMap,
     emissive: 0xffffff, emissiveIntensity: 0.03, roughness: 0.9,
   });
-  const plainMat = new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.95 });
+  const plainMat = facadeMaterialFor({ THREE, color: baseColor, kind: facadeKind, seed });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.8 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideMat, sideMat, plainMat, plainMat, sideMat, sideMat]);
   body.position.y = h / 2;
@@ -1031,7 +1064,7 @@ function makeBuilding(w, h, d, baseColor, litRatio, type = 'office') {
       g.add(mull);
     }
   } else if (family.ground === 'stone_base') {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(w * 1.04, groundH * 0.5, d * 1.04), new THREE.MeshStandardMaterial({ color: 0xC9C2B2, roughness: 0.95 }));
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w * 1.04, groundH * 0.5, d * 1.04), facadeMaterialFor({ THREE, color: 0xC9C2B2, kind: 'stone', seed: seed + 7 }));
     base.position.y = groundH * 0.25;
     base.receiveShadow = true;
     g.add(base);
@@ -1412,12 +1445,11 @@ const treeSpots = [
   [-8.6, -8], [-8.6, 0], [-8.6, 8],
   [2, 8.6], [-2.5, 8.6], [2, -8.6], [-4, -8.6],
 ];
-const trees = [];
+// Batch 4: greenery is collected as instance specs and built once as
+// InstancedMeshes below, instead of ~5 separate meshes per tree.
+const treeSpecs = [];
 treeSpots.forEach(([x, z]) => {
-  const t = makeTree(0.85 + Math.random() * 0.35);
-  t.position.set(x, 0, z);
-  cityGroup.add(t);
-  trees.push(t);
+  treeSpecs.push({ x, z, scale: 0.85 + Math.random() * 0.35 });
 });
 
 // Street lamps
@@ -1614,9 +1646,7 @@ function addCityPark(x, z, width, depth) {
   // inside the plaza footprint instead of spilling past its edge.
   const furnitureScale = Math.min(1, width / 10, depth / 10);
   [[-2.8,-2.2], [2.7,-2.5], [-2.3,2.4], [2.8,2.6], [0,3.3]].forEach(([dx,dz], i) => {
-    const tree = makeTree(0.92 + (i % 2) * 0.16);
-    tree.position.set(x + dx * furnitureScale, 0, z + dz * furnitureScale);
-    zkrCityGroup.add(tree); trees.push(tree);
+    treeSpecs.push({ x: x + dx * furnitureScale, z: z + dz * furnitureScale, scale: 0.92 + (i % 2) * 0.16 });
   });
   const bench = makeOutdoorBenchMesh(); bench.position.set(x - 1.4 * furnitureScale, 0, z + 0.8 * furnitureScale); bench.rotation.y = Math.PI / 2; zkrCityGroup.add(bench);
   const lamp = makeLamp(); lamp.position.set(x + 3.7 * furnitureScale, 0, z - 2.7 * furnitureScale); zkrCityGroup.add(lamp); lamps.push(lamp);
@@ -1843,7 +1873,12 @@ function addPlazaLandmark(district, orientation) {
   zkrCityGroup.add(g);
 }
 
+// Single-build-per-session lifecycle: districts and city entities are built
+// once at startup and disposed on beforeunload (no runtime rebuild path).
+let districtsBuilt = false;
 function buildDistricts() {
+  if (districtsBuilt) return;
+  districtsBuilt = true;
   addCityRoad(0, 0, 14, 148, 'primary');
   addCityRoad(0, 0, 148, 14, 'primary');
   addCityRoad(-30, -28, 44, 5.4, 'secondary');
@@ -1906,6 +1941,9 @@ function buildDistricts() {
   CITY_DISTRICTS.forEach(addDistrictGroundTint);
   addCityPark(-4, 24, 10, 12);
   addAtelierParcel();
+  // One batched greenery group for sidewalk and park trees. Draw calls stay
+  // at three regardless of how many trees the district gains later.
+  cityGroup.add(buildInstancedGreenery({ THREE, specs: treeSpecs }));
 }
 
 function createBuildPlot(id, x, z) {
@@ -3258,24 +3296,28 @@ function snapshotItem(placed) {
   return { id: placed.id, type: placed.type, x: placed.position.x, z: placed.position.z, rotation: placed.rotation };
 }
 
-function removePlacedItem(placed, opts = {}) {
-  const idx = state.placedItems.findIndex(i => i.id === placed.id);
-  if (idx === -1) return;
-  scene.remove(placed.mesh);
-  glb.unregister(placed.mesh);
-  placed.mesh.traverse(c => {
+function disposePlacedMesh(mesh) {
+  scene.remove(mesh);
+  glb.unregister(mesh);
+  mesh.traverse(c => {
     if (c.userData.sharedGlb) return; // cached GLB assets are shared across instances
     if (c.geometry) c.geometry.dispose();
     if (c.material) {
-      // Materials may carry a texture map (e.g. signage); dispose it too to avoid leaking GPU textures.
-      if (Array.isArray(c.material)) {
-        c.material.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
-      } else {
-        if (c.material.map) c.material.map.dispose();
-        c.material.dispose();
-      }
+      // Materials may carry a custom texture map (e.g. signage); shared PBR maps
+      // are owned by js/pbr.js and must not be disposed per furniture item.
+      const materials = Array.isArray(c.material) ? c.material : [c.material];
+      materials.forEach(m => {
+        if (m.map && !m.userData?.pbrKind) m.map.dispose();
+        m.dispose();
+      });
     }
   });
+}
+
+function removePlacedItem(placed, opts = {}) {
+  const idx = state.placedItems.findIndex(i => i.id === placed.id);
+  if (idx === -1) return;
+  disposePlacedMesh(placed.mesh);
   state.placedItems.splice(idx, 1);
   if (state.activeItem && state.activeItem.id === placed.id) deselectActiveItem();
   updateStats();
@@ -3286,22 +3328,7 @@ function clearAll(opts = {}) {
   if (state.placedItems.length && !opts.skipHistory) {
     pushHistory({ action: 'bulkRemove', items: state.placedItems.map(snapshotItem) });
   }
-  state.placedItems.forEach(i => {
-    scene.remove(i.mesh);
-    glb.unregister(i.mesh);
-    i.mesh.traverse(c => {
-      if (c.userData.sharedGlb) return; // cached GLB assets are shared across instances
-      if (c.geometry) c.geometry.dispose();
-      if (c.material) {
-        if (Array.isArray(c.material)) {
-          c.material.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
-        } else {
-          if (c.material.map) c.material.map.dispose();
-          c.material.dispose();
-        }
-      }
-    });
-  });
+  state.placedItems.forEach(i => disposePlacedMesh(i.mesh));
   state.placedItems = [];
   deselectActiveItem();
   updateStats();
@@ -4778,9 +4805,6 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
-  ssaoPass.setSize(w, h);
-  outlinePass.setSize(w, h);
-  bloomPass.setSize(w, h);
 });
 
 // ========== ANIMATION LOOP ==========
@@ -5557,6 +5581,28 @@ const glb = initGlbModels({
   onStatus: (s) => { state.glbStatus = s; },
 });
 window.addEventListener('beforeunload', () => glb.dispose());
+window.addEventListener('beforeunload', () => {
+  smaaPass.dispose();
+  gtaoPass.dispose();
+  gtaoPass.gtaoMaterial?.dispose?.();
+  gtaoPass.blendMaterial?.dispose?.();
+  ssaoPass.dispose();
+  outlinePass.dispose();
+  bloomPass.dispose();
+  outputPass.dispose();
+  composer.dispose();
+});
+window.addEventListener('beforeunload', () => disposeCityVisuals());
+
+// Batch 4: thin manifest over the existing loader singletons. It centralises
+// paths, deduplicates on-demand requests and reports state; it never replaces
+// the loaders' own caches, fallbacks or disposal.
+const assets = createAssetManifest();
+assets.register('hdri', { load: () => environment.load(), status: () => state.environmentStatus });
+assets.register('pbr', { load: () => pbr.load(), status: () => state.pbrStatus });
+assets.register('glb_chair', { load: () => glb.load('chair'), status: () => state.glbStatus });
+assets.register('glb_table', { load: () => glb.load('rect_table'), status: () => state.glbStatus });
+window.addEventListener('beforeunload', () => assets.dispose());
 setQuality(container.clientWidth < 820 ? 'medium' : 'high', { silent: true });
 setCityVisible(state.cityVisible);
 const _restoredSession = loadProjectFromStorage();
@@ -5586,7 +5632,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItemAt, ROOM_W, ROOM_D, bus };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItemAt, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats() };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {

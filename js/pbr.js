@@ -117,12 +117,18 @@ function disposeMaps() {
 }
 
 let instance = null;
+let loadGeneration = 0;
 
 export function initPbrMaterials({ THREE, scene, getQuality = () => 'high', onStatus = () => {} }) {
   if (instance) return instance;
 
+  loadGeneration += 1;
   pbrState.initialized = true;
+  pbrState.started = false;
   pbrState.disposed = false;
+  pbrState.enabled = false;
+  pbrState.loading = false;
+  pbrState.loaded = false;
   pbrState.THREE = THREE;
   pbrState.scene = scene;
   pbrState.quality = getQuality();
@@ -133,16 +139,20 @@ export function initPbrMaterials({ THREE, scene, getQuality = () => 'high', onSt
     onStatus(next);
   }
 
-  function finishLoad(results) {
-    if (pbrState.disposed) return;
+  function finishLoad(results, token) {
+    if (pbrState.disposed || token !== loadGeneration) {
+      Object.values(results).forEach(set => { if (set) Object.values(set).forEach(texture => texture.dispose?.()); });
+      return;
+    }
     const values = Object.values(results);
     if (values.some(value => !value)) {
       Object.values(results).forEach(set => { if (set) Object.values(set).forEach(texture => texture.dispose?.()); });
-      pbrState.maps = { stone: null, wood: null };
+      disposeMaps();
       pbrState.loading = false;
       setStatus('fallback');
       return;
     }
+    disposeMaps();
     pbrState.maps = results;
     pbrState.loaded = true;
     pbrState.loading = false;
@@ -151,11 +161,12 @@ export function initPbrMaterials({ THREE, scene, getQuality = () => 'high', onSt
       applyToScene();
       setStatus('ready');
     } else {
+      pbrState.enabled = false;
       setStatus('disabled-low');
     }
   }
 
-  function loadSet(kind, done) {
+  function loadSet(kind, token, done) {
     const loader = new THREE.TextureLoader();
     const files = SETS[kind];
     const maps = {};
@@ -163,7 +174,7 @@ export function initPbrMaterials({ THREE, scene, getQuality = () => 'high', onSt
     let failed = false;
     for (const slot of ['diffuse', 'normal', 'rough', 'ao']) {
       loader.load(files[slot], (texture) => {
-        if (failed || pbrState.disposed) { texture.dispose?.(); return; }
+        if (failed || pbrState.disposed || token !== loadGeneration) { texture.dispose?.(); return; }
         configureTexture(texture, slot, kind);
         maps[slot] = texture;
         remaining--;
@@ -182,50 +193,62 @@ export function initPbrMaterials({ THREE, scene, getQuality = () => 'high', onSt
     if (!pbrState.started || pbrState.disposed || pbrState.loaded || pbrState.loading || pbrState.quality === 'low') return;
     pbrState.loading = true;
     setStatus('loading');
+    const token = loadGeneration;
     const results = {};
     let completed = 0;
     for (const kind of ['stone', 'wood']) {
-      loadSet(kind, (maps) => {
-        if (pbrState.disposed) return;
+      loadSet(kind, token, (maps) => {
+        if (pbrState.disposed || token !== loadGeneration) {
+          if (maps) Object.values(maps).forEach(texture => texture.dispose?.());
+          return;
+        }
         results[kind] = maps;
         completed++;
-        if (completed === 2) finishLoad(results);
+        if (completed === 2) finishLoad(results, token);
       });
     }
   }
 
   const onSceneChange = () => { if (!pbrState.disposed && pbrState.enabled) applyToScene(); };
-  bus.on('layout', onSceneChange);
-  bus.on('itemchange', onSceneChange);
+  const offLayout = bus.on('layout', onSceneChange);
+  const offItem = bus.on('itemchange', onSceneChange);
 
   const api = {
     get status() { return pbrState.status; },
+    // Manifest hook: starts the existing guarded loader without creating a
+    // second texture pipeline.
+    load() { pbrState.started = true; ensureLoaded(); return pbrState.status; },
     setQuality(tier) {
       if (pbrState.disposed) return;
       pbrState.quality = tier;
       if (tier === 'low') {
         pbrState.enabled = false;
         detachMaps();
-        disposeMaps();
-        pbrState.loaded = false;
         setStatus('disabled-low');
         return;
       }
-      if (pbrState.loaded && !pbrState.enabled) {
+      if (pbrState.loaded) {
         pbrState.enabled = true;
-        // Textures were disposed on low; reload them for higher tiers.
-        pbrState.loaded = false;
+        applyToScene();
+        setStatus('ready');
+        return;
       }
       ensureLoaded();
     },
     dispose() {
       if (pbrState.disposed) return;
+      loadGeneration += 1;
+      offLayout();
+      offItem();
       pbrState.enabled = false;
       detachMaps();
       disposeMaps();
       pbrState.loaded = false;
       pbrState.loading = false;
+      pbrState.started = false;
       pbrState.disposed = true;
+      pbrState.THREE = null;
+      pbrState.scene = null;
       instance = null;
       setStatus('disposed');
     },

@@ -15,6 +15,7 @@ export function initEnvironment({ THREE, scene, renderer, getQuality = () => 'hi
   let envTexture = null;
   let sourceTexture = null;
   let status = 'pending';
+  let loading = false;
   let quality = getQuality();
   const baseExposure = renderer.toneMappingExposure;
   const originalIntensities = new Map();
@@ -69,10 +70,16 @@ export function initEnvironment({ THREE, scene, renderer, getQuality = () => 'hi
   const api = {
     get status() { return status; },
     get texture() { return envTexture; },
+    // Manifest hook: idempotent at the manifest layer; the loader itself
+    // remains the single owner of the HDRI request and PMREM resources.
+    load() { startLoad(); return status; },
     setQuality(tier) { quality = tier; applyOrDisable(); },
     dispose() {
       if (disposed) return;
       disposed = true;
+      loading = false;
+      offLayout();
+      offItem();
       disable();
       envTexture?.dispose?.();
       envTexture = null;
@@ -86,17 +93,19 @@ export function initEnvironment({ THREE, scene, renderer, getQuality = () => 'hi
   // New furniture creates new materials; reapply the subtle intensity after
   // layout changes without regenerating the environment map.
   const onSceneChange = () => { if (!disposed && quality !== 'low' && envTexture) trimMaterials(); };
-  bus.on('layout', onSceneChange);
-  bus.on('itemchange', onSceneChange);
+  const offLayout = bus.on('layout', onSceneChange);
+  const offItem = bus.on('itemchange', onSceneChange);
 
   function startLoad() {
-    if (disposed) return;
+    if (disposed || loading || envTexture) return;
+    loading = true;
     try {
       const loader = new RGBELoader();
       loader.load(
         HDRI_URL,
         (hdr) => {
           if (disposed) { hdr?.dispose?.(); return; }
+          loading = false;
           try {
             sourceTexture = hdr;
             const pmrem = new THREE.PMREMGenerator(renderer);
@@ -118,6 +127,7 @@ export function initEnvironment({ THREE, scene, renderer, getQuality = () => 'hi
         undefined,
         (error) => {
           if (disposed) return;
+          loading = false;
           console.warn('ZKR Atelier: HDRI could not be loaded; keeping existing lighting', error);
           disable();
           setStatus('fallback');
@@ -125,6 +135,7 @@ export function initEnvironment({ THREE, scene, renderer, getQuality = () => 'hi
       );
     } catch (error) {
       if (disposed) return;
+      loading = false;
       console.warn('ZKR Atelier: HDRI initialization failed; keeping existing lighting', error);
       disable();
       setStatus('fallback');

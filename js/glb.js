@@ -207,7 +207,7 @@ export function initGlbModels({ THREE, getQuality = () => 'high', onStatus = () 
           child.geometry?.dispose?.();
           const materials = Array.isArray(child.material) ? child.material : [child.material];
           materials.forEach(material => {
-            material?.map?.dispose?.();
+            if (material?.map && !material.userData?.pbrKind) material.map.dispose();
             material?.dispose?.();
           });
         });
