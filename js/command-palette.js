@@ -54,6 +54,22 @@ export function initCommandPalette(ctx, actions) {
     add({ group: 'View', title: 'City overview', icon: 'fa-city', run: () => ctx.setCityScale('city') });
     add({ group: 'View', title: state.firstPerson ? 'Exit walkthrough' : 'First-person walkthrough', icon: 'fa-person-walking', kw: 'wasd', run: () => (state.firstPerson ? ctx.exitFirstPerson() : ctx.enterFirstPerson()) });
 
+    // Rendering controls: same setQuality/setPostFX actions as the desktop
+    // rail, reachable at narrow viewports without a second settings system.
+    (ctx.qualityTiers || []).forEach((tier) => {
+      const label = tier[0].toUpperCase() + tier.slice(1);
+      add({
+        group: 'View', title: `Rendering quality: ${label}${state.quality === tier ? ' (current)' : ''}`,
+        icon: 'fa-gauge-high', kw: `quality tier render performance ${tier}`,
+        run: () => ctx.setQuality(tier),
+      });
+    });
+    add({
+      group: 'View', title: state.postFX ? 'Disable realistic rendering' : 'Enable realistic rendering',
+      icon: 'fa-sparkles', kw: 'postfx post fx ssao gtao bloom effects realistic rendering',
+      run: () => ctx.setPostFX(!state.postFX),
+    });
+
     // Project
     add({ group: 'Project', title: 'Open cost estimate', icon: 'fa-calculator', kbd: ['C'], kw: 'price quote budget total', run: () => ctx.toggleCostPanel() });
     add({ group: 'Project', title: 'Export PDF…', icon: 'fa-file-arrow-down', kw: 'report layout sheet download', run: () => ctx.openExportModal() });
@@ -167,7 +183,7 @@ export function initCommandPalette(ctx, actions) {
   function run(i) {
     const c = results[i]; if (!c) return;
     if (c.keepOpen) { c.run(); return; }
-    close(false);
+    close(); // restore focus to the trigger after a command runs
     requestAnimationFrame(() => { try { c.run(); } catch (err) { console.error('Command failed:', c.title, err); ctx.showToast('That command could not run', 'fa-triangle-exclamation'); } });
   }
   function show() {

@@ -424,7 +424,10 @@ composer.addPass(smaaPass);
 function setPostFX(enabled) {
   state.postFX = enabled;
   const btn = document.getElementById('postFxToggleBtn');
-  if (btn) btn.classList.toggle('active', enabled);
+  if (btn) {
+    btn.classList.toggle('active', enabled);
+    btn.setAttribute('aria-pressed', String(enabled));
+  }
   // Keep the individual pass flags in sync with the current quality tier
   // even though the render loop already fully bypasses the composer when
   // postFX is off (`if (state.postFX) composer.render(); else
@@ -472,7 +475,9 @@ function setQuality(tier, opts = {}) {
   bloomPass.enabled = state.postFX && cfg.bloom;
   smaaPass.enabled = state.postFX && cfg.smaa;
   document.querySelectorAll('#qualityDropdownMenu button[data-quality]').forEach(b => {
-    b.classList.toggle('active', b.dataset.quality === tier);
+    const selected = b.dataset.quality === tier;
+    b.classList.toggle('active', selected);
+    b.setAttribute('aria-selected', String(selected));
   });
   environment?.setQuality?.(tier);
   pbr?.setQuality?.(tier);
@@ -5871,7 +5876,7 @@ const workspaceFrame = initWorkspace({
   setActiveItem, deselectActiveItem, selectItem, disarmMove, armMoveSelected,
   setItemPositionChecked, setItemRotationRad, rotateSelected, duplicateActiveItem, removePlacedItem,
   undo, redo, historyState: () => ({ undo: undoStack.length, redo: redoStack.length }),
-  setCityScale, transitionToView, toggleGrid, toggleSnap, get snapEnabled() { return snapEnabled; }, toggleFireSafety, toggleCostPanel, enterFirstPerson, exitFirstPerson,
+  setCityScale, transitionToView, setQuality, setPostFX, get qualityTiers() { return Object.keys(QUALITY_TIERS); }, toggleGrid, toggleSnap, get snapEnabled() { return snapEnabled; }, toggleFireSafety, toggleCostPanel, enterFirstPerson, exitFirstPerson,
   openExportModal, openHelpModal, clearIssue, saveProjectFile, loadProjectFile: requestProjectFile,
   closeDrawers: () => { setPanelOpen(leftPanelEl, leftPanelToggle, false); setPanelOpen(rightPanelEl, rightPanelToggle, false); },
   getProjectName: () => projectNameEl.textContent.trim() || 'Untitled Project',

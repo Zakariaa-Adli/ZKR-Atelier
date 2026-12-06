@@ -137,3 +137,27 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Errors/blockers:** None. Two test-expectation issues were corrected during development (async import wait; live-time/procedural-dims drift); both were resolved by canonicalizing live time and omitting non-authoritative procedural dims, not by weakening assertions.
 - **Remaining risks:** No historical exported formats exist; migrations map is intentionally empty and only structure/current-version behavior is exercised. Per-instance procedural material variation is not serialized. `localStorage` retains its legacy session shape; exported JSON uses the new versioned schema. DPR > 1 performance remains unmeasured.
 - **Next action:** User-authorized commit of P2-2 and P2-4 (both in working tree); then `P2-6` Mobile control parity per roadmap order.
+
+---
+
+## 2026-12-06 — Entry 8: Integration commit/push (P2-2 + P2-4) and P2-6 Mobile Control Parity
+
+- **Integration commit:** Quality review passed (syntax 61/61, unit 37/37, focused snapping 5/5, focused project-file 4/4, full browser 51/51, `git diff --check` exit 0). Committed as `49282d412bdc413afd34245149d0b48757b8ce13` — `Complete P2-2 snapping and P2-4 project persistence` (12 files). `origin/main` was at `e7ad5fd` and was a clean fast-forward (0 behind, 4 ahead); pushed normally to `origin/main`. No force push; `OPENCODE_MIGRATION_HANDOFF.md` stayed untracked.
+- **Objective (P2-6):** Make the existing quality tiers and postFX toggle reachable at narrow viewports through the command palette without changing rendering behavior or adding a second quality system.
+- **Files changed (P2-6, uncommitted):** `js/app.js`, `js/command-palette.js`, `css/workspace.css`, `app.html`, `tests/browser/mobile-controls.test.js` (new), `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
+- **What changed:**
+  - `js/app.js`: exposed `setQuality`, `setPostFX` and `qualityTiers` through `ws.ctx`; `setQuality()` now syncs `aria-selected` on the rail options; `setPostFX()` syncs `aria-pressed` on the rail toggle.
+  - `js/command-palette.js`: added four state-labelled "Rendering quality: …" commands (current tier marked `(current)`) plus one "Enable/Disable realistic rendering" command, all calling the existing setters. Tier names come from `ctx.qualityTiers` — one source of truth. Running a command now restores focus to the palette trigger.
+  - `css/workspace.css`: palette option rows have a 44px minimum height on narrow viewports — the practical mobile touch target, without widening the dense desktop icon rail.
+  - `app.html`: initial `aria-pressed="true"` on the postFX rail button.
+  - `tests/browser/mobile-controls.test.js`: 7 tests at 390×844, 375×812 and 1440×900 covering command uniqueness/current labels, 44px row targets, keyboard-only operation and focus restoration, tier selection with the quality rail hidden, repeated postFX toggles, no horizontal overflow and on-screen controls.
+- **Tests executed & exact results:**
+  - `npm run check:syntax` → **62 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **37 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 tests/browser/mobile-controls.test.js` → **7 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **58 passed, 0 failed, 0 cancelled, 0 skipped** (~298 s, exit 0).
+  - `git diff --check` → exit 0.
+  - Visual screenshots of the palette with quality search at 390×844 and 375×812 inspected: panel fits, labels readable, current tier marked, zero horizontal overflow.
+- **Errors/blockers:** One test assertion was corrected during development (odd toggle count expected `!initial`, not `initial`); implementation was unchanged. No test weakened.
+- **Remaining risks:** Mobile access is via the command palette; desktop rail remains primary. Adaptive quality can still lower a tier at runtime as designed. DPR > 1 performance remains unmeasured.
+- **Next action:** User-authorized commit of P2-6 (currently uncommitted); next roadmap item is `P2-1` Real traffic/pedestrian agents, subject to user prioritization.

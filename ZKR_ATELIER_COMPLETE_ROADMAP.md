@@ -82,7 +82,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | 2 | P2-3 | Measured egress paths | Large | Not implemented; current status is seat-count comparison, paths illustrative |
 | 2 | P2-4 | Project save/load files (JSON) | Medium | Implemented in working tree (uncommitted); versioned schema, atomic import, migration structure, validation |
 | 2 | P2-5 | Guided first-run flow | Small–Medium | Committed at `c3784ff`; hidden welcome modal restored as accessible one-time dialog |
-| 2 | P2-6 | Mobile control parity | Medium | Not implemented; quality/FX controls absent from command palette |
+| 2 | P2-6 | Mobile control parity | Medium | Implemented in working tree (uncommitted); quality tiers + postFX toggle available in command palette with current-state labels |
 | 2 | P2-7 | Accessibility completion | Medium | Partial; Phase 0 fixed blockers, full audit/keyboard/dialog work remains |
 | 3 | P3-1 | Extract `city.js`, `furniture.js`, `analytics.js`, `export.js` | Large | Not started; `app.js` ~5,688 lines |
 | 3 | P3-2 | Type `bus`, `ws`, `spatial-analysis`, `report`, `cost-delta` | Medium | Not started |

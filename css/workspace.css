@@ -259,7 +259,12 @@
 .cmdk-empty[hidden] { display: none; }
 .cmdk-foot { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 10px; color: var(--charcoal-3); flex-shrink: 0; font-family: 'JetBrains Mono', monospace; }
 .cmdk-foot kbd { margin-right: 3px; }
-@media (max-width: 640px) { .cmdk-panel { top: 6vh; max-height: 78vh; } .cmdk-foot, .cmdk-grp, .cmdk-kbd { display: none; } }
+@media (max-width: 640px) {
+  .cmdk-panel { top: 6vh; max-height: 78vh; }
+  .cmdk-foot, .cmdk-grp, .cmdk-kbd { display: none; }
+  /* Palette rows are the primary touch target on narrow viewports. */
+  .cmdk-list li[data-i] { min-height: 44px; height: auto; }
+}
 
 /* ============================================================
    FINAL WORKSPACE SHELL — ARCHITECTURAL ATELIER

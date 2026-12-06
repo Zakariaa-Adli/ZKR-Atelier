@@ -1,13 +1,13 @@
 # ZKR Atelier — OpenCode Handoff (Roadmap Reconciliation, final state)
 
-**Date:** 2026-12-05
+**Date:** 2026-12-06
 **Project path:** `C:\Users\admin\Documents\zkr-atelier`
 **Repository:** https://github.com/Zakariaa-Adli/ZKR-Atelier
 **Live demo:** https://zkr-atelier.vercel.app
 **Branch:** `main`
-**HEAD:** `c3784ffadba24c9a5a85d31cb6a9f05accba3929` — `Implement accessible persistent first-run onboarding`
-**Parent:** `3735f7602f23326fdd9bee0b2c018131a71f9292`
-**Commit status:** P1-R1 and P2-5 are committed locally; **P2-2 and P2-4 are implemented but uncommitted**. Working tree: `M AI_WORK_LOG.md`, `M OPENCODE_HANDOFF.md`, `M app.html`, `M js/app.js`, `M js/command-palette.js`, `M js/spatial-analysis.js`, `M tests/unit/spatial-analysis.test.js`; untracked `js/project-file.js`, `tests/unit/project-file.test.js`, `tests/browser/project-file.test.js`, `tests/browser/snapping.test.js`, `ZKR_ATELIER_COMPLETE_ROADMAP.md` and `OPENCODE_MIGRATION_HANDOFF.md` (all preserved). Nothing is staged. Nothing was pushed.
+**HEAD:** `49282d412bdc413afd34245149d0b48757b8ce13` — `Complete P2-2 snapping and P2-4 project persistence` (pushed to `origin/main`)
+**Parent:** `c3784ffadba24c9a5a85d31cb6a9f05accba3929`
+**Commit status:** P1-R1, P2-5, P2-2 and P2-4 are committed and pushed. **P2-6 is implemented but uncommitted**. Working tree: `M AI_WORK_LOG.md`, `M OPENCODE_HANDOFF.md`, `M app.html`, `M js/app.js`, `M js/command-palette.js`, `M ZKR_ATELIER_COMPLETE_ROADMAP.md`; untracked `tests/browser/mobile-controls.test.js` and `OPENCODE_MIGRATION_HANDOFF.md` (preserved). Nothing is staged. P2-6 was not pushed.
 
 The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository root. This handoff summarises current state and the **exact next batch**; read both before acting.
 
@@ -16,10 +16,11 @@ The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository roo
 ## A. Current Git state (verified this session)
 
 - `git branch --show-current` → `main`
-- `git rev-parse HEAD` → `c3784ffadba24c9a5a85d31cb6a9f05accba3929`
-- `git rev-parse HEAD^` → `3735f7602f23326fdd9bee0b2c018131a71f9292`
-- `git status --short` → `M AI_WORK_LOG.md`, `M OPENCODE_HANDOFF.md`, `M app.html`, `M js/app.js`, `M js/command-palette.js`, `M js/spatial-analysis.js`, `M tests/unit/spatial-analysis.test.js`, `?? js/project-file.js`, `?? tests/unit/project-file.test.js`, `?? tests/browser/project-file.test.js`, `?? tests/browser/snapping.test.js`, `?? OPENCODE_MIGRATION_HANDOFF.md`, `?? ZKR_ATELIER_COMPLETE_ROADMAP.md`
+- `git rev-parse HEAD` → `49282d412bdc413afd34245149d0b48757b8ce13`
+- `git rev-parse HEAD^` → `c3784ffadba24c9a5a85d31cb6a9f05accba3929`
+- `git status --short` → `M AI_WORK_LOG.md`, `M OPENCODE_HANDOFF.md`, `M app.html`, `M js/app.js`, `M js/command-palette.js`, `M ZKR_ATELIER_COMPLETE_ROADMAP.md`, `?? tests/browser/mobile-controls.test.js`, `?? OPENCODE_MIGRATION_HANDOFF.md`
 - Recent history:
+  - `49282d4` Complete P2-2 snapping and P2-4 project persistence (pushed)
   - `c3784ff` Implement accessible persistent first-run onboarding
   - `3735f76` Complete P1-R1 metadata and documentation corrections
   - `08b747d` Complete Phase 1 Batch 4 visual polish and lifecycle hardening
@@ -29,7 +30,7 @@ The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository roo
   - `7a86da0` Complete Phase 1 Batch 1: HDRI and image-based lighting
   - `8481e13` Complete Phase 0: stability, testing, CI and accessibility
 - **The untracked `OPENCODE_MIGRATION_HANDOFF.md` is a historical migration artifact. Do not stage, delete or modify it without explicit authorization.**
-- **No push occurred. No reset, clean, stash, checkout, rebase, force operation or config change occurred.**
+- **Integration commit `49282d4` was pushed normally to `origin/main`; P2-6 was not pushed. No force push, reset, clean, stash, checkout, rebase or config change occurred.**
 
 Environment (historical, preserved): HP EliteBook 845 G8, AMD Ryzen 5 PRO 5650U, 16 GB RAM, AMD Radeon(TM) Graphics (driver 31.0.21924.61); Windows; Node v24.21.0; npm 11.19.0; Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe`.
 
@@ -91,9 +92,11 @@ P2-5 verification (committed at `c3784ff`): `npm run check:syntax` 57/57 (exit 0
 
 P2-2 verification in the working tree: `npm run check:syntax` **58 files, 0 failed** (exit 0); `npm run test:unit` **29 passed, 0 failed** (exit 0); `node --test --test-concurrency=1 "tests/browser/*.test.js"` **47 passed, 0 failed, 0 cancelled, 0 skipped** (~229 s, exit 0); focused snapping tests **5/5** (exit 0); `git diff --check` exit 0. New coverage: grid math/idempotence, all four walls, threshold/corner tie-breaking, rotated footprints, over-wide items, snapping toggle, pointer preview/final agreement, numeric edits, drag moves, and invalid-overlay rejection. All pre-existing suites remain green.
 
-P2-4 verification in the working tree: `npm run check:syntax` **61 files, 0 failed** (exit 0); `npm run test:unit` **37 passed, 0 failed** (exit 0); focused `node --test --test-concurrency=1 tests/browser/project-file.test.js` **4 passed, 0 failed** (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` **51 passed, 0 failed, 0 cancelled, 0 skipped** (~266 s, exit 0); `git diff --check` exit 0. Grid visual spot check at 1440×900 and 390×844 showed the 0.25 m grid visible and contained, with no page overflow.
+P2-2/P2-4 integration verification (committed/pushed at `49282d4`): syntax 61/61, unit 37/37, focused snapping 5/5, focused project-file 4/4, full browser 51/51, `git diff --check` exit 0. Grid visual spot check at 1440×900 and 390×844 showed the 0.25 m grid visible and contained with no page overflow.
 
-Current test files: `tests/unit/` — `asset-manifest.test.js`, `cost-delta.test.js`, `modes-xss.test.js`, `project-file.test.js`, `spatial-analysis.test.js`; `tests/browser/` — `ao-lifecycle.test.js`, `app.test.js`, `city-visuals.test.js`, `environment.test.js`, `glb.test.js`, `pbr.test.js`, `project-file.test.js`, `snapping.test.js`. `npm test` runs **unit tests only**; the full suite is unit + sequential browser.
+P2-6 verification in the working tree: `npm run check:syntax` **62 files, 0 failed** (exit 0); `npm run test:unit` **37 passed, 0 failed** (exit 0); focused `node --test --test-concurrency=1 tests/browser/mobile-controls.test.js` **7 passed, 0 failed** (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` **58 passed, 0 failed, 0 cancelled, 0 skipped** (~298 s, exit 0); `git diff --check` exit 0. Palette screenshots at 390×844 and 375×812 were inspected: panel fits, labels readable, current tier marked, zero horizontal overflow.
+
+Current test files: `tests/unit/` — `asset-manifest.test.js`, `cost-delta.test.js`, `modes-xss.test.js`, `project-file.test.js`, `spatial-analysis.test.js`; `tests/browser/` — `ao-lifecycle.test.js`, `app.test.js`, `city-visuals.test.js`, `environment.test.js`, `glb.test.js`, `mobile-controls.test.js`, `pbr.test.js`, `project-file.test.js`, `snapping.test.js`. `npm test` runs **unit tests only**; the full suite is unit + sequential browser.
 
 CI workflow `.github/workflows/ci.yml` runs syntax, unit and sequential browser tests on push/PR to `main` and manual dispatch (Node 24, `npm ci`). **No GitHub Actions result has been observed** — do not claim one.
 
@@ -104,7 +107,7 @@ CI workflow `.github/workflows/ci.yml` runs syntax, unit and sequential browser 
 | Phase | Remaining batches (execution IDs) |
 |---|---|
 | 1 residual | `P1-R1` Metadata/favicon/OG (original unbatched Phase 1 row — committed at `3735f76`) |
-| 2 | `P2-1` traffic/pedestrians · `P2-2` grid/wall snapping (implemented, uncommitted) · `P2-3` measured egress · `P2-4` project save/load JSON (implemented, uncommitted) · `P2-5` guided first-run (committed at `c3784ff`) · `P2-6` mobile control parity · `P2-7` accessibility completion |
+| 2 | `P2-1` traffic/pedestrians · `P2-2` grid/wall snapping (committed at `49282d4`) · `P2-3` measured egress · `P2-4` project save/load JSON (committed at `49282d4`) · `P2-5` guided first-run (committed at `c3784ff`) · `P2-6` mobile control parity (implemented, uncommitted) · `P2-7` accessibility completion |
 | 3 | `P3-1` shared constants · `P3-2` type pure modules · `P3-3` typed `ctx` · `P3-4` extract `city.js`/`furniture.js`/`analytics.js`/`export.js` · `P3-5` ESLint+Prettier+ADRs |
 | 4 | `P4-1` custom shader · `P4-2` WebGPU/TSL branch experiment · `P4-3` multi-floor · `P4-4` AI-assisted placement (defer) |
 | 5 | `P5-1` portfolio README · `P5-2` architecture diagram/ADRs · `P5-3` demo video · `P5-4` performance methodology · `P5-5` `ATTRIBUTION.md` · `P5-6` issue/PR workflow |
@@ -115,19 +118,20 @@ CI workflow `.github/workflows/ci.yml` runs syntax, unit and sequential browser 
 
 ---
 
-## F. P1-R1 + P2-5 COMMITTED; P2-2 + P2-4 COMPLETE (uncommitted) — NEXT EXACT BATCH: `P2-6` Mobile control parity
+## F. P1-R1, P2-5, P2-2, P2-4 COMMITTED/PUSHED; P2-6 COMPLETE (uncommitted) — NEXT EXACT BATCH: `P2-1` Real traffic/pedestrian agents
 
-**P2-4 implemented (uncommitted):**
-- `js/project-file.js` (new, pure): `FORMAT_ID = 'zkr-atelier-project'`, `CURRENT_SCHEMA_VERSION = 1`, explicit `LIMITS`, frozen empty `MIGRATIONS`, `createProjectDocument()`, deterministic `serializeProjectDocument()`, strict `validateProjectDocument()` (drops unknown properties), injectable `applyMigrationChain()` for testable migration failure handling, `migrateProjectDocument()` and safe `parseProjectFile()`.
-- `js/app.js`: `captureProjectDocument()` takes plain data from live state (canonical live time 10.5 when `timeAuto`; no non-authoritative procedural dims); `saveProjectFile()` downloads `zkr-<name>.json`; `importProjectDocumentFile()` reads/validates before any scene change, confirms destructive replacement, snapshots the current doc, calls `applyProjectDocument()`, and rolls back on failure. `exactPlacement` restores validated coordinates verbatim without legacy margin clamping. `localStorage` keeps its legacy shape.
-- `app.html`: Save JSON / Load JSON buttons, hidden file input and `aria-live` status inside the existing export modal. `js/command-palette.js`: Save/Load project JSON commands.
-- Tests: new `tests/unit/project-file.test.js` (8 tests) and `tests/browser/project-file.test.js` (4 tests). Verification: syntax 61/61, unit 37/37, browser 51/51, diff check clean. Grid visual spot check at 1440×900 and 390×844 passed.
+**P2-6 implemented (uncommitted):**
+- `js/app.js`: exposed existing `setQuality`, `setPostFX` and `qualityTiers` through `ws.ctx`; `setQuality()` now keeps `aria-selected` on the rail options accurate and `setPostFX()` keeps `aria-pressed` on the rail toggle accurate.
+- `js/command-palette.js`: four state-labelled "Rendering quality: …" commands (current tier marked `(current)`) and one "Enable/Disable realistic rendering" command, all calling the existing setters. Tier names come from `ctx.qualityTiers` — no second quality system.
+- `app.html`: initial `aria-pressed="true"` on the postFX rail button.
+- `css/workspace.css`: 44px minimum palette row height on narrow viewports; `js/command-palette.js` now restores focus to the trigger after running a command.
+- `tests/browser/mobile-controls.test.js` (new): 7 tests at 390×844, 375×812 and 1440×900, including keyboard-only operation and focus restoration. Verification: syntax 62/62, unit 37/37, focused 7/7, full browser 58/58, `git diff --check` clean. Palette screenshots at both mobile widths were inspected: panel fits, labels readable, current tier marked.
 
-**Next batch — `P2-6` Mobile control parity:** expose quality tiers and postFX toggle through the command palette at narrow viewports.
-- Likely files: `js/command-palette.js`, `js/app.js`, browser tests at 390 px.
-- Requirements: quality/postFX commands visible and functional on mobile; no horizontal overflow; existing shortcuts unchanged.
-- Verification: syntax, unit, sequential browser suite, `git diff --check`; browser assertions at 390 px.
-- Then: `P2-1` traffic → `P2-7` a11y → `P2-3` measured egress; Phase 3 after those stabilise.
+**Next batch — `P2-1` Real traffic/pedestrian agents:** bounded agent movement along existing city routes, pooled/instanced, tier-gated (disabled/reduced on `low`), no route through the Atelier parcel.
+- Likely files: `js/app.js` (city/routes/render loop), `js/city-visuals.js` (instancing patterns), possibly a new `js/city-agents.js`, tests.
+- Requirements: deterministic, bounded, no render-loop regression; benchmark with the documented warm-up/3–5 run protocol when rendering changes.
+- Verification: syntax, unit, sequential browser suite, `git diff --check`; city render/instancing tests.
+- Then: `P2-7` a11y → `P2-3` measured egress; Phase 3 after those stabilise.
 
 ---
 
@@ -141,7 +145,8 @@ CI workflow `.github/workflows/ci.yml` runs syntax, unit and sequential browser 
 - Historical HP EliteBook numbers are ~2 s smoke windows at DPR 1; **DPR 1.25/1.5 is unmeasured and must not be extrapolated**.
 - CI execution on GitHub unverified; locally verified only.
 - No lint/format/coverage; no Firefox/Safari/physical-device matrix; no full WCAG audit.
-- Welcome onboarding is committed (P2-5); grid/wall snapping is implemented but uncommitted (P2-2). Egress paths remain illustrative until P2-3.
+- Welcome onboarding (P2-5), snapping (P2-2) and project files (P2-4) are committed/pushed; P2-6 mobile palette controls are implemented but uncommitted. Egress paths remain illustrative until P2-3.
+- Mobile quality/postFX access is via the command palette; the desktop icon rail remains the primary control surface. Adaptive downgrade can still lower a tier at runtime by design.
 - Wall snap threshold is 0.5 m (two grid cells) — a deliberate product choice, not a measured ergonomic result; pixel-space projection in browser tests quantises raw pointer coordinates slightly, so assertions use grid-alignment invariants.
 - Project files (P2-4) use schema v1 with an empty migrations map: no historical exports exist, so only migration structure/current-version behavior is tested. Per-instance procedural material variation is not serialized; localStorage keeps its legacy session shape. DPR > 1 performance remains unmeasured.
 - 9 unused root PNGs remain (NEW-3); `.kilo/` is gone.
