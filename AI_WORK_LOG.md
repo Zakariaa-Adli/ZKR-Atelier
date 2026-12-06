@@ -161,3 +161,28 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Errors/blockers:** One test assertion was corrected during development (odd toggle count expected `!initial`, not `initial`); implementation was unchanged. No test weakened.
 - **Remaining risks:** Mobile access is via the command palette; desktop rail remains primary. Adaptive quality can still lower a tier at runtime as designed. DPR > 1 performance remains unmeasured.
 - **Next action:** User-authorized commit of P2-6 (currently uncommitted); next roadmap item is `P2-1` Real traffic/pedestrian agents, subject to user prioritization.
+
+---
+
+## 2026-12-06 — Entry 9: P2-1 Real traffic & pedestrian agents
+
+- **Integration note:** P2-6 was reviewed, committed as `4598f365285344fc0a0c61dc45b2745e8a4e1657` (`Complete P2-6 mobile control parity`) and pushed normally to `origin/main`. Focused 7/7, syntax 62/62, unit 37/37, full browser 58/58, diff check clean. P2-6 review added 44px palette rows and focus restoration after command execution.
+- **Objective (P2-1):** Replace the deliberately still city with bounded, deterministic, instanced vehicle and pedestrian movement that respects quality tiers and never crosses the Atelier parcel.
+- **Files changed/created:** `js/city-agents.js` (new pure route/data module), `js/app.js`, `tests/unit/city-agents.test.js` (new), `tests/browser/city-agents.test.js` (new), `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
+- **What changed:**
+  - `js/city-agents.js`: closed routes following the neighbourhood street lanes, district primary cross lanes, the real park cross paths (`z=24`, `x=-4`), and the west neighbourhood sidewalk (`x=7.4`); shared `ATELIER_PARCEL`/`ATELIER_WALK` bounds; `pointInParcel()`, exact Liang–Barsky `segmentIntersectsBox()`/`routeIntersectsParcel()`; allocation-free indexed `routePointAt()` with invalid-phase guard; deterministic phases/speeds; tier counts (ultra 14/20, high 10/14, medium 6/8, low 0/0).
+  - `js/app.js`: `addAtelierParcel()` now uses the shared parcel/walk constants; one `cityAgents` system creates two `InstancedMesh`es with shared geometry/material and per-instance colours; `setQuality()` scales counts; `tick()` updates matrices with reusable `Object3D`/sample objects only when the city is visible; orientation is eased per agent so park path turnarounds do not snap; `beforeunload` disposal is idempotent; debug hook exposes the system, routes and controls for audit.
+  - Tests: 4 unit tests (route/parcel exclusion, determinism, tier counts, phase/speed bounds) and 4 browser tests (initialization, movement/parcel safety, quality transitions, idempotent disposal).
+- **Tests executed & exact results:**
+  - `npm run check:syntax` → **65 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **44 passed, 0 failed** (exit 0, after audit hardening).
+  - `node --test --test-concurrency=1 tests/browser/city-agents.test.js` → **4 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **62 passed, 0 failed, 0 cancelled, 0 skipped** (~288 s, exit 0, post-audit final run).
+  - `git diff --check` → exit 0.
+  - Screenshots of the city view at 1440×900 and 390×844 inspected: agents are present on roads; no visual conflict with the Atelier parcel.
+- **Independent audit findings & fixes:** (1) 0.5 m route sampling could miss short chords through a parcel corner — replaced with exact Liang–Barsky `segmentIntersectsBox()` (unit test proves the old method missed a corner crossing). (2) Two pedestrian routes ran on park grass / district road lanes instead of real paths — replaced with the actual park cross paths and west neighbourhood sidewalk. (3) `routePointAt()` used a `for-of` iterator in the hot path and accepted non-finite phases — changed to an indexed loop with a finite-phase fallback. (4) Out-and-back park paths could snap orientation at the endpoint — per-agent eased orientation in `app.js`. Debug hook now exposes `controls` for camera diagnostics.
+- **Benchmark (headless SwiftShader, not hardware GPU):** AMD Ryzen 5 PRO 5650U, Windows 10.0.26200, Chrome 158.0.8127.37, 1440×900, DPR 1, fixed camera/time, 60-frame warm-up, three 5s windows, `renderer.info.autoReset=false` + reset per window. High tier: agents enabled median **60.2 FPS**, median frame **16.7 ms**, p95 **16.8 ms**, ~1448 calls/frame and ~47,027 tris/frame; agents disabled median **60.2 FPS**, 16.7/16.8 ms, ~1444 calls/frame and ~46,115 tris/frame. Medium enabled and low disabled also measured at 60.2 FPS. FPS is vsync-capped, so no frame-rate delta is resolvable; the agent cost is ~4 draw calls and ~912 triangles per frame. Not a physical-GPU benchmark.
+- **Visual audit:** screenshots inspected at 1440×900 (normal city, wide city, close-up neighbourhood street, park cross paths, Atelier surroundings) and 390×844 / 375×812 (normal city). Vehicles and pedestrians are visible and coherent; no agent enters the Atelier parcel or overlaps buildings; park pedestrians follow the cross paths. Pedestrians remain stylized cylinders without limb detail — acceptable for the maquette style.
+- **Errors/blockers:** Two development-time defects found and fixed: an out-of-scope variable in `routePointAt()` and an over-strict test expecting a fixed initial tier after adaptive downgrade. No test weakened.
+- **Remaining risks:** Agent sizes/counts were tuned for legibility at city scale; no hardware-GPU benchmark was obtained. `low` disables agents entirely; adaptive downgrade can still reduce counts indirectly.
+- **Next action:** User-authorized review/commit of P2-1; next roadmap item is `P2-7` Accessibility completion, then `P2-3` measured egress paths.

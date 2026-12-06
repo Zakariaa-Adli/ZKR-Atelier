@@ -21,6 +21,7 @@ import { facadeKindFor, drawFacadeBase, facadeMaterialFor, buildInstancedGreener
 import { createAssetManifest } from './asset-manifest.js';
 import { FORMAT_ID, CURRENT_SCHEMA_VERSION, LIMITS, createProjectDocument, serializeProjectDocument, parseProjectFile } from './project-file.js';
 import { downloadText } from './report.js';
+import { ATELIER_PARCEL, ATELIER_WALK, ROUTES, AGENT_COUNTS, routePointAt, pointInParcel, routeIntersectsParcel, initialPhase, agentSpeed } from './city-agents.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -179,6 +180,7 @@ function applyLanguage(lang, opts = {}) {
 // overlay, the measure tool and the report.
 
 // ========== STATE ==========
+let cityAgents = null; // created once after city geometry is built
 const state = {
   view: 'perspective',
   environmentStatus: 'pending',
@@ -482,6 +484,7 @@ function setQuality(tier, opts = {}) {
   environment?.setQuality?.(tier);
   pbr?.setQuality?.(tier);
   glb?.setQuality?.(tier);
+  cityAgents?.setQuality?.(tier);
   if (!opts.silent) showToast(`Rendering quality: ${tier[0].toUpperCase()}${tier.slice(1)}`, 'fa-gauge-high');
 }
 
@@ -1692,15 +1695,16 @@ function makeDistrictBuilding(district, index, spec) {
 
 function addAtelierParcel() {
   // The Atelier occupies a Canal Quarter parcel, connected to the district road by a pedestrian datum path.
-  const x = -21.5, z = 35.2;
-  const parcel = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 7.8), new THREE.MeshStandardMaterial({ color: 0xD8D0BF, roughness: 0.96 }));
+  // Bounds are shared with the agent exclusion test in js/city-agents.js.
+  const x = ATELIER_PARCEL.x, z = ATELIER_PARCEL.z;
+  const parcel = new THREE.Mesh(new THREE.PlaneGeometry(ATELIER_PARCEL.width, ATELIER_PARCEL.depth), new THREE.MeshStandardMaterial({ color: 0xD8D0BF, roughness: 0.96 }));
   parcel.rotation.x = -Math.PI / 2;
   parcel.position.set(x, -0.014, z);
   parcel.receiveShadow = true;
   zkrCityGroup.add(parcel);
-  const walk = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 5.8), new THREE.MeshStandardMaterial({ color: 0xB9B1A0, roughness: 0.94 }));
+  const walk = new THREE.Mesh(new THREE.PlaneGeometry(ATELIER_WALK.width, ATELIER_WALK.depth), new THREE.MeshStandardMaterial({ color: 0xB9B1A0, roughness: 0.94 }));
   walk.rotation.x = -Math.PI / 2;
-  walk.position.set(x, -0.01, 30.8);
+  walk.position.set(ATELIER_WALK.x, -0.01, ATELIER_WALK.z);
   zkrCityGroup.add(walk);
   // Building family changed from the default 'office' (flat parapet roof,
   // dark glass-tower blue) to 'hospitality' — this is a real geometry
@@ -2101,6 +2105,128 @@ createBuildPlot('PLOT / 07', 48, 18);
 muteContextPalette(cityGroup, 0.3);
 updateCityInterface();
 renderCityDistricts();
+
+// ========== BOUNDED CITY AGENTS (P2-1) ==========
+// Two InstancedMeshes, one shared geometry/material pair each, deterministic
+// phases and fixed routes. The update path writes matrices into reusable
+// buffers — no vectors, arrays, DOM work or raycasting per frame.
+function initCityAgents() {
+  const group = new THREE.Group();
+  group.name = 'cityAgents';
+  cityGroup.add(group);
+
+  const maxVehicles = Math.max(...Object.values(AGENT_COUNTS).map(c => c.vehicles));
+  const maxPedestrians = Math.max(...Object.values(AGENT_COUNTS).map(c => c.pedestrians));
+  const vehicleGeo = new THREE.BoxGeometry(1.1, 0.75, 2.6);
+  const vehicleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, metalness: 0.05 });
+  const pedestrianGeo = new THREE.CylinderGeometry(0.2, 0.24, 1.9, 6);
+  const pedestrianMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
+  const vehicles = new THREE.InstancedMesh(vehicleGeo, vehicleMat, maxVehicles);
+  const pedestrians = new THREE.InstancedMesh(pedestrianGeo, pedestrianMat, maxPedestrians);
+  vehicles.name = 'cityTrafficAgents';
+  pedestrians.name = 'cityPedestrianAgents';
+  vehicles.frustumCulled = false;
+  pedestrians.frustumCulled = false;
+  vehicles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  pedestrians.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  group.add(vehicles, pedestrians);
+
+  const palette = [0xC85A32, 0xB9A88C, 0x6E7F84, 0xA98A5E];
+  for (let i = 0; i < maxVehicles; i++) vehicles.setColorAt(i, new THREE.Color(palette[i % palette.length]));
+  for (let i = 0; i < maxPedestrians; i++) pedestrians.setColorAt(i, new THREE.Color([0x4C5B4A, 0x8A6A52, 0xB08463, 0x5F6B74][i % 4]));
+  vehicles.instanceColor.needsUpdate = true;
+  pedestrians.instanceColor.needsUpdate = true;
+
+  const vehicleRoutes = ROUTES.filter(r => r.kind === 'vehicle');
+  const pedestrianRoutes = ROUTES.filter(r => r.kind === 'pedestrian');
+  const phaseV = new Float32Array(maxVehicles), phaseP = new Float32Array(maxPedestrians);
+  const speedV = new Float32Array(maxVehicles), speedP = new Float32Array(maxPedestrians);
+  // NaN initially means "no orientation yet"; the first update seeds it.
+  const angleV = new Float32Array(maxVehicles).fill(NaN), angleP = new Float32Array(maxPedestrians).fill(NaN);
+  const routeV = new Array(maxVehicles), routeP = new Array(maxPedestrians);
+  for (let i = 0; i < maxVehicles; i++) {
+    phaseV[i] = initialPhase(i, maxVehicles);
+    speedV[i] = agentSpeed(i, 'vehicle');
+    routeV[i] = vehicleRoutes[i % vehicleRoutes.length];
+  }
+  for (let i = 0; i < maxPedestrians; i++) {
+    phaseP[i] = initialPhase(i, maxPedestrians);
+    speedP[i] = agentSpeed(i, 'pedestrian');
+    routeP[i] = pedestrianRoutes[i % pedestrianRoutes.length];
+  }
+
+  const dummy = new THREE.Object3D();
+  const sample = { x: 0, z: 0, dx: 0, dz: 0 };
+  let counts = { vehicles: 0, pedestrians: 0 };
+  let disposed = false;
+
+  function setQuality(tier) {
+    if (disposed) return;
+    counts = AGENT_COUNTS[tier] || AGENT_COUNTS.low;
+    vehicles.count = counts.vehicles;
+    pedestrians.count = counts.pedestrians;
+    vehicles.visible = counts.vehicles > 0;
+    pedestrians.visible = counts.pedestrians > 0;
+  }
+
+  function update(dt) {
+    if (disposed || !group.visible) return;
+    if (counts.vehicles) {
+      for (let i = 0; i < counts.vehicles; i++) {
+        phaseV[i] = (phaseV[i] + dt * speedV[i]) % 1;
+        routePointAt(routeV[i], phaseV[i], sample);
+        const target = Math.atan2(sample.dx, sample.dz);
+        if (!Number.isFinite(angleV[i])) angleV[i] = target;
+        else {
+          const diff = ((target - angleV[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          angleV[i] += diff * Math.min(1, dt * 8); // ease through corners / turnarounds
+        }
+        dummy.position.set(sample.x, 0.35, sample.z);
+        dummy.rotation.y = angleV[i];
+        dummy.updateMatrix();
+        vehicles.setMatrixAt(i, dummy.matrix);
+      }
+      vehicles.instanceMatrix.needsUpdate = true;
+    }
+    if (counts.pedestrians) {
+      for (let i = 0; i < counts.pedestrians; i++) {
+        phaseP[i] = (phaseP[i] + dt * speedP[i]) % 1;
+        routePointAt(routeP[i], phaseP[i], sample);
+        const target = Math.atan2(sample.dx, sample.dz);
+        if (!Number.isFinite(angleP[i])) angleP[i] = target;
+        else {
+          const diff = ((target - angleP[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          angleP[i] += diff * Math.min(1, dt * 8);
+        }
+        dummy.position.set(sample.x, 0.65, sample.z);
+        dummy.rotation.y = angleP[i];
+        dummy.updateMatrix();
+        pedestrians.setMatrixAt(i, dummy.matrix);
+      }
+      pedestrians.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    cityGroup.remove(group);
+    vehicleGeo.dispose();
+    vehicleMat.dispose();
+    pedestrianGeo.dispose();
+    pedestrianMat.dispose();
+    counts = { vehicles: 0, pedestrians: 0 };
+  }
+
+  // Seed matrices so instances are visible before the first tick.
+  setQuality(state.quality);
+  update(0);
+  return {
+    group, vehicles, pedestrians, setQuality, update, dispose,
+    getStats: () => ({ ...counts, disposed, parcel: { ...ATELIER_PARCEL }, walk: { ...ATELIER_WALK } }),
+  };
+}
+cityAgents = initCityAgents();
 
 // ========== FURNITURE FACTORIES ==========
 // ========== FURNITURE VISUAL KIT ==========
@@ -4982,6 +5108,7 @@ function tick(now) {
     lamps.forEach((l) => {
       l.userData.glowMat.emissiveIntensity = night ? 1.4 : 0.22;
     });
+    cityAgents?.update(dt);
     if (citySelectionHelper && citySelectionAnchor && state.selectedCityEntity) {
       // Cheap follow for a moving selection (e.g. a walking pedestrian): translate the
       // marker by how far the mesh has moved since selection, instead of rebuilding it.
@@ -5847,6 +5974,7 @@ window.addEventListener('beforeunload', () => {
   composer.dispose();
 });
 window.addEventListener('beforeunload', () => disposeCityVisuals());
+window.addEventListener('beforeunload', () => cityAgents?.dispose());
 
 // Batch 4: thin manifest over the existing loader singletons. It centralises
 // paths, deduplicates on-demand requests and reports state; it never replaces
@@ -5886,7 +6014,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, routeIntersectsParcel, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {

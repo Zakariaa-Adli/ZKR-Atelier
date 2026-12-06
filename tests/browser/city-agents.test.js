@@ -1,0 +1,145 @@
+import fs from 'node:fs';
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { startServer } from './helpers/server.js';
+
+const CHROME = process.env.CHROME_PATH
+  || ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
+let server, browser;
+
+before(async () => {
+  server = await startServer();
+  browser = await chromium.launch({
+    executablePath: CHROME,
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'],
+  });
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+async function withAgents(fn) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.addInitScript(() => {
+    try { localStorage.setItem('zkr-atelier-welcome-seen-v1', '1'); } catch (e) {}
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  await page.route('https://fonts.googleapis.com/**', route => route.abort());
+  await page.route('https://fonts.gstatic.com/**', route => route.abort());
+  await page.goto(`${server.url}/app.html?debug&view=city`);
+  await page.waitForFunction(() => !!window.__zkr?.cityAgents);
+  try {
+    await fn({ page, errors });
+  } finally {
+    await context.close();
+  }
+}
+
+const readPositions = (page) => page.evaluate(() => {
+  const zk = window.__zkr;
+  const out = [];
+  for (const [name, key] of [['cityTrafficAgents', 'vehicles'], ['cityPedestrianAgents', 'pedestrians']]) {
+    const mesh = zk.cityAgents[key];
+    const m = new zk.THREE.Matrix4();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      const x = m.elements[12], z = m.elements[14];
+      out.push({ name, x, z, inParcel: zk.pointInParcel(x, z, 0.5) });
+    }
+  }
+  return out;
+});
+
+test('agents initialize as two instanced meshes with tier-appropriate counts', async () => {
+  await withAgents(async ({ page, errors }) => {
+    const info = await page.evaluate(() => {
+      const zk = window.__zkr;
+      return {
+        name: zk.cityAgents.group.name,
+        vehiclesName: zk.cityAgents.vehicles.name,
+        pedestriansName: zk.cityAgents.pedestrians.name,
+        vehicleInstanced: zk.cityAgents.vehicles.isInstancedMesh,
+        pedestrianInstanced: zk.cityAgents.pedestrians.isInstancedMesh,
+        stats: zk.cityAgents.getStats(),
+        quality: zk.state.quality,
+        expected: zk.cityAgentCounts[zk.state.quality],
+        sceneGroups: zk.scene.getObjectsByProperty('name', 'cityAgents').length,
+        routesAvoidParcel: zk.cityAgentRoutes.every(r => !zk.routeIntersectsParcel(r, 0.5)),
+      };
+    });
+    assert.equal(info.name, 'cityAgents');
+    assert.equal(info.vehiclesName, 'cityTrafficAgents');
+    assert.equal(info.pedestriansName, 'cityPedestrianAgents');
+    assert.equal(info.vehicleInstanced, true);
+    assert.equal(info.pedestrianInstanced, true);
+    assert.equal(info.sceneGroups, 1);
+    assert.equal(info.routesAvoidParcel, true);
+    assert.equal(info.stats.vehicles, info.expected.vehicles, 'counts must match the active quality tier');
+    assert.equal(info.stats.pedestrians, info.expected.pedestrians);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('agents move along routes and never enter the Atelier parcel', async () => {
+  await withAgents(async ({ page, errors }) => {
+    const before = await readPositions(page);
+    assert.ok(before.length > 0);
+    assert.equal(before.some(p => p.inParcel), false);
+    await page.waitForTimeout(600);
+    const after = await readPositions(page);
+    assert.equal(after.some(p => p.inParcel), false);
+    const moved = before.some((p, i) => Math.hypot(after[i].x - p.x, after[i].z - p.z) > 0.01);
+    assert.equal(moved, true, 'agents should move between samples');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('quality changes scale counts without duplicating meshes or leaking resources', async () => {
+  await withAgents(async ({ page, errors }) => {
+    const read = () => page.evaluate(() => ({
+      stats: window.__zkr.cityAgents.getStats(),
+      groups: window.__zkr.scene.getObjectsByProperty('name', 'cityAgents').length,
+      geometries: window.__zkr.renderer.info.memory.geometries,
+    }));
+    const levels = {};
+    for (const tier of ['low', 'medium', 'ultra', 'high', 'low', 'high']) {
+      await page.evaluate(t => window.__zkr.ws.ctx.setQuality(t), tier);
+      levels[tier] = await read();
+    }
+    assert.deepEqual([levels.low.stats.vehicles, levels.low.stats.pedestrians], [0, 0]);
+    assert.ok(levels.medium.stats.vehicles > 0);
+    assert.ok(levels.ultra.stats.vehicles > levels.high.stats.vehicles);
+    for (const tier of Object.keys(levels)) assert.equal(levels[tier].groups, 1);
+    assert.equal(levels.high.geometries, levels.low.geometries, 'quality changes must not allocate geometries');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('disposal is idempotent, removes the group and stops updates', async () => {
+  await withAgents(async ({ page, errors }) => {
+    const result = await page.evaluate(async () => {
+      const zk = window.__zkr;
+      const first = zk.cityAgents.getStats();
+      zk.cityAgents.dispose();
+      zk.cityAgents.update(1);
+      zk.cityAgents.dispose();
+      return {
+        first,
+        after: zk.cityAgents.getStats(),
+        groups: zk.scene.getObjectsByProperty('name', 'cityAgents').length,
+        parent: zk.cityAgents.group.parent,
+      };
+    });
+    assert.equal(result.first.disposed, false);
+    assert.equal(result.after.disposed, true);
+    assert.equal(result.groups, 0);
+    assert.equal(result.parent, null);
+    assert.deepEqual(errors, []);
+  });
+});

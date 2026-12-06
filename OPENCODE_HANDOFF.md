@@ -5,9 +5,9 @@
 **Repository:** https://github.com/Zakariaa-Adli/ZKR-Atelier
 **Live demo:** https://zkr-atelier.vercel.app
 **Branch:** `main`
-**HEAD:** `49282d412bdc413afd34245149d0b48757b8ce13` — `Complete P2-2 snapping and P2-4 project persistence` (pushed to `origin/main`)
-**Parent:** `c3784ffadba24c9a5a85d31cb6a9f05accba3929`
-**Commit status:** P1-R1, P2-5, P2-2 and P2-4 are committed and pushed. **P2-6 is implemented but uncommitted**. Working tree: `M AI_WORK_LOG.md`, `M OPENCODE_HANDOFF.md`, `M app.html`, `M js/app.js`, `M js/command-palette.js`, `M ZKR_ATELIER_COMPLETE_ROADMAP.md`; untracked `tests/browser/mobile-controls.test.js` and `OPENCODE_MIGRATION_HANDOFF.md` (preserved). Nothing is staged. P2-6 was not pushed.
+**HEAD:** `4598f365285344fc0a0c61dc45b2745e8a4e1657` — `Complete P2-6 mobile control parity` (pushed to `origin/main`)
+**Parent:** `49282d412bdc413afd34245149d0b48757b8ce13`
+**Commit status:** P1-R1, P2-5, P2-2, P2-4 and P2-6 are committed and pushed. **P2-1 is implemented but uncommitted**. Working tree includes `M AI_WORK_LOG.md`, `M OPENCODE_HANDOFF.md`, `M ZKR_ATELIER_COMPLETE_ROADMAP.md`, `M js/app.js`, plus new `js/city-agents.js`, `tests/unit/city-agents.test.js`, `tests/browser/city-agents.test.js`; `OPENCODE_MIGRATION_HANDOFF.md` remains untracked and preserved. Nothing is staged. P2-1 was not pushed.
 
 The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository root. This handoff summarises current state and the **exact next batch**; read both before acting.
 
@@ -16,10 +16,11 @@ The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository roo
 ## A. Current Git state (verified this session)
 
 - `git branch --show-current` → `main`
-- `git rev-parse HEAD` → `49282d412bdc413afd34245149d0b48757b8ce13`
-- `git rev-parse HEAD^` → `c3784ffadba24c9a5a85d31cb6a9f05accba3929`
-- `git status --short` → `M AI_WORK_LOG.md`, `M OPENCODE_HANDOFF.md`, `M app.html`, `M js/app.js`, `M js/command-palette.js`, `M ZKR_ATELIER_COMPLETE_ROADMAP.md`, `?? tests/browser/mobile-controls.test.js`, `?? OPENCODE_MIGRATION_HANDOFF.md`
+- `git rev-parse HEAD` → `4598f365285344fc0a0c61dc45b2745e8a4e1657`
+- `git rev-parse HEAD^` → `49282d412bdc413afd34245149d0b48757b8ce13`
+- `git status --short` → P2-1 modifications/new files listed above (exact list verified in Section A)
 - Recent history:
+  - `4598f36` Complete P2-6 mobile control parity (pushed)
   - `49282d4` Complete P2-2 snapping and P2-4 project persistence (pushed)
   - `c3784ff` Implement accessible persistent first-run onboarding
   - `3735f76` Complete P1-R1 metadata and documentation corrections
@@ -30,7 +31,7 @@ The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository roo
   - `7a86da0` Complete Phase 1 Batch 1: HDRI and image-based lighting
   - `8481e13` Complete Phase 0: stability, testing, CI and accessibility
 - **The untracked `OPENCODE_MIGRATION_HANDOFF.md` is a historical migration artifact. Do not stage, delete or modify it without explicit authorization.**
-- **Integration commit `49282d4` was pushed normally to `origin/main`; P2-6 was not pushed. No force push, reset, clean, stash, checkout, rebase or config change occurred.**
+- **Integration commits `49282d4` and `4598f36` were pushed normally to `origin/main`; P2-1 was not pushed. No force push, reset, clean, stash, checkout, rebase or config change occurred.**
 
 Environment (historical, preserved): HP EliteBook 845 G8, AMD Ryzen 5 PRO 5650U, 16 GB RAM, AMD Radeon(TM) Graphics (driver 31.0.21924.61); Windows; Node v24.21.0; npm 11.19.0; Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe`.
 
@@ -94,7 +95,9 @@ P2-2 verification in the working tree: `npm run check:syntax` **58 files, 0 fail
 
 P2-2/P2-4 integration verification (committed/pushed at `49282d4`): syntax 61/61, unit 37/37, focused snapping 5/5, focused project-file 4/4, full browser 51/51, `git diff --check` exit 0. Grid visual spot check at 1440×900 and 390×844 showed the 0.25 m grid visible and contained with no page overflow.
 
-P2-6 verification in the working tree: `npm run check:syntax` **62 files, 0 failed** (exit 0); `npm run test:unit` **37 passed, 0 failed** (exit 0); focused `node --test --test-concurrency=1 tests/browser/mobile-controls.test.js` **7 passed, 0 failed** (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` **58 passed, 0 failed, 0 cancelled, 0 skipped** (~298 s, exit 0); `git diff --check` exit 0. Palette screenshots at 390×844 and 375×812 were inspected: panel fits, labels readable, current tier marked, zero horizontal overflow.
+P2-6 verification (committed/pushed at `4598f36`): syntax 62/62, unit 37/37, focused mobile 7/7, full browser 58/58, `git diff --check` exit 0. Palette screenshots at 390×844 and 375×812 were inspected: panel fits, labels readable, current tier marked, zero horizontal overflow.
+
+P2-1 verification after independent audit/hardening: `npm run check:syntax` **65 files, 0 failed** (exit 0); `npm run test:unit` **44 passed, 0 failed** (exit 0); focused `node --test --test-concurrency=1 tests/browser/city-agents.test.js` **4 passed, 0 failed** (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` **62 passed, 0 failed, 0 cancelled, 0 skipped** (~288 s, exit 0); `git diff --check` exit 0. Audit fixes: exact Liang–Barsky segment/expanded-rectangle exclusion replaced 0.5 m sampling; pedestrian routes moved to real park cross paths and west sidewalk; indexed/invalid-safe `routePointAt()`; eased orientation at turnarounds. Screenshots inspected at 1440×900 (normal, wide, street close-up, park paths, Atelier surroundings) and 390×844 / 375×812 (normal). Benchmark with `renderer.info.autoReset=false` and fixed time/camera: high agents-on/off both median 60.2 FPS (vsync-capped), median 16.7 ms / p95 16.8 ms; ~1448 vs ~1444 calls/frame and ~47,027 vs ~46,115 tris/frame. Performance evidence remains PARTIAL (headless SwiftShader, no physical-GPU benchmark).
 
 Current test files: `tests/unit/` — `asset-manifest.test.js`, `cost-delta.test.js`, `modes-xss.test.js`, `project-file.test.js`, `spatial-analysis.test.js`; `tests/browser/` — `ao-lifecycle.test.js`, `app.test.js`, `city-visuals.test.js`, `environment.test.js`, `glb.test.js`, `mobile-controls.test.js`, `pbr.test.js`, `project-file.test.js`, `snapping.test.js`. `npm test` runs **unit tests only**; the full suite is unit + sequential browser.
 
@@ -107,7 +110,7 @@ CI workflow `.github/workflows/ci.yml` runs syntax, unit and sequential browser 
 | Phase | Remaining batches (execution IDs) |
 |---|---|
 | 1 residual | `P1-R1` Metadata/favicon/OG (original unbatched Phase 1 row — committed at `3735f76`) |
-| 2 | `P2-1` traffic/pedestrians · `P2-2` grid/wall snapping (committed at `49282d4`) · `P2-3` measured egress · `P2-4` project save/load JSON (committed at `49282d4`) · `P2-5` guided first-run (committed at `c3784ff`) · `P2-6` mobile control parity (implemented, uncommitted) · `P2-7` accessibility completion |
+| 2 | `P2-1` traffic/pedestrians (implemented, uncommitted) · `P2-2` grid/wall snapping (committed at `49282d4`) · `P2-3` measured egress · `P2-4` project save/load JSON (committed at `49282d4`) · `P2-5` guided first-run (committed at `c3784ff`) · `P2-6` mobile control parity (committed at `4598f36`) · `P2-7` accessibility completion |
 | 3 | `P3-1` shared constants · `P3-2` type pure modules · `P3-3` typed `ctx` · `P3-4` extract `city.js`/`furniture.js`/`analytics.js`/`export.js` · `P3-5` ESLint+Prettier+ADRs |
 | 4 | `P4-1` custom shader · `P4-2` WebGPU/TSL branch experiment · `P4-3` multi-floor · `P4-4` AI-assisted placement (defer) |
 | 5 | `P5-1` portfolio README · `P5-2` architecture diagram/ADRs · `P5-3` demo video · `P5-4` performance methodology · `P5-5` `ATTRIBUTION.md` · `P5-6` issue/PR workflow |
@@ -118,20 +121,17 @@ CI workflow `.github/workflows/ci.yml` runs syntax, unit and sequential browser 
 
 ---
 
-## F. P1-R1, P2-5, P2-2, P2-4 COMMITTED/PUSHED; P2-6 COMPLETE (uncommitted) — NEXT EXACT BATCH: `P2-1` Real traffic/pedestrian agents
+## F. P1-R1, P2-5, P2-2, P2-4, P2-6 COMMITTED/PUSHED; P2-1 COMPLETE (uncommitted) — NEXT EXACT BATCH: `P2-7` Accessibility completion
 
-**P2-6 implemented (uncommitted):**
-- `js/app.js`: exposed existing `setQuality`, `setPostFX` and `qualityTiers` through `ws.ctx`; `setQuality()` now keeps `aria-selected` on the rail options accurate and `setPostFX()` keeps `aria-pressed` on the rail toggle accurate.
-- `js/command-palette.js`: four state-labelled "Rendering quality: …" commands (current tier marked `(current)`) and one "Enable/Disable realistic rendering" command, all calling the existing setters. Tier names come from `ctx.qualityTiers` — no second quality system.
-- `app.html`: initial `aria-pressed="true"` on the postFX rail button.
-- `css/workspace.css`: 44px minimum palette row height on narrow viewports; `js/command-palette.js` now restores focus to the trigger after running a command.
-- `tests/browser/mobile-controls.test.js` (new): 7 tests at 390×844, 375×812 and 1440×900, including keyboard-only operation and focus restoration. Verification: syntax 62/62, unit 37/37, focused 7/7, full browser 58/58, `git diff --check` clean. Palette screenshots at both mobile widths were inspected: panel fits, labels readable, current tier marked.
+**P2-1 implemented (uncommitted):**
+- `js/city-agents.js` (new, pure): shared `ATELIER_PARCEL`/`ATELIER_WALK` bounds, six closed routes on real street lanes, park cross paths and west sidewalk, exact `segmentIntersectsBox()`/`routeIntersectsParcel()` (Liang–Barsky, 0.5 m margin), indexed invalid-safe `routePointAt()`, deterministic phases/speeds and tier counts (ultra 14/20, high 10/14, medium 6/8, low 0/0).
+- `js/app.js`: `addAtelierParcel()` uses the shared bounds; one `cityAgents` system creates two `InstancedMesh`es with shared geometry/materials and per-instance colours; `setQuality()` scales counts; `tick()` updates matrices with reusable objects only when the city is visible; `beforeunload` disposal is idempotent.
+- Tests: `tests/unit/city-agents.test.js` (4) and `tests/browser/city-agents.test.js` (4). Verification: syntax 65/65, unit 41/41, focused 4/4, full browser 62/62, `git diff --check` clean. City screenshots at 1440×900 and 390×844 were inspected.
+- Benchmark (headless SwiftShader, fixed camera/time, autoReset disabled): high agents-on/off both median 60.2 FPS (vsync-capped), median 16.7 ms, p95 16.8 ms; ~1448 vs ~1444 calls/frame, ~47,027 vs ~46,115 tris/frame. Physical-GPU benchmark not obtained — PARTIAL.
 
-**Next batch — `P2-1` Real traffic/pedestrian agents:** bounded agent movement along existing city routes, pooled/instanced, tier-gated (disabled/reduced on `low`), no route through the Atelier parcel.
-- Likely files: `js/app.js` (city/routes/render loop), `js/city-visuals.js` (instancing patterns), possibly a new `js/city-agents.js`, tests.
-- Requirements: deterministic, bounded, no render-loop regression; benchmark with the documented warm-up/3–5 run protocol when rendering changes.
-- Verification: syntax, unit, sequential browser suite, `git diff --check`; city render/instancing tests.
-- Then: `P2-7` a11y → `P2-3` measured egress; Phase 3 after those stabilise.
+**Next batch — `P2-7` Accessibility completion:** full WCAG-oriented audit/fixes beyond P2-5 basics (dropdown keyboard semantics, dialog roles, small labels, RTL), without changing rendering or workflows.
+- Verification: syntax, unit, sequential browser suite, `git diff --check`; keyboard/axe-style browser assertions.
+- Then: `P2-3` measured egress paths; Phase 3 after those stabilise.
 
 ---
 
