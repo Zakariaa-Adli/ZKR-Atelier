@@ -77,7 +77,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | Phase | Batch (execution ID) | Name | Complexity | Status |
 |---|---|---|---|---|
 | 1 | P1-R1 | Metadata / favicon / Open Graph / canonical / theme-color | Small | Committed at `3735f76`; original Phase 1 row, numbered here for execution |
-| 2 | P2-1 | Real traffic & pedestrian agents | Medium–Large | Committed at `cc8aeb5`; audited/hardened. All six routes verified to avoid Atelier parcel + walk with 0.5 m margin; no vehicle-through-Atelier defect in current implementation |
+| 2 | P2-1 | Real traffic & pedestrian agents | Medium–Large | Committed at `cc8aeb5`; follow-up vehicle/Atelier correction uncommitted in working tree. Added footprint-aware validation and a safe canal-road vehicle route; Atelier position/city map unchanged |
 | 2 | P2-2 | Grid + wall snapping | Medium | Implemented in working tree (uncommitted); 0.25 m grid + wall snapping reuse validated placement path |
 | 2 | P2-3 | Measured egress paths | Large | Not implemented; current status is seat-count comparison, paths illustrative |
 | 2 | P2-4 | Project save/load files (JSON) | Medium | Implemented in working tree (uncommitted); versioned schema, atomic import, migration structure, validation |

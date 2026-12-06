@@ -71,6 +71,9 @@ test('agents initialize as two instanced meshes with tier-appropriate counts', a
         expected: zk.cityAgentCounts[zk.state.quality],
         sceneGroups: zk.scene.getObjectsByProperty('name', 'cityAgents').length,
         routesAvoidParcel: zk.cityAgentRoutes.every(r => !zk.routeIntersectsParcel(r, 0.5)),
+        vehicleRoutesAvoidAtelier: zk.cityAgentRoutes.filter(r => r.kind === 'vehicle')
+          .every(r => !zk.routeIntersectsAtelierWithFootprint(r, 0.5)),
+        atelierBuilding: zk.atelierBuilding,
       };
     });
     assert.equal(info.name, 'cityAgents');
@@ -80,6 +83,9 @@ test('agents initialize as two instanced meshes with tier-appropriate counts', a
     assert.equal(info.pedestrianInstanced, true);
     assert.equal(info.sceneGroups, 1);
     assert.equal(info.routesAvoidParcel, true);
+    assert.equal(info.vehicleRoutesAvoidAtelier, true, 'vehicle routes must clear the rendered Atelier with footprint + margin');
+    assert.equal(info.atelierBuilding.x, -21.5);
+    assert.equal(info.atelierBuilding.width, 6.7);
     assert.equal(info.stats.vehicles, info.expected.vehicles, 'counts must match the active quality tier');
     assert.equal(info.stats.pedestrians, info.expected.pedestrians);
     assert.deepEqual(errors, []);

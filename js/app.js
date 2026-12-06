@@ -21,7 +21,7 @@ import { facadeKindFor, drawFacadeBase, facadeMaterialFor, buildInstancedGreener
 import { createAssetManifest } from './asset-manifest.js';
 import { FORMAT_ID, CURRENT_SCHEMA_VERSION, LIMITS, createProjectDocument, serializeProjectDocument, parseProjectFile } from './project-file.js';
 import { downloadText } from './report.js';
-import { ATELIER_PARCEL, ATELIER_WALK, ROUTES, AGENT_COUNTS, routePointAt, pointInParcel, routeIntersectsParcel, initialPhase, agentSpeed } from './city-agents.js';
+import { ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, ROUTES, AGENT_COUNTS, routePointAt, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, initialPhase, agentSpeed } from './city-agents.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -1717,8 +1717,8 @@ function addAtelierParcel() {
   // warm-material architecture a restaurant should read as, matching the
   // reference's building character instead of the generic glass-office
   // look the Atelier had before.
-  const atelier = makeBuilding(6.7, 5.3, 5.5, 0xC9A876, 0.56, 'hospitality');
-  atelier.position.set(x, 0, z);
+  const atelier = makeBuilding(ATELIER_BUILDING.width, 5.3, ATELIER_BUILDING.depth, 0xC9A876, 0.56, 'hospitality');
+  atelier.position.set(ATELIER_BUILDING.x, 0, ATELIER_BUILDING.z);
   zkrCityGroup.add(atelier);
   const datum = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.16), new THREE.MeshStandardMaterial({ color: 0xC85A32, roughness: 0.7, metalness: 0.08 }));
   datum.position.set(x, 2.0, z + 2.82);
@@ -6051,7 +6051,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, routeIntersectsParcel, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, atelierBuilding: ATELIER_BUILDING, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {

@@ -5,9 +5,9 @@
 **Repository:** https://github.com/Zakariaa-Adli/ZKR-Atelier
 **Live demo:** https://zkr-atelier.vercel.app
 **Branch:** `main`
-**HEAD:** `cc8aeb58f60f2ed6428713763feb3b53d011bedb` — `Complete P2-1 traffic and pedestrian agents` (pushed to `origin/main`)
-**Parent:** `4598f365285344fc0a0c61dc45b2745e8a4e1657`
-**Commit status:** P1-R1, P2-5, P2-2, P2-4, P2-6 and P2-1 are committed and pushed. **P2-7 is implemented but uncommitted**. Working tree: `M AI_WORK_LOG.md`, `M app.html`, `M css/workspace.css`, `M js/app.js`, `M tests/browser/project-file.test.js`, `M OPENCODE_HANDOFF.md`, `M ZKR_ATELIER_COMPLETE_ROADMAP.md`, `?? tests/browser/accessibility.test.js`; `OPENCODE_MIGRATION_HANDOFF.md` remains untracked and preserved. Nothing is staged. P2-7 was not pushed.
+**HEAD:** `ffcada6951e8294f4cec2bcbf66b029c73a0b33b` — `Complete P2-7 accessibility improvements` (pushed to `origin/main`)
+**Parent:** `cc8aeb58f60f2ed6428713763feb3b53d011bedb`
+**Commit status:** P1-R1, P2-5, P2-2, P2-4, P2-6, P2-1 and P2-7 are committed and pushed. **A vehicle/Atelier route correction is implemented but uncommitted**. Working tree: `M AI_WORK_LOG.md`, `M OPENCODE_HANDOFF.md`, `M ZKR_ATELIER_COMPLETE_ROADMAP.md`, `M js/app.js`, `M js/city-agents.js`, `M tests/unit/city-agents.test.js`, `M tests/browser/city-agents.test.js`; `OPENCODE_MIGRATION_HANDOFF.md` remains untracked and preserved. Nothing is staged. The vehicle correction was not pushed.
 
 The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository root. This handoff summarises current state and the **exact next batch**; read both before acting.
 
@@ -16,10 +16,11 @@ The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository roo
 ## A. Current Git state (verified this session)
 
 - `git branch --show-current` → `main`
-- `git rev-parse HEAD` → `cc8aeb58f60f2ed6428713763feb3b53d011bedb`
-- `git rev-parse HEAD^` → `4598f365285344fc0a0c61dc45b2745e8a4e1657`
-- `git status --short` → P2-7 modifications/new file listed above (exact list verified in section G)
+- `git rev-parse HEAD` → `ffcada6951e8294f4cec2bcbf66b029c73a0b33b`
+- `git rev-parse HEAD^` → `cc8aeb58f60f2ed6428713763feb3b53d011bedb`
+- `git status --short` → vehicle/Atelier route correction modifications listed in header (exact list to be verified in final status)
 - Recent history:
+  - `ffcada6` Complete P2-7 accessibility improvements (pushed)
   - `cc8aeb5` Complete P2-1 traffic and pedestrian agents (pushed)
   - `4598f36` Complete P2-6 mobile control parity (pushed)
   - `49282d4` Complete P2-2 snapping and P2-4 project persistence (pushed)
@@ -32,7 +33,7 @@ The authoritative roadmap is `ZKR_ATELIER_COMPLETE_ROADMAP.md` at repository roo
   - `7a86da0` Complete Phase 1 Batch 1: HDRI and image-based lighting
   - `8481e13` Complete Phase 0: stability, testing, CI and accessibility
 - **The untracked `OPENCODE_MIGRATION_HANDOFF.md` is a historical migration artifact. Do not stage, delete or modify it without explicit authorization.**
-- **Integration commits `49282d4`, `4598f36` and `cc8aeb5` were pushed normally to `origin/main`; P2-7 was not pushed. No force push, reset, clean, stash, checkout, rebase or config change occurred.**
+- **Integration commits `49282d4`, `4598f36`, `cc8aeb5` and `ffcada6` were pushed normally to `origin/main`; the vehicle/Atelier correction was not pushed. No force push, reset, clean, stash, checkout, rebase or config change occurred.**
 
 Environment (historical, preserved): HP EliteBook 845 G8, AMD Ryzen 5 PRO 5650U, 16 GB RAM, AMD Radeon(TM) Graphics (driver 31.0.21924.61); Windows; Node v24.21.0; npm 11.19.0; Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe`.
 
@@ -100,7 +101,9 @@ P2-6 verification (committed/pushed at `4598f36`): syntax 62/62, unit 37/37, foc
 
 P2-1 verification after independent audit/hardening: `npm run check:syntax` **65 files, 0 failed** (exit 0); `npm run test:unit` **44 passed, 0 failed** (exit 0); focused `node --test --test-concurrency=1 tests/browser/city-agents.test.js` **4 passed, 0 failed** (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` **62 passed, 0 failed, 0 cancelled, 0 skipped** (~288 s, exit 0); `git diff --check` exit 0. Audit fixes: exact Liang–Barsky segment/expanded-rectangle exclusion replaced 0.5 m sampling; pedestrian routes moved to real park cross paths and west sidewalk; indexed/invalid-safe `routePointAt()`; eased orientation at turnarounds. Screenshots inspected at 1440×900 (normal, wide, street close-up, park paths, Atelier surroundings) and 390×844 / 375×812 (normal). Benchmark with `renderer.info.autoReset=false` and fixed time/camera: high agents-on/off both median 60.2 FPS (vsync-capped), median 16.7 ms / p95 16.8 ms; ~1448 vs ~1444 calls/frame and ~47,027 vs ~46,115 tris/frame. Performance evidence remains PARTIAL (headless SwiftShader, no physical-GPU benchmark).
 
-P2-7 verification in the working tree: `npm ci` (0 vulnerabilities); `npm run check:syntax` **66 files, 0 failed** (exit 0); `npm run test:unit` **44 passed, 0 failed** (exit 0); focused `node --test --test-concurrency=1 tests/browser/accessibility.test.js` **6 passed, 0 failed** (exit 0); focused `tests/browser/project-file.test.js` after CI-flake hardening **4 passed, 0 failed** (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` **68 passed, 0 failed, 0 cancelled, 0 skipped** (~351 s, exit 0); `git diff --check` exit 0. `gh` authenticated: latest remote CI for `cc8aeb5` is success (all steps success); earlier `49282d4` failure was a Playwright click timeout under a ~47 min slow runner, hardened without weakening assertions. Vehicle/Atelier check: all six P2-1 routes avoid `ATELIER_PARCEL` and `ATELIER_WALK` with 0.5 m margin (exact segment test); historical traffic-loop defect was already fixed and no code change is needed here. No full WCAG certification or screen-reader session was performed.
+P2-7 verification (committed/pushed at `ffcada6`): `npm ci` (0 vulnerabilities); syntax 66/66; unit 44/44; focused accessibility 6/6; focused project-file 4/4; full browser 68/68; `git diff --check` exit 0. `gh` authenticated: latest remote CI for `cc8aeb5` was success; earlier `49282d4` failure was a slow-runner Playwright click timeout, hardened without weakening assertions. No full WCAG certification or screen-reader session was performed.
+
+Vehicle/Atelier correction in the working tree (uncommitted): root cause was centreline-only validation that ignored the rendered vehicle footprint and the actual building footprint, plus no traffic served the road beside the Atelier. Added a fourth vehicle route on the existing z=27 secondary road (lanes z=25.0/26.2, inside road x=-50..-10), shared `ATELIER_BUILDING`/`VEHICLE_DIMS`, and reusable direction-aware `routeIntersectsAtelierWithFootprint()` with 0.5 m margin. Atelier position and city map were unchanged. Validation: syntax 66/66, unit 46/46, focused city-agents browser 4/4, full browser 68/68; live rendered footprint clearance >17 m and 0 overlaps across sampled phases; screenshots at 1440×900 / 390×844 / 375×812 (full city, Atelier close-up at two phases, top-down) inspected. P2-3 remains separate.
 
 Current test files: `tests/unit/` — `asset-manifest.test.js`, `city-agents.test.js`, `cost-delta.test.js`, `modes-xss.test.js`, `project-file.test.js`, `spatial-analysis.test.js`; `tests/browser/` — `accessibility.test.js`, `ao-lifecycle.test.js`, `app.test.js`, `city-agents.test.js`, `city-visuals.test.js`, `environment.test.js`, `glb.test.js`, `mobile-controls.test.js`, `pbr.test.js`, `project-file.test.js`, `snapping.test.js`. `npm test` runs **unit tests only**; the full suite is unit + sequential browser.
 

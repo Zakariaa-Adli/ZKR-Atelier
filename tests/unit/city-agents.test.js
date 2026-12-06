@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ROUTES, AGENT_COUNTS, ATELIER_PARCEL, ATELIER_WALK,
-  routePointAt, pointInParcel, segmentIntersectsBox, routeIntersectsParcel, initialPhase, agentSpeed,
+  ROUTES, AGENT_COUNTS, ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, VEHICLE_DIMS,
+  routePointAt, pointInParcel, segmentIntersectsBox, routeIntersectsParcel,
+  routeIntersectsAtelierWithFootprint, segmentFootprintExtents, initialPhase, agentSpeed,
 } from '../../js/city-agents.js';
 
 test('routes are derived from real city geometry and never touch the Atelier parcel', () => {
-  assert.equal(ROUTES.length, 6);
-  assert.equal(ROUTES.filter(r => r.kind === 'vehicle').length, 3);
+  assert.equal(ROUTES.length, 7);
+  assert.equal(ROUTES.filter(r => r.kind === 'vehicle').length, 4);
   assert.equal(ROUTES.filter(r => r.kind === 'pedestrian').length, 3);
   for (const r of ROUTES) {
     assert.ok(r.length > 0, `${r.id} has a length`);
@@ -95,4 +96,46 @@ test('pedestrian routes follow actual park paths and the west sidewalk', () => {
   assert.ok(vertical.points.every(([x, z]) => x === -4 && z >= 19.32 && z <= 28.68));
   const sidewalk = byId['neighbourhood-sidewalk'];
   assert.ok(sidewalk.points.every(([x, z]) => x === 7.4 && Math.abs(z) <= 19));
+});
+
+test('vehicle routes avoid the rendered Atelier building, parcel and walk with footprint + margin', () => {
+  const vehicles = ROUTES.filter(r => r.kind === 'vehicle');
+  assert.equal(vehicles.length, 4);
+  for (const r of vehicles) {
+    assert.equal(routeIntersectsAtelierWithFootprint(r, 0.5), false,
+      `${r.id} with a 2.6x1.1 vehicle footprint must clear the Atelier by 0.5 m`);
+  }
+  const canal = vehicles.find(r => r.id === 'canal-quarter-road');
+  assert.ok(canal, 'a vehicle route must serve the road beside the Atelier');
+  assert.ok(canal.points.every(([x, z]) => x >= -52 && x <= -8 && z >= 24.3 && z <= 29.7),
+    'Canal Quarter route must stay on the existing secondary road');
+  assert.ok(canal.points.every(([, z]) => z <= 26.2), 'lanes must stay south of the datum walk');
+
+  const horizontal = segmentFootprintExtents(1, 0);
+  assert.ok(Math.abs(horizontal.halfX - VEHICLE_DIMS.length / 2) < 1e-9);
+  assert.ok(Math.abs(horizontal.halfZ - VEHICLE_DIMS.width / 2) < 1e-9);
+  const vertical = segmentFootprintExtents(0, 1);
+  assert.ok(Math.abs(vertical.halfX - VEHICLE_DIMS.width / 2) < 1e-9);
+  assert.ok(Math.abs(vertical.halfZ - VEHICLE_DIMS.length / 2) < 1e-9);
+});
+
+test('interpolated vehicle positions keep their footprint clear of the Atelier', () => {
+  const out = { x: 0, z: 0, dx: 0, dz: 0 };
+  const boxes = [ATELIER_BUILDING, ATELIER_PARCEL, ATELIER_WALK];
+  for (const r of ROUTES.filter(x => x.kind === 'vehicle')) {
+    for (let p = 0; p < 1; p += 0.01) {
+      routePointAt(r, p, out);
+      const e = segmentFootprintExtents(out.dx, out.dz);
+      for (const box of boxes) {
+        const expanded = {
+          x: box.x, z: box.z,
+          width: box.width + 2 * (e.halfX + 0.5),
+          depth: box.depth + 2 * (e.halfZ + 0.5),
+        };
+        const inside = Math.abs(out.x - expanded.x) <= expanded.width / 2
+          && Math.abs(out.z - expanded.z) <= expanded.depth / 2;
+        assert.equal(inside, false, `${r.id} at phase ${p.toFixed(2)} must not overlap ${JSON.stringify(box)}`);
+      }
+    }
+  }
 });
