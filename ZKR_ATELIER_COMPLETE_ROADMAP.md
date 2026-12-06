@@ -77,13 +77,13 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | Phase | Batch (execution ID) | Name | Complexity | Status |
 |---|---|---|---|---|
 | 1 | P1-R1 | Metadata / favicon / Open Graph / canonical / theme-color | Small | Committed at `3735f76`; original Phase 1 row, numbered here for execution |
-| 2 | P2-1 | Real traffic & pedestrian agents | Medium–Large | Implemented and independently audited/hardened in working tree (uncommitted); exact parcel exclusion, real path routes, tier-gated instanced agents |
+| 2 | P2-1 | Real traffic & pedestrian agents | Medium–Large | Committed at `cc8aeb5`; audited/hardened. All six routes verified to avoid Atelier parcel + walk with 0.5 m margin; no vehicle-through-Atelier defect in current implementation |
 | 2 | P2-2 | Grid + wall snapping | Medium | Implemented in working tree (uncommitted); 0.25 m grid + wall snapping reuse validated placement path |
 | 2 | P2-3 | Measured egress paths | Large | Not implemented; current status is seat-count comparison, paths illustrative |
 | 2 | P2-4 | Project save/load files (JSON) | Medium | Implemented in working tree (uncommitted); versioned schema, atomic import, migration structure, validation |
 | 2 | P2-5 | Guided first-run flow | Small–Medium | Committed at `c3784ff`; hidden welcome modal restored as accessible one-time dialog |
 | 2 | P2-6 | Mobile control parity | Medium | Implemented in working tree (uncommitted); quality tiers + postFX toggle available in command palette with current-state labels |
-| 2 | P2-7 | Accessibility completion | Medium | Partial; Phase 0 fixed blockers, full audit/keyboard/dialog work remains |
+| 2 | P2-7 | Accessibility completion | Medium | Implemented and verified in working tree (uncommitted); dropdown keyboard semantics, dialog roles, RTL, reduced motion, 10px labels; syntax 66/66, unit 44/44, browser 68/68 |
 | 3 | P3-1 | Extract `city.js`, `furniture.js`, `analytics.js`, `export.js` | Large | Not started; `app.js` ~5,688 lines |
 | 3 | P3-2 | Type `bus`, `ws`, `spatial-analysis`, `report`, `cost-delta` | Medium | Not started |
 | 3 | P3-3 | Typed `ctx` interface | Medium | Not started; depends on P3-1/P3-2 |

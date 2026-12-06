@@ -1033,3 +1033,24 @@ body[data-view="city"] .panel-group.ctx-city-only { display: block; }
   }
   .inspector-sheet.collapsed .inspector-sheet-body { display: none; }
 }
+
+/* P2-7: keep dense chrome legible. The smallest *text* labels are raised to
+   10px and darkened to an AA-friendly token; decorative icon sizes are untouched. */
+.topbar .nav-selector-label,
+.topbar .nav-mini-label,
+.city-ops button,
+.city-cityline,
+.city-mode-badge,
+.city-kpi span,
+.city-selection-card .city-selection-meta { font-size: 10px !important; }
+.topbar .nav-selector-label,
+.topbar .nav-mini-label { color: var(--charcoal-3) !important; }
+#breadcrumbTrail { color: var(--charcoal-3); }
+
+/* RTL completeness: mirror dropdown anchoring and trailing metadata. */
+html[dir="rtl"] .nav-dropdown-menu .dropdown-item-meta { margin-left: 0; margin-right: auto; }
+@media (max-width: 900px) {
+  html[dir="rtl"] .icon-rail-btn--quality .nav-dropdown-menu {
+    left: auto !important; right: 0 !important; margin-left: 0 !important; margin-right: 0 !important;
+  }
+}

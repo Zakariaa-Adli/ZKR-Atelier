@@ -46,10 +46,12 @@ const filePayload = (name, text) => ({ name, mimeType: 'application/json', buffe
 
 test('Save JSON exports a versioned project document via the existing modal', async () => {
   await withPage(async ({ page, errors }) => {
-    await page.click('#exportBtn');
+    // Use DOM clicks rather than Playwright actionability here: CI runners can
+    // be heavily loaded, and these buttons are simple synchronous handlers.
+    await page.evaluate(() => document.getElementById('exportBtn').click());
     await page.waitForFunction(() => document.getElementById('exportModal').classList.contains('open'));
     const downloadPromise = page.waitForEvent('download');
-    await page.click('#saveProjectJson');
+    await page.evaluate(() => document.getElementById('saveProjectJson').click());
     const download = await downloadPromise;
     const text = fs.readFileSync(await download.path(), 'utf8');
     const doc = JSON.parse(text);

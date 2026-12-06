@@ -186,3 +186,24 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Errors/blockers:** Two development-time defects found and fixed: an out-of-scope variable in `routePointAt()` and an over-strict test expecting a fixed initial tier after adaptive downgrade. No test weakened.
 - **Remaining risks:** Agent sizes/counts were tuned for legibility at city scale; no hardware-GPU benchmark was obtained. `low` disables agents entirely; adaptive downgrade can still reduce counts indirectly.
 - **Next action:** User-authorized review/commit of P2-1; next roadmap item is `P2-7` Accessibility completion, then `P2-3` measured egress paths.
+
+---
+
+## 2026-12-06 — Entry 10: P2-7 Accessibility completion & CI audit
+
+- **Files changed/created:** `js/app.js`, `css/workspace.css`, `app.html`, `tests/browser/accessibility.test.js` (new), `tests/browser/project-file.test.js` (CI flake hardening), `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
+- **Findings & fixes:**
+  - Custom dropdowns used `role="listbox"` but had no arrow-key/Home/End navigation and could lose focus. Implemented roving focus, Arrow/Home/End/Escape/Tab handling, `aria-controls`, and focus restoration to the trigger after selection/close. Added a bubbling guard so option keypresses are not re-handled by parent triggers.
+  - Cost panel had no dialog semantics. Added `role="dialog"`, `aria-modal="true"` and `aria-labelledby="costPanelTitle"` (existing focus trap retained).
+  - Template/language/quality triggers gained explicit `aria-label`s.
+  - `prefers-reduced-motion` did not stop the JS day/night cycle. `tick()` now freezes auto time advance when reduced motion is requested.
+  - Smallest chrome text labels (8–9px) raised to 10px and darkened to an AA-friendly token; decorative icon sizes untouched.
+  - RTL: mirrored dropdown metadata and mobile quality dropdown anchoring. Verified `dir="rtl"` via the actual language menu with no overflow.
+  - No unnamed interactive controls were found in a browser scan.
+- **Automated accessibility tests:** new `tests/browser/accessibility.test.js` (6 tests): dialog semantics, dropdown keyboard/focus, quality selection state, RTL via real menu, reduced motion, label size/contrast/names. Focused result: **6 passed, 0 failed** (exit 0).
+- **Manual/visual:** screenshots inspected at 1440×900 (normal, template dropdown with focused option, cost panel, RTL Arabic), 390×844 and 375×812 (normal), and 390×844 command palette. No overflow, clipped controls or contrast problem observed; focus rings visible; RTL layout readable with mixed LTR numerals.
+- **CI audit:** workflow triggers push/PR to `main` + manual dispatch; Node 24; `npm ci`; npm cache; Chrome availability check; syntax; unit; sequential browser tests. No build/artifact/permissions issues for this static app. `gh` authenticated and used. Latest remote run for `cc8aeb5` is **success** (all steps success, 0 skipped failed); earlier `49282d4` run failed on a Playwright `#exportBtn` actionability timeout in a ~47-minute slow runner, not an assertion. Hardened `project-file.test.js` by using direct DOM clicks for those two synchronous buttons, preserving assertions.
+- **Local CI-equivalent:** `npm ci` (0 vulnerabilities), `npm run check:syntax` (66 files, 0 failed), `npm run test:unit` (44 passed), focused `tests/browser/accessibility.test.js` (6 passed), focused `tests/browser/project-file.test.js` after CI-flake hardening (4 passed), full sequential browser suite **68 passed, 0 failed, 0 cancelled, 0 skipped** (~352 s, exit 0), `git diff --check` exit 0.
+- **Vehicle/Atelier check (finalization):** investigated the reported "cars through the Atelier" concern. It is **not reproducible** in P2-1: the historical traffic-loop defect was fixed earlier (`docs/DEVELOPMENT_HISTORY.md`), and all six current P2-1 routes were verified with exact segment-vs-expanded-rectangle checks: 0 crossings of `ATELIER_PARCEL` or `ATELIER_WALK` at 0.5 m margin. No code change needed; any future route addition must re-run `routeIntersectsParcel()`. This is not P2-3 scope (measured egress paths) and was not deferred as an open defect.
+- **Remaining limitations:** no axe-core dependency or screen-reader session; automated checks supplement manual keyboard/visual review, not a full WCAG certification. CI runtime is long (~35–47 min) with no job timeout configured; latest remote CI is green.
+- **Next action:** P2-7 remains uncommitted for review. Next roadmap item: `P2-3` measured egress paths.

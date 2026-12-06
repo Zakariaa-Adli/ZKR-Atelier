@@ -80,7 +80,7 @@
           <span class="nav-selector-label" data-i18n="nav.project">Project</span>
           <span class="nav-selector-value" id="projectName" contenteditable="true" spellcheck="false">Canal House Café</span>
         </div>
-        <div class="nav-selector nav-selector--dropdown" id="templateSelector" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="false" title="Switch scenario template">
+        <div class="nav-selector nav-selector--dropdown" id="templateSelector" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Scenario template" title="Switch scenario template">
           <span class="nav-selector-label" data-i18n="nav.template">Template</span>
           <span class="nav-selector-value" id="templateBadge">Cafe</span>
           <i class="fa-solid fa-chevron-down nav-selector-caret" aria-hidden="true"></i>
@@ -147,7 +147,7 @@
 
       <div class="nav-divider" aria-hidden="true"></div>
 
-      <div class="nav-selector nav-selector--dropdown nav-selector--lang" id="langSelector" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="false" title="Language">
+      <div class="nav-selector nav-selector--dropdown nav-selector--lang" id="langSelector" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Language" title="Language">
         <i class="fa-solid fa-globe text-[11px]" aria-hidden="true"></i>
         <span class="nav-selector-value" id="langValue">EN</span>
         <div class="nav-dropdown-menu nav-dropdown-menu--lang" id="langDropdownMenu" role="listbox">
@@ -269,7 +269,7 @@
       <button class="icon-rail-btn" id="firstPersonBtn" title="Walkthrough mode — WASD to move, mouse to look, Esc to exit" aria-label="First-person walkthrough" data-tip="Walkthrough">
         <i class="fa-solid fa-person-walking" aria-hidden="true"></i>
       </button>
-      <div class="icon-rail-btn icon-rail-btn--quality" id="qualitySelector" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="false" title="Rendering quality" data-tip="Quality">
+      <div class="icon-rail-btn icon-rail-btn--quality" id="qualitySelector" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Rendering quality" title="Rendering quality" data-tip="Quality">
         <i class="fa-solid fa-gauge-high" aria-hidden="true"></i>
         <div class="nav-dropdown-menu" id="qualityDropdownMenu" role="listbox" style="left: 100%; top: 0; margin-left: 8px;">
           <button data-quality="ultra" role="option">Ultra</button>
@@ -588,11 +588,11 @@
 </div>
 
 <!-- COST PANEL -->
-<div class="cost-panel" id="costPanel">
+<div class="cost-panel" id="costPanel" role="dialog" aria-modal="true" aria-labelledby="costPanelTitle">
   <div class="p-5 border-b" style="border-color: var(--line);">
     <div class="flex items-center justify-between">
       <div>
-        <div class="font-display font-bold text-[17px]">Cost Estimate</div>
+        <div class="font-display font-bold text-[17px]" id="costPanelTitle">Cost Estimate</div>
         <div class="text-[11px] mt-0.5" style="color: var(--charcoal-3);">Furniture &amp; fixtures breakdown</div>
       </div>
       <button class="btn-icon btn" id="closeCost" aria-label="Close cost estimate panel"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>

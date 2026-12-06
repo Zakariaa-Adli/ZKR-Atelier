@@ -181,6 +181,7 @@ function applyLanguage(lang, opts = {}) {
 
 // ========== STATE ==========
 let cityAgents = null; // created once after city geometry is built
+const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 const state = {
   view: 'perspective',
   environmentStatus: 'pending',
@@ -4305,6 +4306,7 @@ const _dropdowns = []; // { trigger, menu, onOpen? }
 function registerDropdown(trigger, menu, onOpen) {
   if (!trigger || !menu) return;
   _dropdowns.push({ trigger, menu, onOpen });
+  trigger.setAttribute('aria-controls', menu.id);
   trigger.addEventListener('click', (e) => {
     e.stopPropagation();
     const isOpen = menu.classList.contains('show');
@@ -4312,13 +4314,44 @@ function registerDropdown(trigger, menu, onOpen) {
     if (!isOpen) openDropdown(trigger, menu, onOpen);
   });
   trigger.addEventListener('keydown', (e) => {
+    // The menu lives inside some triggers (template/language/quality), so a
+    // keypress on an option bubbles here. Let the menu's own handler own it.
+    if (e.target !== trigger && menu.contains(e.target)) return;
     // Native <button> elements already fire a 'click' on Enter/Space by
     // default — calling trigger.click() manually here as well would
     // double-toggle (open then instantly close). Only needed for the
-    // role="button" <div> triggers (template/language selectors), which
-    // have no native activation behavior of their own.
-    if (trigger.tagName === 'BUTTON') return;
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); trigger.click(); }
+    // role="button" <div> triggers (template/language selectors).
+    if (trigger.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); trigger.click(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!menu.classList.contains('show')) openDropdown(trigger, menu, onOpen);
+      const options = [...menu.querySelectorAll('[role="option"]:not([disabled])')];
+      if (!options.length) return;
+      (e.key === 'ArrowDown' ? options[0] : options[options.length - 1]).focus();
+    }
+  });
+  // Roving focus inside the listbox; Enter/Space activate the native <button>
+  // option itself, so only navigation keys are handled here.
+  menu.addEventListener('keydown', (e) => {
+    const options = [...menu.querySelectorAll('[role="option"]:not([disabled])')];
+    const index = options.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!options.length) return;
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      options[(index + step + options.length) % options.length].focus();
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      if (!options.length) return;
+      options[e.key === 'Home' ? 0 : options.length - 1].focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeAllDropdowns();
+      trigger.focus();
+    } else if (e.key === 'Tab') {
+      closeAllDropdowns();
+    }
   });
 }
 function openDropdown(trigger, menu, onOpen) {
@@ -4328,11 +4361,14 @@ function openDropdown(trigger, menu, onOpen) {
   if (onOpen) onOpen();
 }
 function closeAllDropdowns() {
+  let focusTarget = null;
   _dropdowns.forEach(({ trigger, menu }) => {
+    if (menu.contains(document.activeElement)) focusTarget = trigger;
     menu.classList.remove('show');
     trigger.classList.remove('open');
     trigger.setAttribute('aria-expanded', 'false');
   });
+  if (focusTarget) focusTarget.focus(); // keyboard selection returns focus to its trigger
   const dot = document.getElementById('notifDot');
   if (dot) dot.hidden = notificationLog.length === 0;
 }
@@ -5063,7 +5099,8 @@ function tick(now) {
   }
 
   if (state.cityVisible) {
-    if (state.timeAuto) state.cityTime = (state.cityTime + dt * 0.16) % 24;
+    // Respect prefers-reduced-motion: do not auto-advance the day/night cycle.
+    if (state.timeAuto && !reducedMotionQuery?.matches) state.cityTime = (state.cityTime + dt * 0.16) % 24;
     const daylight = Math.max(0.04, Math.sin(((state.cityTime - 6) / 12) * Math.PI));
     const night = daylight < 0.18;
     ambient.intensity = (night ? 0.27 : 0.14) + daylight * 0.48;
