@@ -21,7 +21,7 @@ import { facadeKindFor, drawFacadeBase, facadeMaterialFor, buildInstancedGreener
 import { createAssetManifest } from './asset-manifest.js';
 import { FORMAT_ID, CURRENT_SCHEMA_VERSION, LIMITS, createProjectDocument, serializeProjectDocument, parseProjectFile } from './project-file.js';
 import { downloadText } from './report.js';
-import { ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, ATELIER_BYPASS_ROADS, ATELIER_JUNCTIONS, CITY_ROADS, ROUTES, AGENT_COUNTS, routePointAt, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, initialPhase, agentSpeed } from './city-agents.js';
+import { ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, ATELIER_BYPASS_ROADS, ATELIER_JUNCTIONS, CITY_ROADS, ROUTES, AGENT_COUNTS, routePointAt, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, initialPhase, agentSpeed, agentSpeedAt } from './city-agents.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -2183,11 +2183,11 @@ function initCityAgents() {
     pedestrians.visible = counts.pedestrians > 0;
   }
 
-  function update(dt) {
+  function update(dt, elapsed = 0) {
     if (disposed || !group.visible) return;
     if (counts.vehicles) {
       for (let i = 0; i < counts.vehicles; i++) {
-        phaseV[i] = (phaseV[i] + dt * speedV[i]) % 1;
+        phaseV[i] = (phaseV[i] + dt * agentSpeedAt(speedV[i], phaseV[i], elapsed, 'vehicle')) % 1;
         routePointAt(routeV[i], phaseV[i], sample);
         const target = Math.atan2(sample.dx, sample.dz);
         if (!Number.isFinite(angleV[i])) angleV[i] = target;
@@ -2204,7 +2204,7 @@ function initCityAgents() {
     }
     if (counts.pedestrians) {
       for (let i = 0; i < counts.pedestrians; i++) {
-        phaseP[i] = (phaseP[i] + dt * speedP[i]) % 1;
+        phaseP[i] = (phaseP[i] + dt * agentSpeedAt(speedP[i], phaseP[i], elapsed, 'pedestrian')) % 1;
         routePointAt(routeP[i], phaseP[i], sample);
         const target = Math.atan2(sample.dx, sample.dz);
         if (!Number.isFinite(angleP[i])) angleP[i] = target;
@@ -5153,12 +5153,18 @@ function tick(now) {
     // undo that variation.
     const windowGlow = 1 - THREE.MathUtils.smoothstep(daylight, 0.08, 0.34);
     cityWindowMaterials.forEach(mat => { mat.emissiveIntensity = 0.03 + windowGlow * 1.15; });
-    // Street life is intentionally static: trees, lamps and façades are
-    // architecture to read against, not animated set dressing.
-    lamps.forEach((l) => {
-      l.userData.glowMat.emissiveIntensity = night ? 1.4 : 0.22;
+    // Street geometry is intentionally static: trees, lamps and façades are
+    // architecture to read against, not animated set dressing. Only light
+    // intensity varies gently with the day/night cycle.
+    // Continuous, deterministic street-lamp atmosphere: brightness follows
+    // daylight rather than flipping at the night threshold, with a tiny
+    // per-lamp variation so the city reads as lived-in, not synchronized.
+    const lampBase = 0.22 + (1 - daylight) * 1.18;
+    lamps.forEach((l, i) => {
+      const variation = 1 + Math.sin(t * 1.7 + i * 1.3) * 0.04;
+      l.userData.glowMat.emissiveIntensity = lampBase * variation;
     });
-    cityAgents?.update(dt);
+    cityAgents?.update(dt, t);
     if (citySelectionHelper && citySelectionAnchor && state.selectedCityEntity) {
       // Cheap follow for a moving selection (e.g. a walking pedestrian): translate the
       // marker by how far the mesh has moved since selection, instead of rebuilding it.

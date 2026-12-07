@@ -223,3 +223,13 @@ export function routePointAt(r, phase, out) {
 // Deterministic phases/speeds — no Math.random, so repeated runs are identical.
 export const initialPhase = (index, total) => ((index * 0.6180339887498949) % 1 + index / Math.max(1, total)) % 1;
 export const agentSpeed = (index, kind) => (kind === 'vehicle' ? 0.012 + (index % 5) * 0.002 : 0.006 + (index % 4) * 0.0015);
+
+// Subtle, bounded speed variation prevents synchronized/robotic movement
+// without changing routes, counts or deterministic replay. The sine phase is
+// derived from the agent's own phase, so every agent varies independently.
+export const MOTION_AMPLITUDE = Object.freeze({ vehicle: 0.08, pedestrian: 0.05 });
+export function agentSpeedAt(base, phase, elapsed = 0, kind = 'vehicle') {
+  if (!Number.isFinite(base) || !Number.isFinite(phase) || !Number.isFinite(elapsed)) return base;
+  const amp = MOTION_AMPLITUDE[kind] ?? MOTION_AMPLITUDE.vehicle;
+  return base * (1 + amp * Math.sin(elapsed * 0.7 + phase * Math.PI * 2));
+}

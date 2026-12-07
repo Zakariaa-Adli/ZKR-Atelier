@@ -160,3 +160,45 @@ test('disposal is idempotent, removes the group and stops updates', async () => 
     assert.deepEqual(errors, []);
   });
 });
+
+test('modulated live movement keeps vehicle footprints on roads and outside the Atelier', async () => {
+  await withAgents(async ({ page, errors }) => {
+    const result = await page.evaluate(async () => {
+      const z = window.__zkr;
+      const mat = new z.THREE.Matrix4(), pos = new z.THREE.Vector3(), q = new z.THREE.Quaternion(), sc = new z.THREE.Vector3();
+      const halfW = z.vehicleDims.width / 2, halfL = z.vehicleDims.length / 2;
+      const inside = (x, zz, box, margin = 0) =>
+        Math.abs(x - box.x) <= box.width / 2 + margin && Math.abs(zz - box.z) <= box.depth / 2 + margin;
+      const protectedBoxes = [z.atelierBuilding, z.atelierWalk];
+      let hits = 0, offroad = 0, samples = 0;
+      const first = [], last = [];
+      await new Promise(resolve => {
+        let n = 0;
+        function frame() {
+          for (let i = 0; i < z.cityAgents.vehicles.count; i++) {
+            z.cityAgents.vehicles.getMatrixAt(i, mat);
+            mat.decompose(pos, q, sc);
+            const sin = 2 * (q.w * q.y + q.x * q.z), cos = 1 - 2 * (q.y * q.y + q.z * q.z);
+            if (n === 0) first[i] = { x: pos.x, z: pos.z };
+            if (n === 29) last[i] = { x: pos.x, z: pos.z };
+            for (const lx of [-halfW, halfW]) for (const lz of [-halfL, halfL]) {
+              const x = pos.x + lx * cos + lz * sin;
+              const zz = pos.z - lx * sin + lz * cos;
+              for (const box of protectedBoxes) if (inside(x, zz, box)) hits++;
+              if (!z.cityRoads.some(rd => inside(x, zz, rd, 1e-6))) offroad++;
+            }
+            samples++;
+          }
+          if (++n >= 30) resolve(); else requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      });
+      return { hits, offroad, samples, moved: first.some((p, i) => last[i] && Math.hypot(last[i].x - p.x, last[i].z - p.z) > 0.01) };
+    });
+    assert.ok(result.samples > 0);
+    assert.equal(result.hits, 0, 'no vehicle footprint may enter the Atelier protected zone');
+    assert.equal(result.offroad, 0, 'no vehicle footprint may leave the rendered road network');
+    assert.equal(result.moved, true, 'vehicles must still move with modulation active');
+    assert.deepEqual(errors, []);
+  });
+});

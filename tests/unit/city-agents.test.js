@@ -5,7 +5,7 @@ import {
   CITY_ROADS, ATELIER_BYPASS_ROADS, ATELIER_JUNCTIONS,
   routePointAt, pointInParcel, segmentIntersectsBox, routeIntersectsParcel,
   routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads,
-  segmentFootprintExtents, initialPhase, agentSpeed,
+  segmentFootprintExtents, initialPhase, agentSpeed, agentSpeedAt, MOTION_AMPLITUDE,
 } from '../../js/city-agents.js';
 
 test('routes are derived from real city geometry and never touch the Atelier parcel', () => {
@@ -57,6 +57,21 @@ test('agent phases and speeds are deterministic and bounded', () => {
   const speeds = Array.from({ length: 12 }, (_, i) => agentSpeed(i, 'vehicle'));
   assert.ok(speeds.every(s => s > 0 && s < 0.05));
   assert.ok(agentSpeed(0, 'pedestrian') < agentSpeed(0, 'vehicle'));
+});
+
+test('subtle speed modulation is deterministic, bounded and never negative', () => {
+  const base = agentSpeed(3, 'vehicle');
+  const a = agentSpeedAt(base, 0.37, 12.5, 'vehicle');
+  assert.equal(a, agentSpeedAt(base, 0.37, 12.5, 'vehicle'));
+  assert.ok(a > base * (1 - MOTION_AMPLITUDE.vehicle) - 1e-9);
+  assert.ok(a < base * (1 + MOTION_AMPLITUDE.vehicle) + 1e-9);
+  const slow = agentSpeedAt(0.006, 0.2, 9, 'pedestrian');
+  assert.ok(slow > 0);
+  for (const bad of [Number.NaN, Infinity, undefined]) {
+    assert.ok(Object.is(agentSpeedAt(bad, 0.2, 1), bad));
+  }
+  assert.equal(agentSpeedAt(base, Number.NaN, 1), base);
+  assert.equal(agentSpeedAt(base, 0.2, Infinity), base);
 });
 
 test('segment/parcel intersection is exact for crossings, corners and boundaries', () => {
