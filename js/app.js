@@ -21,7 +21,7 @@ import { facadeKindFor, drawFacadeBase, facadeMaterialFor, buildInstancedGreener
 import { createAssetManifest } from './asset-manifest.js';
 import { FORMAT_ID, CURRENT_SCHEMA_VERSION, LIMITS, createProjectDocument, serializeProjectDocument, parseProjectFile } from './project-file.js';
 import { downloadText } from './report.js';
-import { ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, ROUTES, AGENT_COUNTS, routePointAt, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, initialPhase, agentSpeed } from './city-agents.js';
+import { ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, ATELIER_BYPASS_ROADS, ATELIER_JUNCTIONS, CITY_ROADS, ROUTES, AGENT_COUNTS, routePointAt, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, initialPhase, agentSpeed } from './city-agents.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -1896,7 +1896,20 @@ function buildDistricts() {
   addCityRoad(0, 0, 148, 14, 'primary');
   addCityRoad(-30, -28, 44, 5.4, 'secondary');
   addCityRoad(29, -30, 44, 5.4, 'secondary');
-  addCityRoad(-30, 27, 44, 5.4, 'secondary');
+  // Atelier bypass: replace the straight road that ran immediately beside the
+  // parcel with a continuous loop around its north side. Every segment is a
+  // real rendered road surface shared with the agent validation module.
+  ATELIER_BYPASS_ROADS.forEach(road => addCityRoad(road.x, road.z, road.width, road.depth, 'secondary'));
+  // Widened corners: real road surface just below the main planes, so the
+  // eased vehicle turn never leaves the road network at a junction.
+  const junctionMat = new THREE.MeshStandardMaterial({ color: 0x9B9386, roughness: 0.96 });
+  ATELIER_JUNCTIONS.forEach(j => {
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(j.width, j.depth), junctionMat);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(j.x, -0.029, j.z);
+    pad.receiveShadow = true;
+    zkrCityGroup.add(pad);
+  });
   addCityRoad(30, 27, 44, 5.4, 'secondary');
 
   // Palette shifted from cool blue-grays/steel tones to the warm pastel
@@ -6051,7 +6064,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, atelierBuilding: ATELIER_BUILDING, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {

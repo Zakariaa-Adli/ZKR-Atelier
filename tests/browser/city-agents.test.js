@@ -73,6 +73,12 @@ test('agents initialize as two instanced meshes with tier-appropriate counts', a
         routesAvoidParcel: zk.cityAgentRoutes.every(r => !zk.routeIntersectsParcel(r, 0.5)),
         vehicleRoutesAvoidAtelier: zk.cityAgentRoutes.filter(r => r.kind === 'vehicle')
           .every(r => !zk.routeIntersectsAtelierWithFootprint(r, 0.5)),
+        vehicleRoutesOnRoads: zk.cityAgentRoutes.filter(r => r.kind === 'vehicle')
+          .every(r => zk.vehicleRouteOnRoads(r)),
+        roadsClearAtelier: !zk.roadsIntersectProtectedZone(),
+        bypassSegments: zk.bypassRoads.length,
+        junctions: zk.cityRoads.filter(r => r.id.startsWith('junction-')).length,
+        walk: zk.atelierWalk,
         atelierBuilding: zk.atelierBuilding,
       };
     });
@@ -84,6 +90,11 @@ test('agents initialize as two instanced meshes with tier-appropriate counts', a
     assert.equal(info.sceneGroups, 1);
     assert.equal(info.routesAvoidParcel, true);
     assert.equal(info.vehicleRoutesAvoidAtelier, true, 'vehicle routes must clear the rendered Atelier with footprint + margin');
+    assert.equal(info.vehicleRoutesOnRoads, true, 'vehicles must stay on rendered road surfaces');
+    assert.equal(info.roadsClearAtelier, true, 'rendered roads must not cross the Atelier protected zone');
+    assert.equal(info.bypassSegments, 5);
+    assert.equal(info.junctions, 4);
+    assert.ok(info.walk.z >= 39 && info.walk.z <= 41, 'walk must serve the north entrance');
     assert.equal(info.atelierBuilding.x, -21.5);
     assert.equal(info.atelierBuilding.width, 6.7);
     assert.equal(info.stats.vehicles, info.expected.vehicles, 'counts must match the active quality tier');

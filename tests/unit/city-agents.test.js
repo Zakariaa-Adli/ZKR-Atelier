@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ROUTES, AGENT_COUNTS, ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, VEHICLE_DIMS,
+  CITY_ROADS, ATELIER_BYPASS_ROADS, ATELIER_JUNCTIONS,
   routePointAt, pointInParcel, segmentIntersectsBox, routeIntersectsParcel,
-  routeIntersectsAtelierWithFootprint, segmentFootprintExtents, initialPhase, agentSpeed,
+  routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads,
+  segmentFootprintExtents, initialPhase, agentSpeed,
 } from '../../js/city-agents.js';
 
 test('routes are derived from real city geometry and never touch the Atelier parcel', () => {
@@ -17,7 +19,7 @@ test('routes are derived from real city geometry and never touch the Atelier par
   // The parcel constants are the actual addAtelierParcel layout.
   assert.equal(ATELIER_PARCEL.x, -21.5);
   assert.equal(ATELIER_PARCEL.z, 35.2);
-  assert.equal(ATELIER_WALK.z, 30.8);
+  assert.equal(ATELIER_WALK.z, 39.6);
   assert.equal(pointInParcel(ATELIER_PARCEL.x, ATELIER_PARCEL.z), true);
   assert.equal(pointInParcel(0, 0), false);
 });
@@ -105,11 +107,13 @@ test('vehicle routes avoid the rendered Atelier building, parcel and walk with f
     assert.equal(routeIntersectsAtelierWithFootprint(r, 0.5), false,
       `${r.id} with a 2.6x1.1 vehicle footprint must clear the Atelier by 0.5 m`);
   }
-  const canal = vehicles.find(r => r.id === 'canal-quarter-road');
-  assert.ok(canal, 'a vehicle route must serve the road beside the Atelier');
-  assert.ok(canal.points.every(([x, z]) => x >= -52 && x <= -8 && z >= 24.3 && z <= 29.7),
-    'Canal Quarter route must stay on the existing secondary road');
-  assert.ok(canal.points.every(([, z]) => z <= 26.2), 'lanes must stay south of the datum walk');
+  const bypass = vehicles.find(r => r.id === 'canal-quarter-bypass');
+  assert.ok(bypass, 'a vehicle route must serve the redesigned bypass');
+  for (const r of vehicles) assert.equal(vehicleRouteOnRoads(r), true, `${r.id} must stay on rendered roads`);
+  assert.equal(roadsIntersectProtectedZone(), false, 'no rendered road may cross the Atelier building or parcel');
+  assert.equal(ATELIER_BYPASS_ROADS.length, 5);
+  assert.equal(ATELIER_JUNCTIONS.length, 4, 'all four bypass corners must have a widened road junction');
+  assert.ok(ATELIER_WALK.z >= 39 && ATELIER_WALK.z <= 41, 'walk must connect north-facing entrance to bypass');
 
   const horizontal = segmentFootprintExtents(1, 0);
   assert.ok(Math.abs(horizontal.halfX - VEHICLE_DIMS.length / 2) < 1e-9);

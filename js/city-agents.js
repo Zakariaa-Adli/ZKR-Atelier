@@ -6,7 +6,9 @@
 // pedestrian datum walk. Imported by app.js so the layout and exclusion share
 // one source of truth.
 export const ATELIER_PARCEL = Object.freeze({ x: -21.5, z: 35.2, width: 8.6, depth: 7.8 });
-export const ATELIER_WALK = Object.freeze({ x: -21.5, z: 30.8, width: 1.25, depth: 5.8 });
+// The walk now connects the Atelier's north-facing entrance to the redesigned
+// bypass road (its south end meets the road's south edge at z = 41.3).
+export const ATELIER_WALK = Object.freeze({ x: -21.5, z: 39.6, width: 1.25, depth: 3.4 });
 // Rendered building footprint from addAtelierParcel() (6.7 x 5.5, unrotated).
 export const ATELIER_BUILDING = Object.freeze({ x: -21.5, z: 35.2, width: 6.7, depth: 5.5 });
 // Rendered vehicle box from app.js (1.1 wide x 2.6 long).
@@ -35,13 +37,18 @@ const route = (id, kind, points) => {
 };
 
 export const ROUTES = Object.freeze([
-  route('neighbourhood-street', 'vehicle', [[11, -16], [11, 16], [14, 16], [14, -16]]),
+  route('neighbourhood-street', 'vehicle', [[11, -15.5], [11, 15.5], [14, 15.5], [14, -15.5]]),
   route('district-spine-vertical', 'vehicle', [[-2.4, -60], [-2.4, 60], [2.4, 60], [2.4, -60]]),
   route('district-spine-horizontal', 'vehicle', [[-60, -2.4], [60, -2.4], [60, 2.4], [-60, 2.4]]),
-  // Canal Quarter secondary road at z = 27 spans x -52..-8. Both lanes sit on
-  // its northern half (z 25.0 / 26.2), south of the Atelier datum walk, so the
-  // visible traffic beside the Atelier cannot cross the building or parcel.
-  route('canal-quarter-road', 'vehicle', [[-50, 25.0], [-10, 25.0], [-10, 26.2], [-50, 26.2]]),
+  // Two-lane loop on the redesigned Atelier bypass: west approach → north
+  // around the protected parcel → east approach → return on the opposite lane.
+  // Every point sits on a rendered road surface; no segment enters the parcel.
+  route('canal-quarter-bypass', 'vehicle', [
+    [-50, 25.8], [-31.2, 25.8], [-31.2, 42.6], [-28.6, 42.6],
+    [-14.5, 42.6], [-14.5, 27.6], [-11.7, 27.6], [-11.7, 28.2],
+    [-13.6, 28.2], [-13.6, 45.4], [-28.6, 45.4], [-28.6, 43.0],
+    [-31.2, 43.0], [-31.2, 28.2], [-50, 28.2],
+  ]),
   route('park-path-horizontal', 'pedestrian', [[-7.8, 24], [-0.2, 24]]),
   route('park-path-vertical', 'pedestrian', [[-4, 19.4], [-4, 28.6]]),
   route('neighbourhood-sidewalk', 'pedestrian', [[7.4, -12], [7.4, 12]]),
@@ -53,6 +60,38 @@ export const AGENT_COUNTS = Object.freeze({
   medium: Object.freeze({ vehicles: 6, pedestrians: 8 }),
   low: Object.freeze({ vehicles: 0, pedestrians: 0 }),
 });
+
+// Rendered road rectangles (x/z centre + width/depth) shared with app.js.
+// The old straight west secondary road at z=27 is replaced by a continuous
+// bypass: west approach → north around the Atelier → east approach.
+export const ATELIER_BYPASS_ROADS = Object.freeze([
+  Object.freeze({ id: 'west-approach', x: -41, z: 27, width: 22, depth: 5.4 }),
+  Object.freeze({ id: 'west-link', x: -30, z: 35.5, width: 5.4, depth: 17 }),
+  Object.freeze({ id: 'north-bypass', x: -21.5, z: 44, width: 17, depth: 5.4 }),
+  Object.freeze({ id: 'east-link', x: -13, z: 35.5, width: 5.4, depth: 17 }),
+  Object.freeze({ id: 'east-approach', x: -10.5, z: 27, width: 5, depth: 5.4 }),
+]);
+
+// Junction pads are real rendered road surfaces placed just below the main
+// road planes so they merge visually without z-fighting. They widen the four
+// bypass corners for the eased vehicle turn rather than patching route points.
+export const ATELIER_JUNCTIONS = Object.freeze([
+  Object.freeze({ id: 'junction-west-south', x: -30, z: 27, width: 6, depth: 6 }),
+  Object.freeze({ id: 'junction-west-north', x: -30, z: 44, width: 6, depth: 6 }),
+  Object.freeze({ id: 'junction-east-north', x: -13, z: 44, width: 6, depth: 6 }),
+  Object.freeze({ id: 'junction-east-south', x: -13, z: 27, width: 6, depth: 6 }),
+]);
+
+export const CITY_ROADS = Object.freeze([
+  Object.freeze({ id: 'primary-vertical', x: 0, z: 0, width: 14, depth: 148 }),
+  Object.freeze({ id: 'primary-horizontal', x: 0, z: 0, width: 148, depth: 14 }),
+  Object.freeze({ id: 'north-secondary', x: -30, z: -28, width: 44, depth: 5.4 }),
+  Object.freeze({ id: 'east-north-secondary', x: 29, z: -30, width: 44, depth: 5.4 }),
+  Object.freeze({ id: 'east-south-secondary', x: 30, z: 27, width: 44, depth: 5.4 }),
+  Object.freeze({ id: 'neighbourhood-street', x: 12.5, z: 0, width: 6.5, depth: 34 }),
+  ...ATELIER_BYPASS_ROADS,
+  ...ATELIER_JUNCTIONS,
+]);
 
 const inBox = (x, z, box, margin) =>
   x >= box.x - box.width / 2 - margin && x <= box.x + box.width / 2 + margin
@@ -121,6 +160,39 @@ export function routeIntersectsAtelierWithFootprint(r, margin = 0, dims = VEHICL
       || segmentIntersectsFootprint(s.ax, s.az, x2, z2, ATELIER_WALK, margin, dims)) return true;
   }
   return false;
+}
+
+const boxesOverlap = (a, b, margin = 0) =>
+  Math.abs(a.x - b.x) <= (a.width + b.width) / 2 + margin
+  && Math.abs(a.z - b.z) <= (a.depth + b.depth) / 2 + margin;
+
+// Road surfaces must clear the building and parcel (walkway contact is
+// intentional where the pedestrian path meets the bypass edge).
+export function roadsIntersectProtectedZone(roads = CITY_ROADS, margin = 0.5) {
+  return roads.some(road => boxesOverlap(road, ATELIER_BUILDING, margin)
+    || boxesOverlap(road, ATELIER_PARCEL, margin));
+}
+
+// A vehicle segment is valid only if sampled points, expanded by the real
+// vehicle extents, remain inside a rendered road rectangle.
+export function vehicleRouteOnRoads(r, roads = CITY_ROADS, dims = VEHICLE_DIMS) {
+  for (let i = 0; i < r.segs.length; i++) {
+    const s = r.segs[i];
+    const e = segmentFootprintExtents(s.dx, s.dz, dims);
+    for (let k = 0; k <= 4; k++) {
+      const t = k / 4;
+      const x = s.ax + s.dx * t, z = s.az + s.dz * t;
+      const isCorner = k === 0 || k === 4; // orientation eases through corners in app.js
+      const onRoad = roads.some(road => {
+        const halfW = road.width / 2 - (isCorner ? 0 : e.halfX);
+        const halfD = road.depth / 2 - (isCorner ? 0 : e.halfZ);
+        return halfW > 0 && halfD > 0
+          && Math.abs(x - road.x) <= halfW && Math.abs(z - road.z) <= halfD;
+      });
+      if (!onRoad) return false;
+    }
+  }
+  return true;
 }
 
 // Writes into `out` — callers reuse one object, and indexed loops avoid the

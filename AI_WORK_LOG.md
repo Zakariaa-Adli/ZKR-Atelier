@@ -218,3 +218,25 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Visual verification:** Playwright screenshots at 1440×900, 390×844 and 375×812: full city, Atelier close-up at two animation phases, and top-down Atelier view. A vehicle is visible on the z=27 road staying on the roadway; no vehicle overlaps the Atelier building, parcel or walk. Rendered live footprint clearance to the building was >17 m at all sampled phases; 0 overlaps.
 - **Validation:** `npm run check:syntax` 66/66 (exit 0); `npm run test:unit` 46/46 (exit 0); focused `tests/browser/city-agents.test.js` 4/4 (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` 68/68 (exit 0, ~353 s); `git diff --check` exit 0.
 - **Remaining limitation:** validation uses conservative oriented rectangle extents for the vehicle body; it does not model future per-vehicle decorative geometry. P2-3 measured egress paths remain separate and were not started.
+
+---
+
+## 2026-12-06 — Entry 12: Definitive Atelier city-layout redesign
+
+- **Root cause:** the real conflict was the straight west secondary road at z=27 running immediately south of the Atelier parcel, while the building's entrance/datum faced north and the pedestrian walk was on the south side. The previous route-only fix placed vehicles on that adjacent road, making the road appear to pass under/through the Atelier approach. Centerline checks could not resolve a rendered-layout problem.
+- **Fix (map redesign, not route-only):** replaced `addCityRoad(-30, 27, 44, 5.4)` with a continuous five-segment bypass shared from `js/city-agents.js`: west approach (-52..-30 at z27), west link (x-30, z27..44), north bypass (x-30..-13 at z44), east link (x-13, z27..44), east approach (x-13..-8 at z27). The Atelier walk was moved to the north-facing entrance: center (-21.5, 39.6), 1.25 × 3.4, meeting the bypass south edge. The vehicle route was replaced with a two-lane loop on the bypass. Atelier position and parcel were unchanged.
+- **Validation added:** `CITY_ROADS`/`ATELIER_BYPASS_ROADS` are now shared with `app.js`; `roadsIntersectProtectedZone()` checks rendered roads against the building and parcel, and `vehicleRouteOnRoads()` samples each route with vehicle extents (corners checked by center because orientation eases in `app.js`). Unit tests assert 5 bypass segments, walk on the north side, footprint clearance and road connectivity by shared geometry.
+- **Visual verification:** baseline (previous layout) showed a straight road immediately south of the Atelier with the walk on the wrong side. After: screenshots at 1440×900, 390×844 and 375×812 show a clear U-shaped road around the Atelier, a north walkway to the entrance, vehicles on the bypass at two animation phases, and no road/vehicle inside the protected pocket. No overflow at any viewport.
+- **Final layout:** Atelier building/parcel center (-21.5, 35.2); parcel 8.6 × 7.8; building 6.7 × 5.5; walk (-21.5, 39.6) 1.25 × 3.4; bypass north road z44 spans x -30..-13 with 5.4 m width.
+- **Validation:** `npm run check:syntax` 66/66 (exit 0); `npm run test:unit` 46/46 (exit 0); focused `tests/browser/city-agents.test.js` 4/4 (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` 68/68 (exit 0, ~349 s); `git diff --check` exit 0.
+- **Remaining limitations:** roads are axis-aligned rectangles (consistent with the existing city generator); P2-3 measured egress paths remain separate. No commit or push authorized in this task.
+
+---
+
+## 2026-12-07 — Entry 13: Final city map & vehicle-route validation
+
+- **Independent finding:** sampling 2,520 rendered vehicle instances at `ultra` over 180 animation frames found **0 protected-zone intersections** but **39 off-road corners** near the east/north bypass junctions. The eased turn rotation could swing a 2.6 × 1.1 m vehicle outside the road rectangle at a corner even though centerlines and segment-direction extents passed.
+- **Fix:** added four real junction pad road surfaces (`ATELIER_JUNCTIONS`, 6 × 6 m at the four bypass corners) rendered just below the main road planes to merge visually without z-fighting. Added them to shared `CITY_ROADS`, `roadsIntersectProtectedZone()` and `vehicleRouteOnRoads()`; updated unit/browser tests to require four junctions.
+- **Revalidation:** the same live rendered-instance sampler now reports **2,520 samples, 0 protected hits, 0 off-road corners**, minimum vehicle-footprint clearance to the Atelier building **4.34 m**. Route/road/parcel unit and browser tests pass; no changes to Atelier position, parcel, walkway or route coordinates were needed for this final fix.
+- **Visual:** full city, top-down at two animation phases, close-up, and mobile 390×844 / 375×812 screenshots inspected. Junction pads blend with the road surface; the U-shaped bypass remains clean and the Atelier protected pocket contains no road or vehicle.
+- **Validation:** syntax 66/66; unit 46/46; focused city-agents browser 4/4; full `node --test --test-concurrency=1 "tests/browser/*.test.js"` 68/68 (exit 0, ~348 s); `git diff --check` exit 0.
