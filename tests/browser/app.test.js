@@ -520,3 +520,118 @@ test('welcome dialog fits short narrow viewports and respects reduced motion', a
     assert.deepEqual(errors, []);
   }, { firstRun: true, viewport: { width: 390, height: 520 }, reducedMotion: 'reduce' });
 });
+
+test('wall-snapped furniture retains exact coordinates across reload, undo, and redo', async () => {
+  await withApp(async ({ page, errors }) => {
+    const placed = await page.evaluate(() => {
+      const z = window.__zkr;
+      document.getElementById('clearBtn').click();
+      const shelf = z.placeItem('shelf', new z.THREE.Vector3(-6, 0, 0), Math.PI / 2, { skipAnim: true });
+      const northChair = z.placeItem('chair', new z.THREE.Vector3(1.5, 0, -5), 0, { skipAnim: true });
+      const clamped = z.placeItem('chair', new z.THREE.Vector3(-25, 0, -25), 0, { skipAnim: true });
+      const inRoom = (it) => Math.abs(it.position.x) <= z.ROOM_W / 2 && Math.abs(it.position.z) <= z.ROOM_D / 2;
+      return {
+        shelf: { id: shelf.id, x: shelf.position.x, z: shelf.position.z, rot: shelf.rotation },
+        northChair: { id: northChair.id, x: northChair.position.x, z: northChair.position.z, rot: northChair.rotation },
+        clampedInRoom: inRoom(clamped),
+      };
+    });
+    assert.equal(placed.clampedInRoom, true, 'normal placement must still clamp within room boundaries');
+    assert.ok(placed.shelf.x < -5.5, `shelf should sit within 0.5m of west wall, got x=${placed.shelf.x}`);
+    assert.ok(placed.northChair.z < -4.5, `chair should sit within 0.5m of north wall, got z=${placed.northChair.z}`);
+
+    // Wait for debounced localStorage persistence (500ms) then reload.
+    await page.waitForTimeout(700);
+    await page.reload();
+    await page.waitForFunction(() => !!window.__zkr);
+
+    const afterReload = await page.evaluate((ids) => {
+      const find = (id) => window.__zkr.state.placedItems.find(i => i.id === id);
+      const s = find(ids.shelfId), c = find(ids.chairId);
+      return {
+        shelf: s && { x: s.position.x, z: s.position.z, rot: s.rotation },
+        northChair: c && { x: c.position.x, z: c.position.z, rot: c.rotation },
+      };
+    }, { shelfId: placed.shelf.id, chairId: placed.northChair.id });
+    assert.deepEqual(afterReload.shelf, { x: placed.shelf.x, z: placed.shelf.z, rot: placed.shelf.rot });
+    assert.deepEqual(afterReload.northChair, { x: placed.northChair.x, z: placed.northChair.z, rot: placed.northChair.rot });
+
+    // Delete shelf -> Undo must restore exact coordinates without 0.5m inward shift.
+    await page.evaluate((id) => {
+      const z = window.__zkr;
+      const item = z.state.placedItems.find(i => i.id === id);
+      z.ws.ctx.setActiveItem(item);
+      document.getElementById('deleteSelected').click();
+    }, placed.shelf.id);
+    await page.click('#undoBtn');
+    const afterUndo = await page.evaluate((id) => {
+      const s = window.__zkr.state.placedItems.find(i => i.id === id);
+      return s && { x: s.position.x, z: s.position.z, rot: s.rotation };
+    }, placed.shelf.id);
+    assert.deepEqual(afterUndo, { x: placed.shelf.x, z: placed.shelf.z, rot: placed.shelf.rot });
+
+    // Place a south-wall chair -> Undo -> Redo must restore exact coordinates.
+    const south = await page.evaluate(() => {
+      const z = window.__zkr;
+      const c = z.placeItem('chair', new z.THREE.Vector3(0, 0, 5), Math.PI, { skipAnim: true });
+      return { id: c.id, x: c.position.x, z: c.position.z, rot: c.rotation };
+    });
+    assert.ok(south.z > 4.5, `south chair should sit within 0.5m of south wall, got z=${south.z}`);
+    await page.click('#undoBtn');
+    const gone = await page.evaluate((id) => window.__zkr.state.placedItems.some(i => i.id === id), south.id);
+    assert.equal(gone, false);
+    await page.click('#redoBtn');
+    const afterRedo = await page.evaluate((id) => {
+      const c = window.__zkr.state.placedItems.find(i => i.id === id);
+      return c && { x: c.position.x, z: c.position.z, rot: c.rotation };
+    }, south.id);
+    assert.deepEqual(afterRedo, { x: south.x, z: south.z, rot: south.rot });
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('egress status stays decoupled from seat capacity in UI and reports', async () => {
+  await withApp(async ({ page, errors }) => {
+    const readStatus = async () => page.evaluate(async () => {
+      const { buildReport, reportHtml } = await import('/js/report.js');
+      const z = window.__zkr;
+      const html = reportHtml(buildReport(z.ws.ctx));
+      return {
+        egressStatus: document.getElementById('egressStatus').textContent.trim(),
+        complianceEgress: document.getElementById('complianceEgressValue').textContent.trim(),
+        egressWarn: document.getElementById('complianceEgressIcon').classList.contains('warn'),
+        complianceCapacity: document.getElementById('complianceCapacityValue').textContent.trim(),
+        htmlHasAdvisoryEgress: /Fire egress \(advisory\)<\/td><td[^>]*>Clear \(advisory\)/.test(html),
+        htmlHasCompliantEgress: /Fire egress[^<]*<\/td><td[^>]*>Compliant<\/td>/.test(html),
+      };
+    });
+
+    // Under capacity: capacity is within limit, egress reports geometry-based Clear (advisory), never Compliant.
+    await page.evaluate(() => {
+      const z = window.__zkr;
+      document.getElementById('clearBtn').click();
+      z.placeItemAt('chair', 0, 0);
+    });
+    const under = await readStatus();
+    assert.equal(under.complianceCapacity, 'Within limit');
+    assert.equal(under.egressStatus, 'Clear (advisory)');
+    assert.match(under.complianceEgress, /^Clear \(advisory\)/);
+    assert.equal(under.egressWarn, false);
+    assert.equal(under.htmlHasAdvisoryEgress, true);
+    assert.equal(under.htmlHasCompliantEgress, false);
+
+    // Over capacity (sofas placed clear of the east exit): capacity reports over limit, egress remains Clear (advisory).
+    await page.evaluate(() => {
+      const z = window.__zkr;
+      for (let i = 0; i < 15; i++) z.placeItemAt('sofa', -4 + (i % 4) * 2, -3 + Math.floor(i / 4) * 2);
+    });
+    const over = await readStatus();
+    assert.match(over.complianceCapacity, /over limit/i);
+    assert.equal(over.egressStatus, 'Clear (advisory)');
+    assert.match(over.complianceEgress, /^Clear \(advisory\)/);
+    assert.equal(over.egressWarn, false);
+    assert.equal(over.htmlHasAdvisoryEgress, true);
+    assert.equal(over.htmlHasCompliantEgress, false);
+    assert.deepEqual(errors, []);
+  });
+});

@@ -389,9 +389,9 @@
             <i class="fa-solid fa-chart-line text-[10px]" style="color: var(--charcoal-3);"></i>
           </div>
           <div class="compliance-row">
-            <span class="compliance-icon" id="complianceEgressIcon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+            <span class="compliance-icon" id="complianceEgressIcon" style="color: var(--charcoal-3, #6E6A63);"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
             <span class="compliance-label" data-i18n="compliance.fireEgress">Fire egress</span>
-            <span class="compliance-value" id="complianceEgressValue" data-i18n="compliance.compliant">Compliant</span>
+            <span class="compliance-value" id="complianceEgressValue" data-i18n="compliance.notAnalyzed" style="color: var(--charcoal-3, #6E6A63);">Not analyzed</span>
           </div>
           <div class="compliance-row">
             <span class="compliance-icon" id="complianceCapacityIcon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
@@ -467,11 +467,11 @@
         <div class="panel-section">
           <div class="panel-title">
             <span>Fire egress</span>
-            <span class="egress-flag" id="egressStatus">Compliant</span>
+            <span class="egress-flag" id="egressStatus" data-i18n="compliance.notAnalyzed" style="color: var(--charcoal-3, #6E6A63);">Not analyzed</span>
           </div>
           <div class="egress-line">
-            <span class="egress-dot" id="egressDot" aria-hidden="true"></span>
-            <span>Door clearance 1.2 m. Max occupancy 1 person / 0.5 m² for assembly use.</span>
+            <span class="egress-dot" id="egressDot" aria-hidden="true" style="background: var(--charcoal-3, #6E6A63);"></span>
+            <span id="egressSummaryText">Advisory egress analysis pending.</span>
           </div>
           <button type="button" class="btn btn-quiet w-full justify-center" id="egressOpenBtn">
             <i class="fa-solid fa-route text-[11px]" aria-hidden="true"></i>

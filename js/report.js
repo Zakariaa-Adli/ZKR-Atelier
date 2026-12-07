@@ -7,6 +7,7 @@
 // Nothing is estimated here and nothing is invented; sections with no data say
 // so plainly instead of being filled.
 import { footprintOf, footprintPolygon, NON_FLOOR_TYPES, ANALYSIS_BASIS, SEVERITY_LABEL, MIN_ACCESSIBLE_CLEARANCE } from './spatial-analysis.js';
+import { EGRESS_BASIS } from './egress.js';
 import { esc } from './ws.js';
 
 const SEV_RGB = { ok: [76, 139, 90], warning: [214, 169, 74], critical: [196, 58, 58], collision: [196, 58, 58] };
@@ -54,10 +55,11 @@ export function buildReport(ctx) {
     room: { ...room, area: state.roomArea, areaFt2: tpl.area },
     counts: { objects: items.length, seats, maxCapacity: state.maxCapacity, byType },
     status: { overCap, accessible: a.accessible, score: state.projectScore, efficiency: state.spaceEfficiencyPct, tightest: a.tightest, evaluated: a.evaluated },
+    egress: state.egress || null,
     tally: a.counts, issues, measurements, shapes,
     cost: { subtotal, delivery: cost.delivery, contingency: cost.contingency, total: cost.total, deliveryRate: 0.12, contingencyRate: 0.08 },
     schedule: items.map(i => ({ name: label.get(i.id), category: ctx.FURNITURE_CATEGORIES.find(c => c.key === ITEM_CATALOG[i.type].cat)?.label || '', x: i.position.x, z: i.position.z, rot: ((i.rotation * 180 / Math.PI) % 360 + 360) % 360, w: i.dims?.w, d: i.dims?.d, price: i.price })),
-    basis: ANALYSIS_BASIS,
+    basis: [...ANALYSIS_BASIS, ...EGRESS_BASIS],
   };
 }
 
@@ -65,6 +67,15 @@ const fm = (n, d = 2) => (Math.abs(n) < 0.005 ? 0 : n).toFixed(d);
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
 const dateLong = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const gapText = (c) => (c < 0 ? `overlap ${fm(-c)} m` : `${fm(c)} m`);
+const egressSummaryLabel = (e) => {
+  if (!e || !e.status) return 'Not analyzed';
+  if (e.status === 'clear') return `Clear (advisory) — max ${Number.isFinite(e.maxDistance) ? fm(e.maxDistance) + ' m' : '0.00 m'} (${e.reachableCount}/${e.originsAnalyzed} reachable)`;
+  if (e.status === 'warning') return `Warning (advisory) — ${e.unreachableIds.length} unreachable, ${e.blockedExits.length} exit blocked`;
+  return 'Blocked (advisory) — no unobstructed route to exit';
+};
+const egressNoteText = (e) => e?.assumptions
+  ? `Advisory geometry-based egress estimate (${e.assumptions.resolution.toFixed(2)} m grid, ${e.assumptions.minPassageWidth.toFixed(2)} m min clear passage). Not a certified fire-safety approval.`
+  : 'Egress paths are not yet geometry-analyzed; advisory only.';
 const verdict = (r) => r.tally.collision ? 'Collisions detected' : !r.status.accessible ? 'Clearance issues — review required' : r.tally.warning ? 'Passes, with tight areas' : 'No spatial issues detected';
 
 // ======================= HTML =======================
@@ -144,7 +155,7 @@ ul.basis{margin:0;padding-left:18px;color:var(--mute);font-size:12px}ul.basis li
 <h2>2 · Compliance summary</h2>
 <table><tbody>
 ${row([{ v: 'Capacity' }, { v: `${r.counts.seats} of ${r.counts.maxCapacity} seats — ${r.status.overCap ? 'over the template limit' : 'within the template limit'}`, cls: 'r' }])}
-${row([{ v: 'Fire egress (as evaluated by ZKR Atelier)' }, { v: r.status.overCap ? 'Over limit' : 'Compliant', cls: 'r' }])}
+${row([{ v: 'Fire egress (advisory)' }, { v: egressSummaryLabel(r.egress), cls: 'r' }])}
 ${row([{ v: 'Accessibility clearance' }, { v: r.status.accessible ? 'Pass' : 'Fail — clearances below 0.50 m', cls: 'r' }])}
 ${row([{ v: 'Collisions' }, { v: String(r.tally.collision), cls: 'r' }])}
 ${row([{ v: 'Insufficient clearances (&lt; 0.50 m)' }, { v: String(r.tally.critical), cls: 'r' }])}
@@ -152,7 +163,7 @@ ${row([{ v: 'Tight clearances (0.50 – 0.90 m)' }, { v: String(r.tally.warning)
 ${row([{ v: 'Tightest gap found' }, { v: Number.isFinite(r.status.tightest) ? `${fm(r.status.tightest)} m` : '—', cls: 'r' }])}
 ${row([{ v: 'Project score / space efficiency' }, { v: `${r.status.score} / ${r.status.efficiency}%`, cls: 'r' }])}
 </tbody></table>
-<div class="none">Egress here means the seat count against the template's capacity limit; drawn egress paths are illustrative and are not measured.</div>
+<div class="none">${esc(egressNoteText(r.egress))}</div>
 
 <h2>3 · Detected issues (${r.issues.length})</h2>
 ${r.issues.length ? `<table><thead><tr><th>#</th><th>State</th><th>Objects</th><th class="r">Gap</th><th class="r">Location</th></tr></thead><tbody>${issuesRows}</tbody></table>` : '<div class="none">No collisions or sub-threshold clearances were detected.</div>'}
@@ -256,7 +267,7 @@ export function reportPdf(r, jsPDF) {
   h2('2 · Compliance summary');
   table([{ h: 'Check', w: 100 }, { h: 'Result', w: CW - 100, align: 'r' }], [
     ['Capacity', `${r.counts.seats} of ${r.counts.maxCapacity} seats - ${r.status.overCap ? 'over limit' : 'within limit'}`],
-    ['Fire egress (as evaluated by ZKR Atelier)', r.status.overCap ? 'Over limit' : 'Compliant'],
+    ['Fire egress (advisory)', egressSummaryLabel(r.egress)],
     ['Accessibility clearance', r.status.accessible ? 'Pass' : { t: 'Fail - clearances below 0.50 m', rgb: SEV_RGB.critical }],
     ['Collisions', String(r.tally.collision)],
     ['Insufficient clearances (< 0.50 m)', String(r.tally.critical)],
@@ -264,7 +275,7 @@ export function reportPdf(r, jsPDF) {
     ['Tightest gap found', Number.isFinite(r.status.tightest) ? `${fm(r.status.tightest)} m` : '-'],
     ['Project score / space efficiency', `${r.status.score} / ${r.status.efficiency}%`],
   ]);
-  plain('Egress here means seat count against the template capacity limit; drawn egress paths are illustrative and not measured.', true);
+  plain(egressNoteText(r.egress), true);
 
   // ---- issues ----
   h2(`3 · Detected issues (${r.issues.length})`);

@@ -10,6 +10,7 @@ import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { bus } from './bus.js';
 import { MIN_ACCESSIBLE_CLEARANCE, COLLISION_BUFFER, NON_FLOOR_TYPES, GRID_SPACING, WALL_SNAP_THRESHOLD, analyzeLayout, footprintOf, footprintClearance, snapPlacement } from './spatial-analysis.js';
+import { analyzeEgress, defaultRoomExits } from './egress.js';
 import { ws, clearIssue } from './ws.js';
 import { initWorkspace } from './workspace.js';
 import { initEnvironment } from './environment.js';
@@ -93,7 +94,8 @@ const I18N = {
     'panel.lighting': 'Lighting', 'panel.capacity': 'Capacity Planner',
     'compliance.fireEgress': 'Fire egress', 'compliance.accessibility': 'Accessibility', 'compliance.capacity': 'Capacity',
     'compliance.compliant': 'Compliant', 'compliance.overLimit': 'Over limit', 'compliance.withinLimit': 'Within limit',
-    'compliance.tightClearance': 'Tight clearance',
+    'compliance.tightClearance': 'Tight clearance', 'compliance.notAnalyzed': 'Not analyzed',
+    'compliance.egressClear': 'Clear (advisory)', 'compliance.egressWarning': 'Warning', 'compliance.egressBlocked': 'Blocked',
     'financial.cost': 'Estimated cost', 'financial.furniture': 'Furniture subtotal', 'financial.builtValue': 'Built value',
     'score.label': 'Project score',
     'light.morning': 'Morning', 'light.noon': 'Noon', 'light.golden': 'Golden Hr', 'light.evening': 'Evening',
@@ -114,7 +116,8 @@ const I18N = {
     'panel.lighting': 'Éclairage', 'panel.capacity': 'Planificateur de capacité',
     'compliance.fireEgress': 'Issue de secours', 'compliance.accessibility': 'Accessibilité', 'compliance.capacity': 'Capacité',
     'compliance.compliant': 'Conforme', 'compliance.overLimit': 'Dépassement', 'compliance.withinLimit': 'Dans la limite',
-    'compliance.tightClearance': 'Dégagement insuffisant',
+    'compliance.tightClearance': 'Dégagement insuffisant', 'compliance.notAnalyzed': 'Non analysé',
+    'compliance.egressClear': 'Dégagé (indicatif)', 'compliance.egressWarning': 'Avertissement', 'compliance.egressBlocked': 'Bloqué',
     'financial.cost': 'Coût estimé', 'financial.furniture': 'Sous-total mobilier', 'financial.builtValue': 'Valeur construite',
     'score.label': 'Score du projet',
     'light.morning': 'Matin', 'light.noon': 'Midi', 'light.golden': 'Heure dorée', 'light.evening': 'Soir',
@@ -135,7 +138,8 @@ const I18N = {
     'panel.lighting': 'الإضاءة', 'panel.capacity': 'مخطط السعة',
     'compliance.fireEgress': 'مخرج الحريق', 'compliance.accessibility': 'إمكانية الوصول', 'compliance.capacity': 'السعة',
     'compliance.compliant': 'مطابق', 'compliance.overLimit': 'تجاوز الحد', 'compliance.withinLimit': 'ضمن الحد',
-    'compliance.tightClearance': 'تباعد غير كافٍ',
+    'compliance.tightClearance': 'تباعد غير كافٍ', 'compliance.notAnalyzed': 'غير محلل',
+    'compliance.egressClear': 'مفتوح (استرشادي)', 'compliance.egressWarning': 'تحذير', 'compliance.egressBlocked': 'مسدود',
     'financial.cost': 'التكلفة المقدّرة', 'financial.furniture': 'إجمالي الأثاث', 'financial.builtValue': 'القيمة الإنشائية',
     'score.label': 'تقييم المشروع',
     'light.morning': 'الصباح', 'light.noon': 'الظهيرة', 'light.golden': 'الساعة الذهبية', 'light.evening': 'المساء',
@@ -3608,9 +3612,9 @@ function undo() {
     const placed = state.placedItems.find(i => i.id === entry.item.id);
     if (placed) removePlacedItem(placed, { skipHistory: true });
   } else if (entry.action === 'remove') {
-    placeItem(entry.item.type, new THREE.Vector3(entry.item.x, 0, entry.item.z), entry.item.rotation, { skipAnim: true, id: entry.item.id, skipBoundaryCheck: true });
+    placeItem(entry.item.type, new THREE.Vector3(entry.item.x, 0, entry.item.z), entry.item.rotation, { skipAnim: true, id: entry.item.id, exactPlacement: true });
   } else if (entry.action === 'bulkRemove') {
-    entry.items.forEach(it => placeItem(it.type, new THREE.Vector3(it.x, 0, it.z), it.rotation, { skipAnim: true, id: it.id, skipBoundaryCheck: true }));
+    entry.items.forEach(it => placeItem(it.type, new THREE.Vector3(it.x, 0, it.z), it.rotation, { skipAnim: true, id: it.id, exactPlacement: true }));
   } else if (entry.action === 'rotate') {
     applyItemRotation(entry.id, entry.from);
   } else if (entry.action === 'move') {
@@ -3626,7 +3630,7 @@ function redo() {
   if (!entry) return;
   suppressHistory = true;
   if (entry.action === 'add') {
-    placeItem(entry.item.type, new THREE.Vector3(entry.item.x, 0, entry.item.z), entry.item.rotation, { skipAnim: true, id: entry.item.id, skipBoundaryCheck: true });
+    placeItem(entry.item.type, new THREE.Vector3(entry.item.x, 0, entry.item.z), entry.item.rotation, { skipAnim: true, id: entry.item.id, exactPlacement: true });
   } else if (entry.action === 'remove') {
     const placed = state.placedItems.find(i => i.id === entry.item.id);
     if (placed) removePlacedItem(placed, { skipHistory: true });
@@ -3908,20 +3912,63 @@ function updateStats() {
   document.getElementById('placedCount').textContent = state.placedItems.length;
   
   const overCapacity = seats > state.maxCapacity;
-  document.getElementById('egressDot').style.background = overCapacity ? 'var(--danger)' : 'var(--success)';
-  document.getElementById('egressStatus').textContent = overCapacity ? t('compliance.overLimit') : t('compliance.compliant');
-  document.getElementById('egressStatus').style.color = overCapacity ? 'var(--danger)' : 'var(--charcoal)';
+  const roomDims = { width: ROOM_W, depth: ROOM_D };
+  const egressExits = defaultRoomExits(roomDims);
+  const egress = analyzeEgress(state.placedItems, roomDims, egressExits, { info: catalogInfo });
+  state.egress = egress;
 
-  // Compact "Performance & Analytics" card mirrors the same live data.
+  const egressLabelKey = egress.status === 'clear'
+    ? 'compliance.egressClear'
+    : egress.status === 'warning'
+      ? 'compliance.egressWarning'
+      : egress.status === 'blocked'
+        ? 'compliance.egressBlocked'
+        : 'compliance.notAnalyzed';
+  const egressIsClear = egress.status === 'clear';
+  const egressIsWarn = egress.status === 'warning' || egress.status === 'blocked';
+  const egressColor = egressIsClear
+    ? 'var(--success)'
+    : egress.status === 'blocked'
+      ? 'var(--danger)'
+      : egress.status === 'warning'
+        ? 'var(--warn, #D6A94A)'
+        : 'var(--charcoal-3, #6E6A63)';
+
+  document.getElementById('egressDot').style.background = egressColor;
+  document.getElementById('egressStatus').textContent = t(egressLabelKey);
+  document.getElementById('egressStatus').style.color = egressIsClear ? 'var(--charcoal)' : egressColor;
+
+  const egressSummaryEl = document.getElementById('egressSummaryText');
+  if (egressSummaryEl) {
+    if (egress.status === 'clear' && Number.isFinite(egress.maxDistance)) {
+      egressSummaryEl.textContent = `Max ${egress.maxDistance.toFixed(1)} m (${egress.reachableCount}/${egress.originsAnalyzed} reachable, ${egress.assumptions.minPassageWidth.toFixed(2)} m min width). Advisory estimate only.`;
+    } else if (egress.status === 'warning') {
+      const parts = [];
+      if (egress.unreachableIds.length) parts.push(`${egress.unreachableIds.length} unreachable`);
+      if (egress.blockedExits.length) parts.push(`${egress.blockedExits.length} exit blocked`);
+      egressSummaryEl.textContent = `${parts.join(', ') || 'Obstruction detected'}. Advisory estimate only.`;
+    } else if (egress.status === 'blocked') {
+      egressSummaryEl.textContent = 'No unobstructed evacuation route to an exit. Advisory estimate only.';
+    } else {
+      egressSummaryEl.textContent = 'Advisory egress analysis unavailable.';
+    }
+  }
+
+  // Compact "Performance & Analytics" card mirrors the same geometry-based egress state.
   const egressIcon = document.getElementById('complianceEgressIcon');
   const egressValueEl = document.getElementById('complianceEgressValue');
   if (egressIcon && egressValueEl) {
-    egressIcon.classList.toggle('warn', overCapacity);
-    egressIcon.innerHTML = overCapacity
-      ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>'
-      : '<i class="fa-solid fa-circle-check" aria-hidden="true"></i>';
-    egressValueEl.textContent = overCapacity ? t('compliance.overLimit') : t('compliance.compliant');
-    egressValueEl.style.color = overCapacity ? 'var(--danger)' : '';
+    egressIcon.classList.toggle('warn', egressIsWarn);
+    egressIcon.style.color = egressIsClear ? '' : egressColor;
+    egressIcon.innerHTML = egressIsClear
+      ? '<i class="fa-solid fa-circle-check" aria-hidden="true"></i>'
+      : egressIsWarn
+        ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>'
+        : '<i class="fa-solid fa-circle-info" aria-hidden="true"></i>';
+    egressValueEl.textContent = egressIsClear && Number.isFinite(egress.maxDistance)
+      ? `${t(egressLabelKey)} · ${egress.maxDistance.toFixed(1)} m`
+      : t(egressLabelKey);
+    egressValueEl.style.color = egressIsClear ? '' : egressColor;
   }
   const capIcon = document.getElementById('complianceCapacityIcon');
   const capValueEl = document.getElementById('complianceCapacityValue');
@@ -4023,7 +4070,8 @@ function updateStats() {
     const still = state.placedItems.find(i => i.id === state.activeItem.id);
     if (!still) deselectActiveItem();
   }
-  bus.emit('layout', { analysis, total, seats });
+  if (state.fireSafety) showEgressPaths({ silent: true });
+  bus.emit('layout', { analysis, total, seats, egress });
 }
 
 const _numberAnims = new Map(); // tracks the in-flight RAF id per element so rapid updates don't race
@@ -4496,44 +4544,33 @@ function toggleFireSafety() {
   else hideEgressPaths();
 }
 
-function showEgressPaths() {
+function showEgressPaths(opts = {}) {
   hideEgressPaths();
   egressGroup = new THREE.Group();
   egressArrows = [];
-  
-  const exitX = 5.5, exitZ = 4.5;
-  
-  const paths = [
-    [
-      new THREE.Vector3(-5, 0.02, -4),
-      new THREE.Vector3(-5, 0.02, 2.5),
-      new THREE.Vector3(0, 0.02, 2.5),
-      new THREE.Vector3(exitX, 0.02, 2.5),
-      new THREE.Vector3(exitX, 0.02, exitZ)
-    ],
-    [
-      new THREE.Vector3(4, 0.02, -4),
-      new THREE.Vector3(4, 0.02, 0),
-      new THREE.Vector3(exitX, 0.02, 0),
-      new THREE.Vector3(exitX, 0.02, exitZ)
-    ]
-  ];
-  
-  paths.forEach(points => {
-    const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.3);
-    
-    const tubeGeom = new THREE.TubeGeometry(curve, 80, 0.06, 8, false);
-    const tubeMat = new THREE.MeshBasicMaterial({
-      color: state.brandColor, transparent: true, opacity: 0.35
-    });
+
+  const roomDims = { width: ROOM_W, depth: ROOM_D };
+  const exits = defaultRoomExits(roomDims);
+  const egress = state.egress || analyzeEgress(state.placedItems, roomDims, exits, { info: catalogInfo });
+  state.egress = egress;
+
+  const routeColor = egress.status === 'clear' ? state.brandColor : (egress.status === 'warning' ? 0xD6A94A : 0xC43A3A);
+  const tubeMat = new THREE.MeshBasicMaterial({ color: routeColor, transparent: true, opacity: 0.42 });
+  const arrowGeom = new THREE.ConeGeometry(0.16, 0.30, 8);
+  const arrowMat = new THREE.MeshBasicMaterial({ color: routeColor, transparent: true, opacity: 0.85 });
+
+  (egress.routes || []).forEach(rt => {
+    if (!rt.points || rt.points.length < 2) return;
+    const vecs = rt.points.map(p => new THREE.Vector3(p.x, 0.03, p.z));
+    const curve = new THREE.CatmullRomCurve3(vecs, false, 'centripetal', 0.15);
+    const segs = Math.max(16, Math.min(80, Math.round(rt.distance * 8)));
+    const tubeGeom = new THREE.TubeGeometry(curve, segs, 0.055, 8, false);
     const tube = new THREE.Mesh(tubeGeom, tubeMat);
     tube.userData.egressPath = true;
     egressGroup.add(tube);
-    
-    const arrowCount = 6;
+
+    const arrowCount = Math.max(2, Math.min(6, Math.round(rt.distance / 2.2)));
     for (let i = 0; i < arrowCount; i++) {
-      const arrowGeom = new THREE.ConeGeometry(0.18, 0.32, 8);
-      const arrowMat = new THREE.MeshBasicMaterial({ color: state.brandColor });
       const arrow = new THREE.Mesh(arrowGeom, arrowMat);
       arrow.userData.phase = i / arrowCount;
       arrow.userData.curve = curve;
@@ -4541,40 +4578,64 @@ function showEgressPaths() {
       egressArrows.push(arrow);
     }
   });
-  
-  const exitRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.5, 0.75, 24),
-    new THREE.MeshBasicMaterial({ color: 0x6B8E4E, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-  );
-  exitRing.position.set(exitX, 0.04, exitZ);
-  exitRing.rotation.x = -Math.PI / 2;
-  egressGroup.add(exitRing);
-  
-  const exitRing2 = new THREE.Mesh(
-    new THREE.RingGeometry(0.8, 0.85, 24),
-    new THREE.MeshBasicMaterial({ color: 0x6B8E4E, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
-  );
-  exitRing2.position.set(exitX, 0.04, exitZ);
-  exitRing2.rotation.x = -Math.PI / 2;
-  exitRing2.userData.pulseRing = true;
-  egressGroup.add(exitRing2);
-  
-  const signPost = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6),
-    new THREE.MeshStandardMaterial({ color: 0x2A2826 })
-  );
-  signPost.position.set(exitX, 0.7, exitZ);
-  egressGroup.add(signPost);
-  
-  const signPlate = new THREE.Mesh(
-    new THREE.BoxGeometry(0.6, 0.25, 0.03),
-    new THREE.MeshStandardMaterial({ color: 0x6B8E4E, emissive: 0x6B8E4E, emissiveIntensity: 0.4 })
-  );
-  signPlate.position.set(exitX, 1.5, exitZ);
-  egressGroup.add(signPlate);
-  
+
+  // Mark unreachable occupied items so blocked areas are visibly flagged.
+  if (egress.unreachableIds?.length) {
+    const warnRingGeom = new THREE.RingGeometry(0.35, 0.48, 20);
+    const warnRingMat = new THREE.MeshBasicMaterial({ color: 0xC43A3A, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+    for (const id of egress.unreachableIds) {
+      const item = state.placedItems.find(it => it.id === id);
+      if (!item) continue;
+      const ring = new THREE.Mesh(warnRingGeom, warnRingMat);
+      ring.position.set(item.position.x, 0.045, item.position.z);
+      ring.rotation.x = -Math.PI / 2;
+      egressGroup.add(ring);
+    }
+  }
+
+  // Render exit markers (green when open, red when blocked).
+  const blockedSet = new Set(egress.blockedExits || []);
+  const postGeom = new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6);
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x2A2826 });
+  const plateGeom = new THREE.BoxGeometry(0.6, 0.25, 0.03);
+  const innerRingGeom = new THREE.RingGeometry(0.45, 0.68, 24);
+  const outerRingGeom = new THREE.RingGeometry(0.73, 0.78, 24);
+
+  exits.forEach(ex => {
+    const isBlocked = blockedSet.has(ex.id) || egress.status === 'blocked';
+    const exColor = isBlocked ? 0xC43A3A : 0x6B8E4E;
+    const exX = Math.max(-ROOM_W / 2 + 0.15, Math.min(ROOM_W / 2 - 0.15, ex.x));
+    const exZ = Math.max(-ROOM_D / 2 + 0.15, Math.min(ROOM_D / 2 - 0.15, ex.z));
+
+    const exitRing = new THREE.Mesh(innerRingGeom, new THREE.MeshBasicMaterial({ color: exColor, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+    exitRing.position.set(exX, 0.04, exZ);
+    exitRing.rotation.x = -Math.PI / 2;
+    egressGroup.add(exitRing);
+
+    const exitRing2 = new THREE.Mesh(outerRingGeom, new THREE.MeshBasicMaterial({ color: exColor, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+    exitRing2.position.set(exX, 0.04, exZ);
+    exitRing2.rotation.x = -Math.PI / 2;
+    exitRing2.userData.pulseRing = true;
+    egressGroup.add(exitRing2);
+
+    const signPost = new THREE.Mesh(postGeom, postMat);
+    signPost.position.set(exX, 0.7, exZ);
+    egressGroup.add(signPost);
+
+    const signPlate = new THREE.Mesh(plateGeom, new THREE.MeshStandardMaterial({ color: exColor, emissive: exColor, emissiveIntensity: 0.4 }));
+    signPlate.position.set(exX, 1.5, exZ);
+    egressGroup.add(signPlate);
+  });
+
   scene.add(egressGroup);
-  showToast('Fire egress paths visible', 'fa-route');
+  if (!opts.silent) {
+    const msg = egress.status === 'blocked'
+      ? 'Egress blocked — no clear route to exit'
+      : egress.status === 'warning'
+        ? 'Egress warning — check unreachable areas'
+        : `Egress paths visible (max ${egress.maxDistance?.toFixed(1) ?? '0.0'} m, advisory)`;
+    showToast(msg, 'fa-route');
+  }
 }
 
 function hideEgressPaths() {
@@ -5066,6 +5127,8 @@ window.addEventListener('resize', () => {
 // ========== ANIMATION LOOP ==========
 let lastTime = performance.now();
 const _UP_AXIS = new THREE.Vector3(0, 1, 0); // reused each frame to avoid per-arrow GC churn
+const _egressPos = new THREE.Vector3();
+const _egressTan = new THREE.Vector3();
 function tick(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
@@ -5075,17 +5138,17 @@ function tick(now) {
   
   // Egress arrows
   if (egressArrows.length > 0) {
-    egressArrows.forEach(arrow => {
+    for (let i = 0; i < egressArrows.length; i++) {
+      const arrow = egressArrows[i];
       arrow.userData.phase = (arrow.userData.phase + dt * 0.35) % 1;
-      const pos = arrow.userData.curve.getPoint(arrow.userData.phase);
-      const tangent = arrow.userData.curve.getTangent(arrow.userData.phase).normalize();
-      arrow.position.copy(pos);
+      arrow.userData.curve.getPoint(arrow.userData.phase, _egressPos);
+      arrow.userData.curve.getTangent(arrow.userData.phase, _egressTan).normalize();
+      arrow.position.copy(_egressPos);
       arrow.position.y = 0.1;
-      arrow.quaternion.setFromUnitVectors(_UP_AXIS, tangent);
+      arrow.quaternion.setFromUnitVectors(_UP_AXIS, _egressTan);
       const fade = Math.sin(arrow.userData.phase * Math.PI);
       arrow.material.opacity = 0.4 + fade * 0.6;
-      arrow.material.transparent = true;
-    });
+    }
   }
   if (egressGroup && egressGroup.visible) {
     egressGroup.traverse(c => {
@@ -5325,7 +5388,7 @@ function loadProjectFromStorage() {
   }
   suppressHistory = true;
   storedItems.forEach(it => {
-    placeItem(it.type, { x: it.x, z: it.z }, it.rotation, { id: it.id, skipAnim: true, skipBoundaryCheck: true });
+    placeItem(it.type, { x: it.x, z: it.z }, it.rotation, { id: it.id, skipAnim: true, exactPlacement: true });
   });
   suppressHistory = false;
   const nameEl = projectNameEl;
@@ -6070,7 +6133,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions, analyzeEgress, defaultRoomExits, get egressGroup() { return egressGroup; } };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {
