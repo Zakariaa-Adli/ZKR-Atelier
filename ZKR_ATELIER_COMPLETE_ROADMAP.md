@@ -1,11 +1,12 @@
 # ZKR Atelier — Complete Roadmap Reconciliation & Execution Plan
 
-**Date:** 2026-12-05
+**Date:** 2026-12-08 (final integration reconciliation)
 **Repository:** https://github.com/Zakariaa-Adli/ZKR-Atelier
 **Live demo:** https://zkr-atelier.vercel.app
 **Branch:** `main`
-**HEAD:** `08b747d20db1eeffa6886e4b593707425890a846` (`Complete Phase 1 Batch 4 visual polish and lifecycle hardening`)
-**Parent:** `e7ad5fde246a394c237861c6c5946c549d8bc04e`
+**HEAD at reconciliation:** `5b07a10f48008c542061f39f2cd53e70b9ba9c9b` (`Implement measured fire egress path analysis`; unpushed at that time). See `git log` for subsequent finalization commits.
+**Parent:** `5decc413c96f1b39c98f69d0d57b23e84df5f0c8`; `origin/main` still at the parent
+**Method note:** Statuses below were re-checked against Git history, source files and executed tests on 2026-12-08; older line-number citations are historical unless updated.
 **Method:** Read-only reconciliation of `ZKR_ATELIER_PRODUCT_EVOLUTION_MASTER_PLAN.md`, `docs/PHASE_1_VISUAL_ROADMAP.md`, `docs/PHASE_0_FINAL_REVIEW.md`, `docs/DEVELOPMENT_HISTORY.md`, `ZKR_ATELIER_TECHNICAL_AUDIT.md`, `README.md`, `OPENCODE_HANDOFF.md`, `AI_WORK_LOG.md`, Git history, source files, tests and assets. Claims were checked against code, not taken from reports alone.
 
 Evidence labels: **[Verified]** = direct source/Git/test evidence in this reconciliation; **[Historical]** = documented by an earlier report; **[Estimate]** = planning estimate, not measured; **[Unverified]** = not executed/observed; **[NEW RECOMMENDATION]** = addition by this reconciliation, not in the original master plan.
@@ -14,13 +15,12 @@ Evidence labels: **[Verified]** = direct source/Git/test evidence in this reconc
 
 ## 1. Executive summary
 
-- **Two full phases are complete:** Phase 0 (foundation) and the four implemented Phase 1 visual batches (HDRI/IBL, PBR, GLB furniture, visual polish/lifecycle hardening). Ten planned batches are done, with commits and tests.
-- **Phase 1 is not 100% complete against the original plan.** One original Phase 1 feature row — **Metadata/favicon/OG** — has no implementation (`index.html` has no favicon, Open Graph, Twitter card, canonical or theme-color metadata). It is carried forward as the first remaining execution item.
-- **Four phases remain:** Phase 2 (7 items), Phase 3 (5 items), Phase 4 (4 items), Phase 5 (6 items), plus the one Phase 1 residual item. That is **23 original-plan execution items** remaining when the residual Phase 1 row is numbered as a batch.
-- **Two documentation gaps are [NEW RECOMMENDATION]** because they are not explicit master-plan rows: (a) README contains stale claims that contradict the shipped code, and (b) `docs/PHASE_1_VISUAL_ROADMAP.md` has no Batch 4 implementation record (the handoff lists this as optional wrap-up).
-- **Architecture is healthy but the monolith is the dominant technical debt:** `js/app.js` is ~5,688 lines. Phase 3 exists specifically to address this; do not add features that deepen the monolith without a plan to extract.
-- **No code defect requiring rework was found in this reconciliation.** Existing Batch 4 work must not be redone. The critical path is documentation truth → Phase 2 workflow features → Phase 3 modularization → Phase 4 experiments → Phase 5 portfolio.
-- **Recommended next batch:** `P1-R1 — Metadata, favicon & README truth` (see §7 and §10). Small, zero runtime risk, closes the last Phase 1 item and removes credibility-damaging stale documentation before new features are added.
+- **Phases 0, 1 and 2 are complete:** commits `8481e13`, `7a86da0`, `a3c976f`, `67acf6c`, `08b747d`, `3735f76`, `c3784ff`, `49282d4`, `4598f36`, `cc8aeb5`, `ffcada6`, `77d46f1`, `5decc41`, `5b07a10` cover Phase 0, all Phase 1 batches incl. P1-R1 metadata, and all seven Phase 2 items (including measured egress). P1-R1 is [COMPLETED], not outstanding.
+- **Phase 3 is in progress:** six focused P3-1 extractions are present in the working tree (`js/furniture.js`, `js/project-io.js`, `js/analytics.js`, `js/export.js`, `js/city-geometry.js`, `js/city-textures.js`); `js/city.js` is deliberately not extracted (coupled to `districtsBuilt`, entity registry, scene ownership and disposal). P3-2–P3-5 remain.
+- **Phase 4 and 5 remain:** optional experiments (branch-only WebGPU, shader, multi-floor, deferred AI placement) and portfolio/documentation work (README truth, diagram/ADRs, demo video, performance page, attribution, PR workflow).
+- **Documentation gaps:** README still has stale traffic/egress/a11y claims (`README.md:31,136-137,143`); the Phase 1 visual roadmap has a Batch 4 record (`docs/PHASE_1_VISUAL_ROADMAP.md:344-351`) but no Batch 3 record; `.kilo/worktrees/` and 9 root PNGs remain and need authorization before cleanup.
+- **Architecture:** `js/app.js` reduced from 6,172 to 5,048 lines by P3-1 extractions; all six modules pass injection/lifecycle/circular-import audits. Remaining city code has no isolated boundary with measurable benefit.
+- **Verified state (2026-12-08):** syntax 81/81, unit 104/104, sequential browser 73/73, `git diff --check` exit 0. P2-3 is implemented at HEAD and must not be re-planned as future work.
 
 ---
 
@@ -70,21 +70,21 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | — | — | CI concurrency stabilization (not a master-plan batch) | Sequential browser test execution in CI | `.github/workflows/ci.yml` | Commit `e7ad5fd` |
 | 1 | 4 | Visual polish & lifecycle hardening | GTAO/SMAA, varied facades, instanced greenery, asset manifest, PBR/shared-resource guards, lifecycle tests, benchmark docs | `js/app.js`, `js/city-visuals.js`, `js/asset-manifest.js`, vendored GTAO/SMAA/shaders, 3 new test files, `OPENCODE_HANDOFF.md`, `AI_WORK_LOG.md` | Commit `08b747d`; syntax 57/57, unit 24/24, browser 38/38, `git diff --check` clean; independent audit `READY WITH DOCUMENTED MINOR RISKS` |
 
-**Completed totals:** 2 full phases (Phase 0, Phase 1 core) and 10 master-plan batches (6 + 4). Phase 1 has one unbatched residual feature row outstanding (see below).
+**Completed totals:** 3 full phases (Phase 0, Phase 1 incl. P1-R1, Phase 2) and all 17 original phase-0/1/2 execution rows; Phase 3 is partially complete (P3-1 extraction checkpoints). `origin/main` is behind local HEAD by the P2-3 commit.
 
 ### 3.2 Remaining work (original master plan)
 
 | Phase | Batch (execution ID) | Name | Complexity | Status |
 |---|---|---|---|---|
-| 1 | P1-R1 | Metadata / favicon / Open Graph / canonical / theme-color | Small | Committed at `3735f76`; original Phase 1 row, numbered here for execution |
-| 2 | P2-1 | Real traffic & pedestrian agents | Medium–Large | Committed through route correction; final Atelier map redesign uncommitted. U-shaped bypass + four junction pads, north walk, rendered-instance validation: 0 protected hits and 0 off-road corners across 2,520 samples |
-| 2 | P2-2 | Grid + wall snapping | Medium | Implemented in working tree (uncommitted); 0.25 m grid + wall snapping reuse validated placement path |
-| 2 | P2-3 | Measured egress paths | Large | Not implemented; current status is seat-count comparison, paths illustrative |
-| 2 | P2-4 | Project save/load files (JSON) | Medium | Implemented in working tree (uncommitted); versioned schema, atomic import, migration structure, validation |
-| 2 | P2-5 | Guided first-run flow | Small–Medium | Committed at `c3784ff`; hidden welcome modal restored as accessible one-time dialog |
-| 2 | P2-6 | Mobile control parity | Medium | Implemented in working tree (uncommitted); quality tiers + postFX toggle available in command palette with current-state labels |
-| 2 | P2-7 | Accessibility completion | Medium | Implemented and verified in working tree (uncommitted); dropdown keyboard semantics, dialog roles, RTL, reduced motion, 10px labels; syntax 66/66, unit 44/44, browser 68/68 |
-| 3 | P3-1 | Extract `city.js`, `furniture.js`, `analytics.js`, `export.js` | Large | Not started; `app.js` ~5,688 lines |
+| 1 | P1-R1 | Metadata / favicon / Open Graph / canonical / theme-color | Small | [COMPLETED] Commit `3735f76`; metadata present in `index.html:9-27` and `app.html:9-27` |
+| 2 | P2-1 | Real traffic & pedestrian agents | Medium–Large | [COMPLETED] Commits `cc8aeb5`, `77d46f1`, `5decc41`; Option C bypass + four junction pads in working tree; connectivity/collision tests pass |
+| 2 | P2-2 | Grid + wall snapping | Medium | [COMPLETED] Commit `49282d4`; 0.25 m grid + wall snapping tests pass |
+| 2 | P2-3 | Measured egress paths | Large | [COMPLETED] HEAD commit `5b07a10`; `js/egress.js`, egress overlay/report, advisory wording; unit + browser suites pass. Do not re-plan as future work |
+| 2 | P2-4 | Project save/load files (JSON) | Medium | [COMPLETED] Commit `49282d4`; `js/project-file.js` + `js/project-io.js`, versioned schema and tests |
+| 2 | P2-5 | Guided first-run flow | Small–Medium | [COMPLETED] Commit `c3784ff`; accessible one-time welcome dialog |
+| 2 | P2-6 | Mobile control parity | Medium | [COMPLETED] Commit `4598f36`; palette quality/postFX commands, mobile browser tests pass |
+| 2 | P2-7 | Accessibility completion | Medium | [COMPLETED] Commit `ffcada6`; dropdown semantics, dialog roles, RTL, reduced motion; a11y browser tests pass |
+| 3 | P3-1 | Extract `city.js`, `furniture.js`, `analytics.js`, `export.js` | Large | [IN PROGRESS] Six verified extractions: `js/furniture.js`, `js/project-io.js`, `js/analytics.js`, `js/export.js`, `js/city-geometry.js`, `js/city-textures.js`; `app.js` 6,172 → 5,048. `js/city.js` deliberately not extracted (high coupling). syntax 81/81, unit 104/104, browser 73/73; see `OPENCODE_P3_1_HANDOFF.md` |
 | 3 | P3-2 | Type `bus`, `ws`, `spatial-analysis`, `report`, `cost-delta` | Medium | Not started |
 | 3 | P3-3 | Typed `ctx` interface | Medium | Not started; depends on P3-1/P3-2 |
 | 3 | P3-4 | Shared constants module | Small | Not started; cost rates/severity colours duplicated |
@@ -100,16 +100,16 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | 5 | P5-5 | `ATTRIBUTION.md` license ledger | Small | Not started; no file exists; asset READMEs contain provenance |
 | 5 | P5-6 | GitHub issue/PR workflow | Small | Not started |
 
-**Remaining totals:** 4 full phases (2, 3, 4, 5) plus one Phase 1 residual item; **23 original-plan execution items** (1 + 7 + 5 + 4 + 6).
+**Remaining totals:** Phase 2 and P1-R1 are complete; **Phase 3 partial (P3-1 in progress, P3-2–P3-5 remaining), Phase 4 and Phase 5 remaining**. No Phase 1 residual and no Phase 2 items remain.
 
 ### 3.3 NEW RECOMMENDATIONS (not original master-plan rows)
 
 | ID | Item | Why |
 |---|---|---|
-| NEW-1 | README truth correction | [Verified] `README.md:43,138-143` claims "no package.json", area inconsistency, rotation bypass, "CI not configured", no skip links/keyboard canvas — all contradict shipped code (`package.json`, 120 m², validation, CI workflow, a11y tests). Fold into `P1-R1` or `P5-1`; do not leave contradictory docs while doing feature work. |
-| NEW-2 | Batch 4 implementation record in `docs/PHASE_1_VISUAL_ROADMAP.md` | `OPENCODE_HANDOFF.md` §F.2 lists this optional wrap-up; the roadmap ends at Batch 2. Historical closure, no runtime risk. |
-| NEW-3 | Remove/archive 9 unused root PNGs | [Verified] `interior_workspace.png`, `interior_clean.png`, `index_mobile.png`, `floorplan_view.png`, `new_index_hero.png`, `new_index_full.png`, `new_app_workspace.png`, `current_index.png`, `current_app.png` remain at root. Master plan called this repository clutter; `.kilo/` is already gone. Requires explicit authorization before deletion (Git safety). |
-| NEW-4 | CI-on-GitHub verification | [Unverified] CI workflow exists locally; no GitHub Actions result was observed. Run after a user-authorized push, not by this read-only reconciliation. |
+| NEW-1 | README truth correction | [Verified 2026-12-08] `README.md:43,139-142` now correctly document `package.json`, area and rotation validation; remaining stale claims are `README.md:31` (no traffic), `:136-137` (egress described as illustrative) and `:143` (a11y deferrals). Fold the remaining lines into P5-1. |
+| NEW-2 | Batch 3 implementation record in `docs/PHASE_1_VISUAL_ROADMAP.md` | Batch 4 record exists at `docs/PHASE_1_VISUAL_ROADMAP.md:344-351`; Batch 3 record is still absent. Historical closure, no runtime risk. |
+| NEW-3 | Remove/archive 9 unused root PNGs and `.kilo/worktrees/` | [Verified 2026-12-08] all nine PNGs listed here still exist and `.kilo/worktrees/hallowed-meadow/` still exists. Requires explicit authorization; no deletion performed. |
+| NEW-4 | CI-on-GitHub verification | [Historical] `OPENCODE_HANDOFF.md:105,111` records a green GitHub CI run for `cc8aeb5`; no new remote run was observed in this pass. No push or remote change was made. |
 
 ---
 
@@ -228,6 +228,8 @@ Standards applying to **every** batch below: inspect before implementation; expl
 
 ### Phase 3 — Architecture and TypeScript
 
+**Numbering note (2026-12-08):** §3.2 and the user-directed work use `P3-1` for `app.js` extraction; this §5 table swaps P3-1 (shared constants) with P3-4 (extraction), and swaps P4-1/P4-2 relative to §3.2. Treat §3.2 IDs as authoritative for status. The extraction work below was executed under P3-1; `js/constants.js` (shared constants) has still not been created.
+
 | Field | P3-1 — Shared constants module |
 |---|---|
 | Objective | Remove duplicated magic numbers before extraction/typing. |
@@ -335,28 +337,27 @@ Standards applying to **every** batch below: inspect before implementation; expl
 
 ## 6. Dependencies and what can run in parallel
 
-- **Critical path:** P1-R1 (docs trust) → P2-2 snapping → P2-3 measured egress → P3-1 constants → P3-4 extraction → P3-3 typed ctx → P4/P5 completion.
-- **Independent / parallelizable:** P2-1 traffic, P2-4 save/load, P2-5 guided flow, P2-6 mobile parity, P3-5 lint/ADRs, P5-5 attribution, P5-6 PR workflow, NEW-2 roadmap record, NEW-3 clutter cleanup (authorization required).
-- **Must wait:** P2-3 needs P2-2 grid model; P3-3 needs P3-1/P3-2/P3-4; P4 experiments need P3 modularization; P5-2 needs P3 decisions; P5-4 needs real benchmark runs; P5-1 needs NEW-1 truth correction.
+- **Critical path (current):** finish/decide P3-1 `js/city.js` scope → P3-2 typed core modules → P3-3 typed `ctx` → P3-4 shared constants → P3-5 lint/ADRs → P5 docs/portfolio. P1-R1 and all Phase 2 items are complete.
+- **Independent / parallelizable:** P5-5 attribution, P5-6 PR workflow, NEW-2 Batch 3 record, P5-1 README truth pass, NEW-3 clutter cleanup (authorization required).
+- **Must wait:** P3-3 needs typed core modules and extraction decisions; P4 experiments need a product decision (WebGPU stays branch-only); P5-2 needs P3 decisions; P5-4 needs rigorous benchmark runs; P5-6 needs an authorized push.
 - **Defer / do not start:** P4-4 AI placement (product decision), P4-2 WebGPU merge into main (branch only), React/Next/Babylon conversion, Python backend, BIM/IFC, legal-code certification, multi-user backend, paid asset libraries, Quaternius/Sketchfab NC-ND assets.
-- ** obsolete/outdated proposals:** "favicon/OG" belongs to Phase 1 and is still valid; "record baseline screenshots first" is satisfied by `verification-screenshots/`; "metadata/favicon/OG" is the only Phase 1 row never executed. The "no CDN / no package.json / README traffic" claims in the technical audit were valid at audit time but are now stale in README and must be corrected (NEW-1).
+- **Obsolete proposals:** favicon/OG/canonical/theme-color are shipped (`3735f76`); baseline screenshots exist in `verification-screenshots/`; the old "no package.json / README traffic" audit claims were valid then but are mostly corrected now (remaining README lines listed in NEW-1).
 
 ---
 
 ## 7. Priority order (execution sequence)
 
-1. **P1-R1 — Metadata/favicon/OG + NEW-1 README truth correction** (Small; no runtime risk; closes Phase 1 and removes contradicting docs). Optionally add NEW-2 Batch 4 roadmap record in the same documentation batch.
-2. **P2-5 — Guided first-run flow** (Small–Medium; restores dead modal; low coupling).
-3. **P2-2 — Grid + wall snapping** (Medium; reuses validated placement path; foundation for measured egress).
-4. **P2-4 — Project save/load files** (Medium; independent of snapping; high product value).
-5. **P2-6 — Mobile control parity** (Medium; palette commands; independent).
-6. **P2-1 — Real traffic/pedestrian agents** (Medium–Large; rendering change; benchmark required; can run in parallel with 2–5 if isolated in a module).
-7. **P2-7 — Accessibility completion** (Medium; after UI changes to avoid rework).
-8. **P2-3 — Measured egress paths** (Large; depends on snapping/grid model; highest analysis risk; do before Phase 3 extraction so analysis code is stable).
-9. **P3-1 — Shared constants** → **P3-5 — Lint/ADRs** (can be parallel) → **P3-2 — Type pure modules** → **P3-4 — Extract app.js modules (one at a time)** → **P3-3 — Typed ctx**.
-10. **P5-5 — ATTRIBUTION.md** and **P5-1 — Portfolio README rewrite** can start as soon as docs truth is restored; **P5-6 — PR workflow** after user-authorized push.
-11. **P4-1 — Custom shader** → **P4-2 — WebGPU branch** (optional) → **P4-3 — Multi-floor** (only after P3) → **P4-4 — AI placement** (defer indefinitely).
-12. **P5-2 — Architecture diagram/ADRs** → **P5-4 — Performance methodology page** (needs real benchmarks) → **P5-3 — Demo video** (last, after UI stable).
+1. ~~P1-R1 metadata/favicon/OG~~ [COMPLETED at `3735f76`].
+2. ~~P2-5 guided first-run flow~~ [COMPLETED at `c3784ff`].
+3. ~~P2-2 snapping~~ and ~~P2-4 project save/load~~ [COMPLETED at `49282d4`].
+4. ~~P2-6 mobile parity~~ [COMPLETED at `4598f36`].
+5. ~~P2-1 traffic agents / Option C redesign~~ [COMPLETED through `5decc41`; hardening in working tree].
+6. ~~P2-7 accessibility completion~~ [COMPLETED at `ffcada6`].
+7. ~~P2-3 measured egress paths~~ [COMPLETED at HEAD `5b07a10`].
+8. **P3-1 (extraction):** six modules done; decide explicitly whether to close `js/city.js` scope or extract it with isolated ownership (high risk) → **P3-2** typed pure modules → **P3-3** typed `ctx` → **P3-4** shared constants → **P3-5** lint/ADRs.
+9. **P5-5 — ATTRIBUTION.md** and **P5-1 — Portfolio README rewrite** can start as soon as docs truth is restored; **P5-6 — PR workflow** after user-authorized push.
+10. **P4-1 — Custom shader** → **P4-2 — WebGPU branch** (optional) → **P4-3 — Multi-floor** (only after P3) → **P4-4 — AI placement** (defer indefinitely).
+11. **P5-2 — Architecture diagram/ADRs** → **P5-4 — Performance methodology page** (needs real benchmarks) → **P5-3 — Demo video** (last, after UI stable).
 
 ---
 
@@ -378,18 +379,19 @@ Standards applying to **every** batch below: inspect before implementation; expl
 
 | Item | Severity | Notes |
 |---|---|---|
-| `js/app.js` monolith (~5,688 lines) | High | Dominant maintainability/regression risk; Phase 3 exists to reduce it. Extract one module at a time. |
-| README contradictions | High | [Verified] stale claims at `README.md:43,138-143`; fix in P1-R1/NEW-1 before further work. |
+| `js/app.js` monolith (6,172 → 5,048 lines after six P3-1 extractions) | Medium–High | Remaining city construction/UI code is coupled to `districtsBuilt`, registries, scene ownership and disposal; no further extraction recommended without isolated ownership. |
+| README contradictions | Low–Medium | [Verified 2026-12-08] remaining stale claims at `README.md:31,136-137,143` (traffic, illustrative egress, a11y deferrals); P5-1/NEW-1. |
 | No `ATTRIBUTION.md` | Medium | Asset READMEs have provenance, but no central ledger; P5-5. |
-| Missing favicon/OG/canonical/theme-color | Low–Medium | Favicon 404 risk; P1-R1. |
+| Missing favicon/OG/canonical/theme-color | Resolved | Shipped in `3735f76`; present in both entry pages. |
 | PBR retains 8 1K textures on `low` tier | Low | By design after leak fix; monitor memory if tiers toggle heavily. |
 | DPR > 1 performance unmeasured | Medium | Docs warn against extrapolation; benchmark protocol in §8. |
-| CI execution on GitHub unverified | Medium | Workflow exists locally; NEW-4 after authorized push. |
-| No lint/format/coverage; no cross-browser/device matrix | Medium | P3-5, P2-7; do not claim compliance without audits. |
-| Dead welcome modal hidden by CSS | Low | `css/polish.css:66-68`; P2-5. |
-| Root PNG clutter (9 files) | Low | NEW-3; requires authorization before deletion. |
-| Cost rates/duplication and magic numbers | Medium | `js/app.js`, `js/report.js`, `js/cost-delta.js`, `js/spatial-analysis.js`; P3-1. |
-| Advisory compliance wording | Medium | Keep "not legal code verification"; P2-3 must not overclaim. |
+| CI execution on GitHub | Low | Locally verified green run recorded historically (`cc8aeb5`); no new remote verification this pass, no push. |
+| No lint/format/coverage; no cross-browser/device matrix | Medium | P3-5; do not claim full compliance without audits. |
+| Dead welcome modal hidden by CSS | Resolved | Fixed in `c3784ff`; `.open`-gated only. |
+| Root PNG clutter (9 files) + `.kilo/worktrees/` | Low | NEW-3; requires authorization before deletion; none removed. |
+| Cost rates/duplication and magic numbers | Medium | `js/analytics.js`, `js/report.js`, `js/cost-delta.js`, `js/spatial-analysis.js`; P3-4 shared constants (no `js/constants.js` yet). |
+| Advisory compliance wording | Resolved | P2-3 uses advisory-only wording in `js/report.js`; no certified-claim regressions. |
+| City texture disposal | Low | Pre-existing: window/ground textures and `cityWindowMaterials` are page-lifetime; `disposeCityVisuals()` owns only its own caches. Not changed by P3-1. |
 | WebGPU/framework migration temptation | High | Explicitly out of scope for main branch. |
 
 ---
@@ -405,7 +407,7 @@ Standards applying to **every** batch below: inspect before implementation; expl
 - Git mutations only when explicitly authorized; no push/reset/clean/stash/force operations.
 
 **Final project completion definition:**
-1. All 23 original remaining items (P1-R1 + P2-1…P2-7 + P3-1…P3-5 + P4-1…P4-4 + P5-1…P5-6) are either implemented with tests/docs or explicitly deferred by a recorded product decision.
+1. P1-R1 and P2-1…P2-7 are implemented; Phase 3 items P3-2…P3-5 and Phase 5 P5-1…P5-6 remain; Phase 4 items are either branch-only experiments or deferred by recorded product decision; P3-1 remains in progress until the `js/city.js` scope decision is recorded.
 2. All required verification is green: syntax, unit, sequential browser suite, `git diff --check`, lint/type checks where adopted, and at least one rigorous benchmark for rendering changes.
 3. README, `OPENCODE_HANDOFF.md`, `docs/PHASE_1_VISUAL_ROADMAP.md`, `docs/PHASE_0_FINAL_REVIEW.md` and this roadmap accurately describe the shipped state; no contradictory claims remain.
 4. `ATTRIBUTION.md` exists; favicon/OG/canonical metadata live; accessibility audit results recorded honestly.
@@ -416,11 +418,11 @@ Standards applying to **every** batch below: inspect before implementation; expl
 
 ## 11. Missing or contradictory roadmap information (honest flags)
 
-- The master plan defines Phase 1 batches 1–4 but leaves **Metadata/favicon/OG** unbatched; this reconciliation assigns execution ID `P1-R1`. No new product feature was invented.
-- `README.md` contradicts the implemented state (see NEW-1). Treat the source/tests and this roadmap as authoritative until README is corrected.
-- `docs/PHASE_1_VISUAL_ROADMAP.md` has implementation records for Batches 1–2 only; Batch 3 and 4 records are missing (NEW-2 for Batch 4; Batch 3 historical record should be added when convenient).
-- Historical per-batch test counts in docs (e.g., 29/36/41) predate the current suite; the authoritative current counts are **57 syntax files, 24 unit tests, 38 browser tests** at HEAD `08b747d`.
-- No GitHub Actions run result was available; CI correctness is locally verified only.
+- The master plan defines Phase 1 batches 1–4 but leaves **Metadata/favicon/OG** unbatched; execution ID `P1-R1` was assigned and completed at `3735f76`. No new product feature was invented.
+- `README.md` still contradicts shipped traffic/egress/a11y state at `README.md:31,136-137,143` (NEW-1); source/tests and this roadmap are authoritative until corrected in P5-1.
+- `docs/PHASE_1_VISUAL_ROADMAP.md` has a Batch 4 record at `:344-351`; Batch 3 record is absent.
+- Historical per-batch test counts (29/36/41, 57/24/38) predate the current suite; **authoritative 2026-12-08 counts: 81 syntax files, 104 unit tests, 73 browser tests**, `git diff --check` exit 0.
+- A green GitHub CI run for `cc8aeb5` is recorded historically in `OPENCODE_HANDOFF.md`; no new remote verification was performed in this pass. Local HEAD `5b07a10` is unpushed (`origin/main` at `5decc41`).
 - All hour estimates from the master plan remain **[Estimate]**; this document uses Small/Medium/Large complexity labels and makes no new time claims.
 
 ---

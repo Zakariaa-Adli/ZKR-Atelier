@@ -1,5 +1,7 @@
 # ZKR Atelier — OpenCode Handoff (Roadmap Reconciliation, final state)
 
+> **Current continuation (2026-12-08):** use `OPENCODE_P3_1_HANDOFF.md` §K for the verified release-readiness state, exact Git hashes, test results and next step. This document below is retained as historical context; its HEAD/status lines are not current.
+
 **Date:** 2026-12-06
 **Project path:** `C:\Users\admin\Documents\zkr-atelier`
 **Repository:** https://github.com/Zakariaa-Adli/ZKR-Atelier
