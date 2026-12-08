@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ROUTES, AGENT_COUNTS, ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, VEHICLE_DIMS,
-  CITY_ROADS, ATELIER_BYPASS_ROADS, ATELIER_JUNCTIONS,
-  routePointAt, pointInParcel, segmentIntersectsBox, routeIntersectsParcel,
+  ROUTES, AGENT_COUNTS, HERO_ATELIER, HERO_CANOPY, NEIGHBORHOOD_BLOCK, CENTRAL_PARK,
+  ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, VEHICLE_DIMS,
+  CITY_ROADS, PRIMARY_ARTERIAL_ROADS, ATELIER_BYPASS_ROADS, ATELIER_JUNCTIONS,
+  routePointAt, pointInParcel, pointInHeroAtelier, segmentIntersectsBox, routeIntersectsParcel,
   routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads,
   segmentFootprintExtents, initialPhase, agentSpeed, agentSpeedAt, MOTION_AMPLITUDE,
 } from '../../js/city-agents.js';
 
 test('routes are derived from real city geometry and never touch the Atelier parcel', () => {
-  assert.equal(ROUTES.length, 7);
-  assert.equal(ROUTES.filter(r => r.kind === 'vehicle').length, 4);
+  assert.equal(ROUTES.length, 9);
+  assert.equal(ROUTES.filter(r => r.kind === 'vehicle').length, 6);
   assert.equal(ROUTES.filter(r => r.kind === 'pedestrian').length, 3);
   for (const r of ROUTES) {
     assert.ok(r.length > 0, `${r.id} has a length`);
@@ -22,6 +23,8 @@ test('routes are derived from real city geometry and never touch the Atelier par
   assert.equal(ATELIER_WALK.z, 39.6);
   assert.equal(pointInParcel(ATELIER_PARCEL.x, ATELIER_PARCEL.z), true);
   assert.equal(pointInParcel(0, 0), false);
+  assert.equal(pointInHeroAtelier(0, 0), true);
+  assert.equal(pointInHeroAtelier(HERO_CANOPY.x, HERO_CANOPY.z), true);
 });
 
 test('routePointAt is deterministic, closed and allocates no new data', () => {
@@ -117,15 +120,16 @@ test('pedestrian routes follow actual park paths and the west sidewalk', () => {
 
 test('vehicle routes avoid the rendered Atelier building, parcel and walk with footprint + margin', () => {
   const vehicles = ROUTES.filter(r => r.kind === 'vehicle');
-  assert.equal(vehicles.length, 4);
+  assert.equal(vehicles.length, 6);
   for (const r of vehicles) {
     assert.equal(routeIntersectsAtelierWithFootprint(r, 0.5), false,
-      `${r.id} with a 2.6x1.1 vehicle footprint must clear the Atelier by 0.5 m`);
+      `${r.id} with a 2.6x1.1 vehicle footprint must clear both Ateliers by 0.5 m`);
   }
   const bypass = vehicles.find(r => r.id === 'canal-quarter-bypass');
   assert.ok(bypass, 'a vehicle route must serve the redesigned bypass');
   for (const r of vehicles) assert.equal(vehicleRouteOnRoads(r), true, `${r.id} must stay on rendered roads`);
-  assert.equal(roadsIntersectProtectedZone(), false, 'no rendered road may cross the Atelier building or parcel');
+  assert.equal(roadsIntersectProtectedZone(), false, 'no rendered road may cross either Atelier, canopy, or central park');
+  assert.equal(PRIMARY_ARTERIAL_ROADS.length, 4, 'central arterials must be split into 4 spurs');
   assert.equal(ATELIER_BYPASS_ROADS.length, 5);
   assert.equal(ATELIER_JUNCTIONS.length, 4, 'all four bypass corners must have a widened road junction');
   assert.ok(ATELIER_WALK.z >= 39 && ATELIER_WALK.z <= 41, 'walk must connect north-facing entrance to bypass');
@@ -140,7 +144,7 @@ test('vehicle routes avoid the rendered Atelier building, parcel and walk with f
 
 test('interpolated vehicle positions keep their footprint clear of the Atelier', () => {
   const out = { x: 0, z: 0, dx: 0, dz: 0 };
-  const boxes = [ATELIER_BUILDING, ATELIER_PARCEL, ATELIER_WALK];
+  const boxes = [HERO_ATELIER, HERO_CANOPY, CENTRAL_PARK, ATELIER_BUILDING, ATELIER_PARCEL, ATELIER_WALK];
   for (const r of ROUTES.filter(x => x.kind === 'vehicle')) {
     for (let p = 0; p < 1; p += 0.01) {
       routePointAt(r, p, out);
@@ -157,4 +161,110 @@ test('interpolated vehicle positions keep their footprint clear of the Atelier',
       }
     }
   }
+});
+
+test('arterial spurs clear neighborhood, houses, and park; pedestrian paths stay off roads; old crossing geometry fails', () => {
+  const edgeDist = (a, b) => {
+    const dx = Math.max(0, Math.abs(a.x - b.x) - (a.width + b.width) / 2);
+    const dz = Math.max(0, Math.abs(a.z - b.z) - (a.depth + b.depth) / 2);
+    return Math.hypot(dx, dz);
+  };
+  for (const road of PRIMARY_ARTERIAL_ROADS) {
+    assert.ok(edgeDist(road, HERO_ATELIER) >= 16, `${road.id} must stay well clear of Hero Atelier`);
+    assert.ok(edgeDist(road, NEIGHBORHOOD_BLOCK) >= 2, `${road.id} must clear 46x38 neighborhood block`);
+    assert.ok(edgeDist(road, CENTRAL_PARK) >= 1, `${road.id} must clear central park`);
+  }
+
+  // Swept corner envelope (half-diagonal ~1.412 m) must clear Hero Atelier + canopy + neighboring buildings.
+  const sweptRadius = Math.hypot(VEHICLE_DIMS.width / 2, VEHICLE_DIMS.length / 2);
+  const protectedBuildings = [
+    HERO_ATELIER, HERO_CANOPY, CENTRAL_PARK,
+    { x: -14.5, z: -9, width: 5.4, depth: 5.0 },
+    { x: -14.5, z: -2.5, width: 4.8, depth: 4.6 },
+    { x: -14.5, z: 3.5, width: 5.2, depth: 3.6 },
+    { x: -19.5, z: -5.5, width: 6.0, depth: 6.4 },
+    { x: -19.8, z: 2.5, width: 4.4, depth: 4.0 },
+    { x: -2, z: -15.5, width: 5.0, depth: 4.6 },
+    { x: 5, z: -15.5, width: 4.4, depth: 4.0 },
+  ];
+  for (const r of ROUTES.filter(x => x.kind === 'vehicle')) {
+    for (const s of r.segs) {
+      for (const b of protectedBuildings) {
+        assert.equal(
+          segmentIntersectsBox(s.ax, s.az, s.ax + s.dx, s.az + s.dz, b, sweptRadius + 0.5),
+          false,
+          `${r.id} swept turning envelope must clear ${JSON.stringify(b)}`
+        );
+      }
+    }
+  }
+
+  // Pedestrian routes must never cross any vehicle road surface.
+  for (const r of ROUTES.filter(x => x.kind === 'pedestrian')) {
+    for (const s of r.segs) {
+      for (const road of CITY_ROADS) {
+        assert.equal(
+          segmentIntersectsBox(s.ax, s.az, s.ax + s.dx, s.az + s.dz, road, 0),
+          false,
+          `pedestrian ${r.id} must not cross road ${road.id}`
+        );
+      }
+    }
+  }
+
+  // Non-vacuous check: prove old (0, 0) crossing roads and routes fail these guards.
+  const oldCrossingRoads = [
+    { id: 'primary-vertical', x: 0, z: 0, width: 14, depth: 148 },
+    { id: 'primary-horizontal', x: 0, z: 0, width: 148, depth: 14 },
+  ];
+  assert.equal(roadsIntersectProtectedZone(oldCrossingRoads, 0.5), true, 'old crossing roads must fail guard');
+  const oldVerticalRoute = {
+    segs: [{ ax: -2.4, az: -60, dx: 0, dz: 120 }],
+  };
+  assert.equal(routeIntersectsAtelierWithFootprint(oldVerticalRoute, 0.5), true, 'old vertical route must fail guard');
+});
+
+test('bypass road network is connected via junctions and vehicle routes stay continuous and on-road', () => {
+  // Verify all 5 bypass roads + 4 junction pads form one connected road component.
+  const bypassNetwork = [...ATELIER_BYPASS_ROADS, ...ATELIER_JUNCTIONS];
+  const touches = (a, b) =>
+    Math.abs(a.x - b.x) <= (a.width + b.width) / 2 + 1e-9
+    && Math.abs(a.z - b.z) <= (a.depth + b.depth) / 2 + 1e-9;
+  const visited = new Set([bypassNetwork[0].id]);
+  const queue = [bypassNetwork[0]];
+  while (queue.length) {
+    const cur = queue.shift();
+    for (const nxt of bypassNetwork) {
+      if (!visited.has(nxt.id) && touches(cur, nxt)) {
+        visited.add(nxt.id);
+        queue.push(nxt);
+      }
+    }
+  }
+  assert.equal(visited.size, bypassNetwork.length, 'all bypass segments and junction pads must form one connected component');
+
+  // Verify every vehicle route is closed (final-to-first segment) and stays on rendered roads across 200 samples.
+  const out = { x: 0, z: 0, dx: 0, dz: 0 };
+  for (const r of ROUTES.filter(x => x.kind === 'vehicle')) {
+    assert.ok(r.segs.length >= 4, `${r.id} must be a closed loop`);
+    const last = r.segs[r.segs.length - 1];
+    assert.ok(Math.abs((last.ax + last.dx) - r.points[0][0]) < 1e-9);
+    assert.ok(Math.abs((last.az + last.dz) - r.points[0][1]) < 1e-9);
+    assert.ok(r.segs.every(s => s.length >= 0.5), `${r.id} must not have zero/micro-jump segments`);
+
+    for (let i = 0; i < 200; i++) {
+      routePointAt(r, i / 200, out);
+      const onRoad = CITY_ROADS.some(road =>
+        Math.abs(out.x - road.x) <= road.width / 2
+        && Math.abs(out.z - road.z) <= road.depth / 2
+      );
+      assert.equal(onRoad, true, `${r.id} sample ${i} must stay on a rendered road`);
+    }
+  }
+
+  // Negative control: a route jumping across the (0, 0) gap between primary-north and primary-south must fail.
+  const disconnectedJump = {
+    segs: [{ ax: -2.4, az: -23, dx: 0, dz: 56 }],
+  };
+  assert.equal(vehicleRouteOnRoads(disconnectedJump), false, 'disconnected jump across (0, 0) must fail on-road check');
 });

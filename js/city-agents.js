@@ -1,6 +1,17 @@
 // ZKR Atelier — bounded city agents (pure geometry/data layer).
 // No Three.js, DOM or app state. The app layer owns the InstancedMeshes and
 // calls routePointAt() with reusable output objects on each animation frame.
+import { inBox, segmentIntersectsBox, boxesOverlap, footprintExtents, segmentIntersectsFootprintBox, routePointAt } from './city-geometry.js';
+export { segmentIntersectsBox, routePointAt };
+
+
+// Hero Atelier at (0, 0) (roomGroup 12 x 10 m, east canopy, 46 x 38 m
+// neighborhood block, and central park at (-4, 24)). Shared with app.js and
+// regression tests so arterial roads and traffic can never cross them.
+export const HERO_ATELIER = Object.freeze({ x: 0, z: 0, width: 12, depth: 10 });
+export const HERO_CANOPY = Object.freeze({ x: 6.7, z: 3.6, width: 1.5, depth: 2.0 });
+export const NEIGHBORHOOD_BLOCK = Object.freeze({ x: 0, z: 0, width: 46, depth: 38 });
+export const CENTRAL_PARK = Object.freeze({ x: -4, z: 24, width: 10, depth: 12 });
 
 // Exclusion zone is the actual Atelier parcel from addAtelierParcel() plus its
 // pedestrian datum walk. Imported by app.js so the layout and exclusion share
@@ -38,8 +49,12 @@ const route = (id, kind, points) => {
 
 export const ROUTES = Object.freeze([
   route('neighbourhood-street', 'vehicle', [[11, -15.5], [11, 15.5], [14, 15.5], [14, -15.5]]),
-  route('district-spine-vertical', 'vehicle', [[-2.4, -60], [-2.4, 60], [2.4, 60], [2.4, -60]]),
-  route('district-spine-horizontal', 'vehicle', [[-60, -2.4], [60, -2.4], [60, 2.4], [-60, 2.4]]),
+  // Four non-intersecting arterial spur loops terminating outside the (0, 0)
+  // neighborhood block (46 x 38 m) and the central park (-4, 24).
+  route('district-spine-north', 'vehicle', [[-2.4, -70], [-2.4, -23], [2.4, -23], [2.4, -70]]),
+  route('district-spine-south', 'vehicle', [[-2.4, 33], [-2.4, 70], [2.4, 70], [2.4, 33]]),
+  route('district-spine-west', 'vehicle', [[-70, -2.4], [-27, -2.4], [-27, 2.4], [-70, 2.4]]),
+  route('district-spine-east', 'vehicle', [[27, -2.4], [70, -2.4], [70, 2.4], [27, 2.4]]),
   // Two-lane loop on the redesigned Atelier bypass: west approach → north
   // around the protected parcel → east approach → return on the opposite lane.
   // Every point sits on a rendered road surface; no segment enters the parcel.
@@ -82,9 +97,17 @@ export const ATELIER_JUNCTIONS = Object.freeze([
   Object.freeze({ id: 'junction-east-south', x: -13, z: 27, width: 6, depth: 6 }),
 ]);
 
+// Primary arterial spurs: split at the (0, 0) neighborhood block and
+// central park (-4, 24) so no arterial road crosses the Hero Atelier.
+export const PRIMARY_ARTERIAL_ROADS = Object.freeze([
+  Object.freeze({ id: 'primary-north', x: 0, z: -47.5, width: 14, depth: 53 }),
+  Object.freeze({ id: 'primary-south', x: 0, z: 52.5, width: 14, depth: 43 }),
+  Object.freeze({ id: 'primary-west', x: -49.5, z: 0, width: 49, depth: 14 }),
+  Object.freeze({ id: 'primary-east', x: 49.5, z: 0, width: 49, depth: 14 }),
+]);
+
 export const CITY_ROADS = Object.freeze([
-  Object.freeze({ id: 'primary-vertical', x: 0, z: 0, width: 14, depth: 148 }),
-  Object.freeze({ id: 'primary-horizontal', x: 0, z: 0, width: 148, depth: 14 }),
+  ...PRIMARY_ARTERIAL_ROADS,
   Object.freeze({ id: 'north-secondary', x: -30, z: -28, width: 44, depth: 5.4 }),
   Object.freeze({ id: 'east-north-secondary', x: 29, z: -30, width: 44, depth: 5.4 }),
   Object.freeze({ id: 'east-south-secondary', x: 30, z: 27, width: 44, depth: 5.4 }),
@@ -93,33 +116,15 @@ export const CITY_ROADS = Object.freeze([
   ...ATELIER_JUNCTIONS,
 ]);
 
-const inBox = (x, z, box, margin) =>
-  x >= box.x - box.width / 2 - margin && x <= box.x + box.width / 2 + margin
-  && z >= box.z - box.depth / 2 - margin && z <= box.z + box.depth / 2 + margin;
 
 export function pointInParcel(x, z, margin = 0) {
   return inBox(x, z, ATELIER_PARCEL, margin) || inBox(x, z, ATELIER_WALK, margin);
 }
 
-// Liang–Barsky segment vs axis-aligned rectangle. Exact for crossings,
-// tangential contact, corners and zero-length segments — sampling can miss a
-// short chord through a rectangle corner, so it is not used here.
-export function segmentIntersectsBox(x1, z1, x2, z2, box, margin = 0) {
-  const eps = 1e-9; // exact boundary contact must survive floating-point arithmetic
-  const minX = box.x - box.width / 2 - margin - eps, maxX = box.x + box.width / 2 + margin + eps;
-  const minZ = box.z - box.depth / 2 - margin - eps, maxZ = box.z + box.depth / 2 + margin + eps;
-  const dx = x2 - x1, dz = z2 - z1;
-  let t0 = 0, t1 = 1;
-  const clip = (p, q) => {
-    if (p === 0) return q >= 0;
-    const r = q / p;
-    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
-    else { if (r < t0) return false; if (r < t1) t1 = r; }
-    return true;
-  };
-  return clip(-dx, x1 - minX) && clip(dx, maxX - x1)
-    && clip(-dz, z1 - minZ) && clip(dz, maxZ - z1);
+export function pointInHeroAtelier(x, z, margin = 0) {
+  return inBox(x, z, HERO_ATELIER, margin) || inBox(x, z, HERO_CANOPY, margin);
 }
+
 
 export function routeIntersectsParcel(r, margin = 0) {
   for (let i = 0; i < r.segs.length; i++) {
@@ -134,42 +139,33 @@ export function routeIntersectsParcel(r, margin = 0) {
 // long car has real extent. Extents are derived from the segment direction, so
 // a car turning at a distant corner is checked conservatively at that corner.
 export function segmentFootprintExtents(dx, dz, dims = VEHICLE_DIMS) {
-  const length = Math.hypot(dx, dz) || 1;
-  const ux = dx / length, uz = dz / length;
-  return {
-    halfX: Math.abs(ux) * dims.length / 2 + Math.abs(uz) * dims.width / 2,
-    halfZ: Math.abs(uz) * dims.length / 2 + Math.abs(ux) * dims.width / 2,
-  };
+  return footprintExtents(dx, dz, dims);
 }
 
 export function segmentIntersectsFootprint(x1, z1, x2, z2, box, margin = 0, dims = VEHICLE_DIMS) {
-  const e = segmentFootprintExtents(x2 - x1, z2 - z1, dims);
-  return segmentIntersectsBox(x1, z1, x2, z2, {
-    x: box.x, z: box.z,
-    width: box.width + 2 * (e.halfX + margin),
-    depth: box.depth + 2 * (e.halfZ + margin),
-  });
+  return segmentIntersectsFootprintBox(x1, z1, x2, z2, box, margin, dims);
 }
 
 export function routeIntersectsAtelierWithFootprint(r, margin = 0, dims = VEHICLE_DIMS) {
   for (let i = 0; i < r.segs.length; i++) {
     const s = r.segs[i];
     const x2 = s.ax + s.dx, z2 = s.az + s.dz;
-    if (segmentIntersectsFootprint(s.ax, s.az, x2, z2, ATELIER_BUILDING, margin, dims)
+    if (segmentIntersectsFootprint(s.ax, s.az, x2, z2, HERO_ATELIER, margin, dims)
+      || segmentIntersectsFootprint(s.ax, s.az, x2, z2, HERO_CANOPY, margin, dims)
+      || segmentIntersectsFootprint(s.ax, s.az, x2, z2, ATELIER_BUILDING, margin, dims)
       || segmentIntersectsFootprint(s.ax, s.az, x2, z2, ATELIER_PARCEL, margin, dims)
       || segmentIntersectsFootprint(s.ax, s.az, x2, z2, ATELIER_WALK, margin, dims)) return true;
   }
   return false;
 }
 
-const boxesOverlap = (a, b, margin = 0) =>
-  Math.abs(a.x - b.x) <= (a.width + b.width) / 2 + margin
-  && Math.abs(a.z - b.z) <= (a.depth + b.depth) / 2 + margin;
 
-// Road surfaces must clear the building and parcel (walkway contact is
-// intentional where the pedestrian path meets the bypass edge).
+// Road surfaces must clear both the Hero Atelier (0, 0) + canopy and the
+// Canal Quarter Atelier parcel (walkway contact is intentional on north-bypass).
 export function roadsIntersectProtectedZone(roads = CITY_ROADS, margin = 0.5) {
-  return roads.some(road => boxesOverlap(road, ATELIER_BUILDING, margin)
+  return roads.some(road => boxesOverlap(road, HERO_ATELIER, margin)
+    || boxesOverlap(road, HERO_CANOPY, margin)
+    || boxesOverlap(road, ATELIER_BUILDING, margin)
     || boxesOverlap(road, ATELIER_PARCEL, margin));
 }
 
@@ -195,30 +191,6 @@ export function vehicleRouteOnRoads(r, roads = CITY_ROADS, dims = VEHICLE_DIMS) 
   return true;
 }
 
-// Writes into `out` — callers reuse one object, and indexed loops avoid the
-// iterator allocation a for-of would create on every frame.
-export function routePointAt(r, phase, out) {
-  if (!Number.isFinite(phase)) {
-    const first = r.segs[0];
-    out.x = first.ax; out.z = first.az;
-    out.dx = first.inv ? first.dx * first.inv : 0;
-    out.dz = first.inv ? first.dz * first.inv : 0;
-    return out;
-  }
-  const wrapped = ((phase % 1) + 1) % 1;
-  const d = wrapped * r.length;
-  let seg = r.segs[r.segs.length - 1];
-  for (let i = 0; i < r.segs.length; i++) {
-    const s = r.segs[i];
-    if (d < s.start + s.length) { seg = s; break; }
-  }
-  const along = Math.min(seg.length, d - seg.start) * seg.inv;
-  out.x = seg.ax + seg.dx * along;
-  out.z = seg.az + seg.dz * along;
-  out.dx = seg.dx * seg.inv;
-  out.dz = seg.dz * seg.inv;
-  return out;
-}
 
 // Deterministic phases/speeds — no Math.random, so repeated runs are identical.
 export const initialPhase = (index, total) => ((index * 0.6180339887498949) % 1 + index / Math.max(1, total)) % 1;

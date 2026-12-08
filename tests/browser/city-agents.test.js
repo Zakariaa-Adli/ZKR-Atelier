@@ -50,7 +50,13 @@ const readPositions = (page) => page.evaluate(() => {
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, m);
       const x = m.elements[12], z = m.elements[14];
-      out.push({ name, x, z, inParcel: zk.pointInParcel(x, z, 0.5) });
+      out.push({
+        name,
+        x,
+        z,
+        inParcel: zk.pointInParcel(x, z, 0.5),
+        inHero: name === 'cityTrafficAgents' && zk.pointInHeroAtelier(x, z, 0.5),
+      });
     }
   }
   return out;
@@ -76,6 +82,7 @@ test('agents initialize as two instanced meshes with tier-appropriate counts', a
         vehicleRoutesOnRoads: zk.cityAgentRoutes.filter(r => r.kind === 'vehicle')
           .every(r => zk.vehicleRouteOnRoads(r)),
         roadsClearAtelier: !zk.roadsIntersectProtectedZone(),
+        primaryArterials: zk.primaryArterials.length,
         bypassSegments: zk.bypassRoads.length,
         junctions: zk.cityRoads.filter(r => r.id.startsWith('junction-')).length,
         walk: zk.atelierWalk,
@@ -91,7 +98,8 @@ test('agents initialize as two instanced meshes with tier-appropriate counts', a
     assert.equal(info.routesAvoidParcel, true);
     assert.equal(info.vehicleRoutesAvoidAtelier, true, 'vehicle routes must clear the rendered Atelier with footprint + margin');
     assert.equal(info.vehicleRoutesOnRoads, true, 'vehicles must stay on rendered road surfaces');
-    assert.equal(info.roadsClearAtelier, true, 'rendered roads must not cross the Atelier protected zone');
+    assert.equal(info.roadsClearAtelier, true, 'rendered roads must not cross either Atelier protected zone');
+    assert.equal(info.primaryArterials, 4);
     assert.equal(info.bypassSegments, 5);
     assert.equal(info.junctions, 4);
     assert.ok(info.walk.z >= 39 && info.walk.z <= 41, 'walk must serve the north entrance');
@@ -107,10 +115,10 @@ test('agents move along routes and never enter the Atelier parcel', async () => 
   await withAgents(async ({ page, errors }) => {
     const before = await readPositions(page);
     assert.ok(before.length > 0);
-    assert.equal(before.some(p => p.inParcel), false);
+    assert.equal(before.some(p => p.inParcel || p.inHero), false);
     await page.waitForTimeout(600);
     const after = await readPositions(page);
-    assert.equal(after.some(p => p.inParcel), false);
+    assert.equal(after.some(p => p.inParcel || p.inHero), false);
     const moved = before.some((p, i) => Math.hypot(after[i].x - p.x, after[i].z - p.z) > 0.01);
     assert.equal(moved, true, 'agents should move between samples');
     assert.deepEqual(errors, []);
@@ -169,7 +177,7 @@ test('modulated live movement keeps vehicle footprints on roads and outside the 
       const halfW = z.vehicleDims.width / 2, halfL = z.vehicleDims.length / 2;
       const inside = (x, zz, box, margin = 0) =>
         Math.abs(x - box.x) <= box.width / 2 + margin && Math.abs(zz - box.z) <= box.depth / 2 + margin;
-      const protectedBoxes = [z.atelierBuilding, z.atelierWalk];
+      const protectedBoxes = [z.heroAtelier, z.heroCanopy, z.atelierBuilding, z.atelierWalk];
       let hits = 0, offroad = 0, samples = 0;
       const first = [], last = [];
       await new Promise(resolve => {
