@@ -19,10 +19,14 @@ import { initGlbModels, withGlb } from './glb.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { facadeKindFor, drawFacadeBase, facadeMaterialFor, buildInstancedGreenery, getCityVisualsStats, disposeCityVisuals } from './city-visuals.js';
+import { createCityTextures } from './city-textures.js';
 import { createAssetManifest } from './asset-manifest.js';
-import { FORMAT_ID, CURRENT_SCHEMA_VERSION, LIMITS, createProjectDocument, serializeProjectDocument, parseProjectFile } from './project-file.js';
 import { downloadText } from './report.js';
-import { ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, ATELIER_BYPASS_ROADS, ATELIER_JUNCTIONS, CITY_ROADS, ROUTES, AGENT_COUNTS, routePointAt, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, initialPhase, agentSpeed, agentSpeedAt } from './city-agents.js';
+import { HERO_ATELIER, HERO_CANOPY, ATELIER_PARCEL, ATELIER_WALK, ATELIER_BUILDING, PRIMARY_ARTERIAL_ROADS, ATELIER_BYPASS_ROADS, ATELIER_JUNCTIONS, CITY_ROADS, ROUTES, AGENT_COUNTS, routePointAt, pointInParcel, pointInHeroAtelier, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, initialPhase, agentSpeed, agentSpeedAt } from './city-agents.js';
+import { createFurnitureKit } from './furniture.js';
+import { createProjectIO } from './project-io.js';
+import { createAnalytics } from './analytics.js';
+import { createExport } from './export.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -75,6 +79,90 @@ const MATERIALS = {
   ceramic:      (hex = 0xFAF7F0) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35, metalness: 0.02 }),
   foliage:      () => new THREE.MeshStandardMaterial({ color: 0x3A543E, roughness: 0.85, metalness: 0 }),
 };
+
+// ========== SHARED FURNITURE GEOMETRY HELPERS ==========
+// Kept in app.js because makeOutdoorBenchMesh() (city startup) and the
+// extracted furniture kit both use them. Passed into createFurnitureKit via ctx.
+// Shared helpers so every piece of furniture gets the same quality bar
+// instead of each factory hand-rolling its own primitives: rounded edges
+// instead of raw box corners, tapered/rounded legs instead of square posts,
+// and per-instance material variation so five identical chairs don't read
+// as five clones of the same asset.
+
+// A box with rounded corners in its footprint (X/Z plane), built by
+// extruding a rounded rectangle vertically — a drop-in replacement for
+// `new THREE.BoxGeometry(width, height, depth)` with the same axis meaning
+// (X=width, Y=height/vertical thickness, Z=depth), but with a much better
+// silhouette for anything with a visible edge: tabletops, seats, cushions.
+function roundedBoxGeometry(width, height, depth, radius = 0.03, segments = 3) {
+  const shape = new THREE.Shape();
+  const x = -width / 2, y = -depth / 2;
+  const r = Math.min(radius, width / 2, depth / 2);
+  shape.moveTo(x, y + r);
+  shape.lineTo(x, y + depth - r);
+  shape.quadraticCurveTo(x, y + depth, x + r, y + depth);
+  shape.lineTo(x + width - r, y + depth);
+  shape.quadraticCurveTo(x + width, y + depth, x + width, y + depth - r);
+  shape.lineTo(x + width, y + r);
+  shape.quadraticCurveTo(x + width, y, x + width - r, y);
+  shape.lineTo(x + r, y);
+  shape.quadraticCurveTo(x, y, x, y + r);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height, bevelEnabled: true, bevelThickness: Math.min(0.012, height / 4),
+    bevelSize: Math.min(0.012, r * 0.4), bevelSegments: 2, curveSegments: segments,
+  });
+  geo.translate(0, 0, -height / 2);
+  geo.rotateX(-Math.PI / 2); // extrusion axis (height) -> world Y; shape's Y (depth) -> world Z
+  geo.computeVertexNormals();
+  return geo;
+}
+// Vertical-panel variant (chair backs, upright cushion faces) — the rounded
+// rect faces the caller directly (no rotation), since these are positioned
+// and rotated by the caller to stand upright.
+function roundedPanelGeometry(w, h, d, radius = 0.03, segments = 3) {
+  const shape = new THREE.Shape();
+  const x = -w / 2, y = -h / 2;
+  const r = Math.min(radius, w / 2, h / 2);
+  shape.moveTo(x, y + r);
+  shape.lineTo(x, y + h - r);
+  shape.quadraticCurveTo(x, y + h, x + r, y + h);
+  shape.lineTo(x + w - r, y + h);
+  shape.quadraticCurveTo(x + w, y + h, x + w, y + h - r);
+  shape.lineTo(x + w, y + r);
+  shape.quadraticCurveTo(x + w, y, x + w - r, y);
+  shape.lineTo(x + r, y);
+  shape.quadraticCurveTo(x, y, x, y + r);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: d, bevelEnabled: true, bevelThickness: Math.min(0.01, d / 4),
+    bevelSize: Math.min(0.01, r * 0.4), bevelSegments: 2, curveSegments: segments,
+  });
+  geo.translate(0, 0, -d / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Nudges a base color's lightness/hue slightly per call so repeated
+// instances of the same material (five identical chairs, a run of tables)
+// don't look like exact stamped clones — subtle, not noticeable as
+// "randomized", just enough to break up flat repetition.
+function materialVariant(hex, opts = {}) {
+  const c = new THREE.Color(hex);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  const jitter = (opts.jitter ?? 0.035);
+  hsl.l = Math.max(0.05, Math.min(0.95, hsl.l + (Math.random() - 0.5) * jitter));
+  hsl.h = (hsl.h + (Math.random() - 0.5) * 0.01 + 1) % 1;
+  c.setHSL(hsl.h, hsl.s, hsl.l);
+  return new THREE.MeshStandardMaterial({
+    color: c, roughness: opts.roughness ?? 0.6, metalness: opts.metalness ?? 0,
+    envMapIntensity: opts.envMapIntensity ?? 1,
+  });
+}
+// Tapered leg (slightly narrower at the floor) reads far less "primitive"
+// than a plain box/cylinder post, at effectively the same triangle cost.
+function taperedLegGeometry(topRadius, bottomRadius, height, segments = 8) {
+  return new THREE.CylinderGeometry(topRadius, bottomRadius, height, segments);
+}
 
 // ========== I18N ==========
 // Central translation dictionary — EN/FR/AR genuinely implemented; the
@@ -807,76 +895,14 @@ function setRoomFinish(floorColor) {
 const cityGroup = new THREE.Group();
 scene.add(cityGroup);
 
-// Lightweight procedural surface noise for the large flat ground planes
-// (sidewalk concrete, asphalt, lawn) that previously used one completely
-// flat MeshStandardMaterial color. Generated once at scene setup (not per
-// frame, not per tile) via Canvas — no external texture assets or extra
-// rendering dependency needed. A tiling speckle pattern reads as aggregate/
-// wear at a glance without adding real geometry or draw calls.
-function makeSurfaceNoiseTexture(baseColor, { density = 900, alpha = 0.05, size = 256 } = {}) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = typeof baseColor === 'number' ? `#${baseColor.toString(16).padStart(6, '0')}` : baseColor;
-  ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < density; i++) {
-    const x = Math.random() * size, y = Math.random() * size;
-    const r = 0.4 + Math.random() * 1.5;
-    const light = Math.random() < 0.5;
-    ctx.fillStyle = `rgba(${light ? '255,255,255' : '0,0,0'},${(Math.random() * alpha).toFixed(3)})`;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
-
-function makeWindowTexture(base, lit, cols = 3, facadeKind = 'stone', seed = 0) {
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 96;
-  const ctx = c.getContext('2d');
-  // Batch 4: the wall behind the windows now carries a coherent procedural
-  // facade pattern (stone/brick/plaster/timber) instead of one flat colour.
-  drawFacadeBase(ctx, 96, facadeKind, base, seed);
-
-  // A second, correlated canvas holds ONLY the lit windows (white on black) so
-  // it can be used as an emissiveMap. Without this, setting a uniform
-  // `emissive` color on the whole facade material makes the entire wall glow
-  // at night, not just the windows — the classic "black cube with a glowing
-  // wall" look. Using the SAME per-window on/off decision for both canvases
-  // keeps the diffuse pattern and the glow mask in sync.
-  const glowCanvas = document.createElement('canvas');
-  glowCanvas.width = 64; glowCanvas.height = 96;
-  const gctx = glowCanvas.getContext('2d');
-  gctx.fillStyle = '#000000';
-  gctx.fillRect(0, 0, 64, 96);
-
-  const rows = 5; // cols now comes from the function parameter (facade variation, see makeBuilding)
-  for (let r = 0; r < rows; r++) {
-    for (let cIdx = 0; cIdx < cols; cIdx++) {
-      const on = Math.random() < lit;
-      const w = 64 / cols, h = 96 / rows;
-      const x = cIdx * w + w * 0.22, y = r * h + h * 0.22, rw = w * 0.56, rh = h * 0.56;
-      if (on) {
-        // Slight warm color-temperature variation per window (candle-warm to
-        // cooler halogen/LED) instead of one flat lit color everywhere.
-        const warmth = 0.55 + Math.random() * 0.45;
-        const r255 = 255, g255 = Math.round(210 + warmth * 30), b255 = Math.round(150 + warmth * 70);
-        ctx.fillStyle = `rgb(${r255},${g255},${b255})`;
-        gctx.fillStyle = `rgb(${r255},${g255},${b255})`;
-      } else {
-        ctx.fillStyle = 'rgba(20,22,28,0.55)';
-      }
-      ctx.fillRect(x, y, rw, rh);
-      if (on) gctx.fillRect(x, y, rw, rh);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  const glowTex = new THREE.CanvasTexture(glowCanvas);
-  glowTex.wrapS = glowTex.wrapT = THREE.RepeatWrapping;
-  return { map: tex, emissiveMap: glowTex };
-}
+// Procedural city textures now live in ./city-textures.js; THREE, canvas
+// creation and the pure facade painter are injected explicitly. Call sites
+// and initialization order are unchanged.
+const { makeSurfaceNoiseTexture, makeWindowTexture } = createCityTextures({
+  THREE,
+  createElement: (tag) => document.createElement(tag),
+  drawFacadeBase,
+});
 
 // Maps the loose "type" labels used throughout the district/catalog data onto a small set of
 // architectural families, each with its own roof, ground-floor treatment, and entrance language —
@@ -1896,8 +1922,9 @@ let districtsBuilt = false;
 function buildDistricts() {
   if (districtsBuilt) return;
   districtsBuilt = true;
-  addCityRoad(0, 0, 14, 148, 'primary');
-  addCityRoad(0, 0, 148, 14, 'primary');
+  // Primary arterial spurs: shared with js/city-agents.js so no arterial
+  // road crosses the (0, 0) Hero Atelier, neighborhood block, or central park.
+  PRIMARY_ARTERIAL_ROADS.forEach(road => addCityRoad(road.x, road.z, road.width, road.depth, 'primary'));
   addCityRoad(-30, -28, 44, 5.4, 'secondary');
   addCityRoad(29, -30, 44, 5.4, 'secondary');
   // Atelier bypass: replace the straight road that ran immediately beside the
@@ -2247,557 +2274,45 @@ function initCityAgents() {
 cityAgents = initCityAgents();
 
 // ========== FURNITURE FACTORIES ==========
-// ========== FURNITURE VISUAL KIT ==========
-// Shared helpers so every piece of furniture gets the same quality bar
-// instead of each factory hand-rolling its own primitives: rounded edges
-// instead of raw box corners, tapered/rounded legs instead of square posts,
-// and per-instance material variation so five identical chairs don't read
-// as five clones of the same asset.
-
-// A box with rounded corners in its footprint (X/Z plane), built by
-// extruding a rounded rectangle vertically — a drop-in replacement for
-// `new THREE.BoxGeometry(width, height, depth)` with the same axis meaning
-// (X=width, Y=height/vertical thickness, Z=depth), but with a much better
-// silhouette for anything with a visible edge: tabletops, seats, cushions.
-function roundedBoxGeometry(width, height, depth, radius = 0.03, segments = 3) {
-  const shape = new THREE.Shape();
-  const x = -width / 2, y = -depth / 2;
-  const r = Math.min(radius, width / 2, depth / 2);
-  shape.moveTo(x, y + r);
-  shape.lineTo(x, y + depth - r);
-  shape.quadraticCurveTo(x, y + depth, x + r, y + depth);
-  shape.lineTo(x + width - r, y + depth);
-  shape.quadraticCurveTo(x + width, y + depth, x + width, y + depth - r);
-  shape.lineTo(x + width, y + r);
-  shape.quadraticCurveTo(x + width, y, x + width - r, y);
-  shape.lineTo(x + r, y);
-  shape.quadraticCurveTo(x, y, x, y + r);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: height, bevelEnabled: true, bevelThickness: Math.min(0.012, height / 4),
-    bevelSize: Math.min(0.012, r * 0.4), bevelSegments: 2, curveSegments: segments,
-  });
-  geo.translate(0, 0, -height / 2);
-  geo.rotateX(-Math.PI / 2); // extrusion axis (height) -> world Y; shape's Y (depth) -> world Z
-  geo.computeVertexNormals();
-  return geo;
-}
-// Vertical-panel variant (chair backs, upright cushion faces) — the rounded
-// rect faces the caller directly (no rotation), since these are positioned
-// and rotated by the caller to stand upright.
-function roundedPanelGeometry(w, h, d, radius = 0.03, segments = 3) {
-  const shape = new THREE.Shape();
-  const x = -w / 2, y = -h / 2;
-  const r = Math.min(radius, w / 2, h / 2);
-  shape.moveTo(x, y + r);
-  shape.lineTo(x, y + h - r);
-  shape.quadraticCurveTo(x, y + h, x + r, y + h);
-  shape.lineTo(x + w - r, y + h);
-  shape.quadraticCurveTo(x + w, y + h, x + w, y + h - r);
-  shape.lineTo(x + w, y + r);
-  shape.quadraticCurveTo(x + w, y, x + w - r, y);
-  shape.lineTo(x + r, y);
-  shape.quadraticCurveTo(x, y, x, y + r);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: d, bevelEnabled: true, bevelThickness: Math.min(0.01, d / 4),
-    bevelSize: Math.min(0.01, r * 0.4), bevelSegments: 2, curveSegments: segments,
-  });
-  geo.translate(0, 0, -d / 2);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// Nudges a base color's lightness/hue slightly per call so repeated
-// instances of the same material (five identical chairs, a run of tables)
-// don't look like exact stamped clones — subtle, not noticeable as
-// "randomized", just enough to break up flat repetition.
-function materialVariant(hex, opts = {}) {
-  const c = new THREE.Color(hex);
-  const hsl = { h: 0, s: 0, l: 0 };
-  c.getHSL(hsl);
-  const jitter = (opts.jitter ?? 0.035);
-  hsl.l = Math.max(0.05, Math.min(0.95, hsl.l + (Math.random() - 0.5) * jitter));
-  hsl.h = (hsl.h + (Math.random() - 0.5) * 0.01 + 1) % 1;
-  c.setHSL(hsl.h, hsl.s, hsl.l);
-  return new THREE.MeshStandardMaterial({
-    color: c, roughness: opts.roughness ?? 0.6, metalness: opts.metalness ?? 0,
-    envMapIntensity: opts.envMapIntensity ?? 1,
-  });
-}
-// Tapered leg (slightly narrower at the floor) reads far less "primitive"
-// than a plain box/cylinder post, at effectively the same triangle cost.
-function taperedLegGeometry(topRadius, bottomRadius, height, segments = 8) {
-  return new THREE.CylinderGeometry(topRadius, bottomRadius, height, segments);
-}
-
-function makeRoundTable() {
-  const g = new THREE.Group();
-  const topMat = materialVariant(0x8B6F47, { roughness: 0.4 });
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.04, 40), topMat);
-  top.position.y = 0.74; top.castShadow = true; top.receiveShadow = true; g.add(top);
-  // Slim edge-band gives the tabletop a visible thickness detail instead of a bare disc edge.
-  const edge = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.012, 8, 40),
-    new THREE.MeshStandardMaterial({ color: 0x3A2E20, roughness: 0.35, metalness: 0.1 })
-  );
-  edge.rotation.x = Math.PI / 2; edge.position.y = 0.74; g.add(edge);
-  const pedestal = new THREE.Mesh(
-    taperedLegGeometry(0.055, 0.09, 0.74, 16),
-    new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.35, metalness: 0.45 })
-  );
-  pedestal.position.y = 0.37; pedestal.castShadow = true; g.add(pedestal);
-  const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.3, 0.3, 0.03, 24),
-    new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.4 })
-  );
-  base.position.y = 0.015; base.castShadow = true; g.add(base);
-  return g;
-}
-
-function makeOvalTable() {
-  const g = makeRoundTable();
-  g.scale.set(1.55, 1, 0.85);
-  return g;
-}
-
-function makeRectTable() {
-  const g = new THREE.Group();
-  const top = new THREE.Mesh(
-    roundedBoxGeometry(1.6, 0.045, 0.85, 0.02, 2),
-    materialVariant(0x8B6F47, { roughness: 0.4 })
-  );
-  top.position.y = 0.74; top.castShadow = true; top.receiveShadow = true; g.add(top);
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.35, metalness: 0.4 });
-  const legGeom = taperedLegGeometry(0.022, 0.032, 0.74, 8);
-  [[-0.72, -0.35], [0.72, -0.35], [-0.72, 0.35], [0.72, 0.35]].forEach(([x,z]) => {
-    const leg = new THREE.Mesh(legGeom, legMat);
-    leg.position.set(x, 0.37, z); leg.castShadow = true; g.add(leg);
-  });
-  // A thin stretcher bar between the long-side leg pairs reads as real
-  // furniture construction rather than four posts floating under a slab.
-  const stretcherMat = legMat;
-  [-0.35, 0.35].forEach(z => {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.03, 0.03), stretcherMat);
-    bar.position.set(0, 0.15, z); g.add(bar);
-  });
-  return g;
-}
-
-function makeChair(branded = false) {
-  const g = new THREE.Group();
-  const seatColor = branded ? state.brandColor : 0x2A2826;
-  const seatMat = materialVariant(seatColor, { roughness: 0.65, jitter: 0.02 });
-  const seat = new THREE.Mesh(roundedBoxGeometry(0.4, 0.05, 0.4, 0.035, 2), seatMat);
-  seat.position.y = 0.45; seat.castShadow = true; seat.receiveShadow = true;
-  if (branded) seat.userData.brand = true;
-  g.add(seat);
-  const back = new THREE.Mesh(roundedPanelGeometry(0.4, 0.45, 0.035, 0.05, 2), seatMat);
-  back.position.set(0, 0.7, -0.18); back.castShadow = true;
-  if (branded) back.userData.brand = true;
-  g.add(back);
-  // Tapered round legs read as designed furniture; square box posts (the
-  // previous geometry) read as placeholder blocks.
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x4A4744, roughness: 0.45, metalness: 0.35 });
-  const legGeom = taperedLegGeometry(0.016, 0.024, 0.45, 8);
-  [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].forEach(([x,z]) => {
-    const leg = new THREE.Mesh(legGeom, legMat);
-    leg.position.set(x, 0.225, z); leg.castShadow = true; g.add(leg);
-  });
-  return g;
-}
-
-function makeStool() {
-  const g = new THREE.Group();
-  const seat = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.18, 0.05, 20),
-    materialVariant(state.brandColor, { roughness: 0.7, jitter: 0.02 })
-  );
-  seat.position.y = 0.65; seat.castShadow = true; seat.userData.brand = true; g.add(seat);
-  const edge = new THREE.Mesh(
-    new THREE.TorusGeometry(0.18, 0.008, 6, 20),
-    new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.35 })
-  );
-  edge.rotation.x = Math.PI / 2; edge.position.y = 0.675; g.add(edge);
-  const leg = new THREE.Mesh(
-    taperedLegGeometry(0.028, 0.038, 0.65, 12),
-    new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.35, metalness: 0.5 })
-  );
-  leg.position.y = 0.325; leg.castShadow = true; g.add(leg);
-  const foot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.2, 0.2, 0.02, 20),
-    new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.5 })
-  );
-  foot.position.y = 0.01; g.add(foot);
-  return g;
-}
-
-function makeArmchair() {
-  const g = new THREE.Group();
-  const cloth = materialVariant(0xC4BAA8, { roughness: 0.9, jitter: 0.02 });
-  // Upholstery reads as soft, not sharp-cornered wood — a noticeably bigger
-  // rounding radius than the hard-surface furniture uses.
-  const seat = new THREE.Mesh(roundedBoxGeometry(0.62, 0.32, 0.6, 0.09, 3), cloth);
-  seat.position.y = 0.24; seat.castShadow = true; g.add(seat);
-  const back = new THREE.Mesh(roundedBoxGeometry(0.62, 0.55, 0.16, 0.09, 3), cloth);
-  back.position.set(0, 0.62, -0.24); back.castShadow = true; g.add(back);
-  [-0.3, 0.3].forEach(x => {
-    const arm = new THREE.Mesh(roundedBoxGeometry(0.12, 0.35, 0.6, 0.05, 2), cloth);
-    arm.position.set(x, 0.42, 0); arm.castShadow = true; g.add(arm);
-  });
-  const cushion = new THREE.Mesh(
-    roundedBoxGeometry(0.4, 0.09, 0.4, 0.08, 3),
-    materialVariant(state.brandColor, { roughness: 0.8, jitter: 0.02 })
-  );
-  cushion.position.set(0, 0.42, 0.02); cushion.userData.brand = true; cushion.castShadow = true; g.add(cushion);
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.4, metalness: 0.35 });
-  const legGeom = taperedLegGeometry(0.02, 0.028, 0.24, 8);
-  [[-0.25,-0.25],[0.25,-0.25],[-0.25,0.25],[0.25,0.25]].forEach(([x,z]) => {
-    const leg = new THREE.Mesh(legGeom, legMat);
-    leg.position.set(x, 0.12, z); leg.castShadow = true; g.add(leg);
-  });
-  return g;
-}
-
-function makeBed() {
-  const g = new THREE.Group();
-  const frame = new THREE.Mesh(roundedBoxGeometry(1.6, 0.28, 2.0, 0.03, 2), materialVariant(0x8B6F47, { roughness: 0.55 }));
-  frame.position.y = 0.14; frame.castShadow = true; frame.receiveShadow = true; g.add(frame);
-  const mattress = new THREE.Mesh(roundedBoxGeometry(1.5, 0.22, 1.9, 0.07, 2), new THREE.MeshStandardMaterial({ color: 0xF5F1EA, roughness: 0.9 }));
-  mattress.position.y = 0.39; mattress.castShadow = true; g.add(mattress);
-  const duvet = new THREE.Mesh(roundedBoxGeometry(1.5, 0.1, 1.3, 0.06, 2), materialVariant(state.brandColor, { roughness: 0.85, jitter: 0.02 }));
-  duvet.position.set(0, 0.53, 0.25); duvet.userData.brand = true; duvet.castShadow = true; g.add(duvet);
-  [[-0.5,0],[0.5,0]].forEach(([x]) => {
-    const pillow = new THREE.Mesh(roundedBoxGeometry(0.55, 0.14, 0.35, 0.06, 2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
-    pillow.position.set(x, 0.55, -0.72); pillow.castShadow = true; g.add(pillow);
-  });
-  const headboard = new THREE.Mesh(roundedBoxGeometry(1.62, 0.75, 0.08, 0.04, 2), new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.65 }));
-  headboard.position.set(0, 0.55, -1.0); headboard.castShadow = true; g.add(headboard);
-  return g;
-}
-
-function makeCounter() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(
-    roundedBoxGeometry(3.0, 0.95, 0.7, 0.025, 2),
-    materialVariant(0xF5F1EA, { roughness: 0.7 })
-  );
-  body.position.y = 0.475; body.castShadow = true; body.receiveShadow = true; g.add(body);
-  const strip = new THREE.Mesh(
-    new THREE.BoxGeometry(3.0, 0.1, 0.02),
-    new THREE.MeshStandardMaterial({ color: state.brandColor, roughness: 0.5 })
-  );
-  strip.position.set(0, 0.55, 0.36); strip.castShadow = true; strip.userData.brand = true; g.add(strip);
-  const strip2 = new THREE.Mesh(
-    new THREE.BoxGeometry(3.0, 0.03, 0.02),
-    new THREE.MeshStandardMaterial({ color: state.brandColor, roughness: 0.5 })
-  );
-  strip2.position.set(0, 0.2, 0.36); strip2.userData.brand = true; g.add(strip2);
-  const top = new THREE.Mesh(
-    roundedBoxGeometry(3.05, 0.05, 0.75, 0.015, 2),
-    new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.25, metalness: 0.25 })
-  );
-  top.position.y = 0.97; top.castShadow = true; top.receiveShadow = true; g.add(top);
-  const machine = new THREE.Mesh(
-    roundedBoxGeometry(0.5, 0.45, 0.45, 0.03, 2),
-    new THREE.MeshStandardMaterial({ color: 0xC4BAA8, roughness: 0.35, metalness: 0.55 })
-  );
-  machine.position.set(-0.9, 1.22, 0); machine.castShadow = true; g.add(machine);
-  const groupHead = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.05, 0.1, 12),
-    new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.3, metalness: 0.65 })
-  );
-  groupHead.position.set(-0.9, 1.0, 0.22); g.add(groupHead);
-  const display = new THREE.Mesh(
-    roundedBoxGeometry(0.8, 0.55, 0.55, 0.02, 2),
-    new THREE.MeshPhysicalMaterial({ color: 0xF5F1EA, roughness: 0.08, transparent: true, opacity: 0.35, metalness: 0.05, transmission: 0.4, clearcoat: 0.6 })
-  );
-  display.position.set(0.85, 1.25, 0); g.add(display);
-  const displayTop = new THREE.Mesh(
-    roundedBoxGeometry(0.82, 0.04, 0.57, 0.012, 2),
-    new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.3 })
-  );
-  displayTop.position.set(0.85, 1.54, 0); g.add(displayTop);
-  return g;
-}
-
-function makeReceptionDesk() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(roundedBoxGeometry(2.2, 1.05, 0.6, 0.025, 2), materialVariant(0x2A2826, { roughness: 0.5 }));
-  body.position.y = 0.525; body.castShadow = true; body.receiveShadow = true; g.add(body);
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.02), new THREE.MeshStandardMaterial({ color: state.brandColor }));
-  strip.position.set(0, 0.65, 0.31); strip.userData.brand = true; g.add(strip);
-  const top = new THREE.Mesh(roundedBoxGeometry(2.3, 0.05, 0.68, 0.02, 2), new THREE.MeshStandardMaterial({ color: 0xC4BAA8, roughness: 0.3 }));
-  top.position.y = 1.08; top.castShadow = true; g.add(top);
-  // Wordmark plinth
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 0.05), new THREE.MeshStandardMaterial({ color: state.brandColor, roughness: 0.5 }));
-  plinth.position.set(0, 1.4, -0.28); plinth.userData.brand = true; g.add(plinth);
-  return g;
-}
-
-function makeGalleryPedestal() {
-  const g = new THREE.Group();
-  const col = new THREE.Mesh(roundedBoxGeometry(0.42, 0.9, 0.42, 0.01, 2), MATERIALS.plaster());
-  col.position.y = 0.45; col.castShadow = true; col.receiveShadow = true; g.add(col);
-  const art = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), materialVariant(state.brandColor, { roughness: 0.35, metalness: 0.3 }));
-  art.position.y = 1.08; art.userData.brand = true; art.castShadow = true; g.add(art);
-  return g;
-}
-
-function makeShelf() {
-  const g = new THREE.Group();
-  const woodMat = MATERIALS.oak();
-  [-0.45, 0.45].forEach(x => {
-    const side = new THREE.Mesh(roundedBoxGeometry(0.04, 1.8, 0.35, 0.012, 2), woodMat);
-    side.position.set(x, 0.9, 0); side.castShadow = true; g.add(side);
-  });
-  [0.05, 0.5, 0.95, 1.4].forEach(y => {
-    const sh = new THREE.Mesh(roundedBoxGeometry(0.94, 0.03, 0.35, 0.01, 2), woodMat);
-    sh.position.set(0, y, 0); sh.castShadow = true; sh.receiveShadow = true; g.add(sh);
-  });
-  const back = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 1.7, 0.01),
-    MATERIALS.paintedWood(state.brandColor)
-  );
-  back.position.set(0, 0.9, -0.16); back.userData.brand = true; g.add(back);
-  const colors = [0xC4BAA8, 0x8B6F47, state.brandColor, 0x4A6741];
-  [0.27, 0.72, 1.17].forEach((y, idx) => {
-    for (let i = 0; i < 3; i++) {
-      const c = colors[(idx + i) % colors.length];
-      const item = new THREE.Mesh(
-        roundedBoxGeometry(0.16, 0.22, 0.16, 0.02, 2),
-        materialVariant(c, { roughness: 0.6, jitter: 0.02 })
-      );
-      item.position.set(-0.3 + i * 0.3, y + 0.13, 0);
-      item.castShadow = true;
-      if ((idx + i) % 4 === 2) item.userData.brand = true;
-      g.add(item);
-    }
-  });
-  return g;
-}
-
-function makeBookshelfTall() {
-  const g = new THREE.Group();
-  const woodMat = MATERIALS.walnut();
-  [-0.5, 0.5].forEach(x => {
-    const side = new THREE.Mesh(roundedBoxGeometry(0.05, 2.4, 0.32, 0.014, 2), woodMat);
-    side.position.set(x, 1.2, 0); side.castShadow = true; g.add(side);
-  });
-  const shelfYs = [0.05, 0.5, 0.95, 1.4, 1.85, 2.3];
-  shelfYs.forEach(y => {
-    const sh = new THREE.Mesh(roundedBoxGeometry(1.05, 0.03, 0.32, 0.01, 2), woodMat);
-    sh.position.set(0, y, 0); sh.castShadow = true; g.add(sh);
-  });
-  const bookColors = [0x8B4A3F, 0x3F6B5C, 0x2A4A6B, 0xD49B3B, 0x5B4A8C, 0xC4BAA8];
-  for (let row = 0; row < shelfYs.length - 1; row++) {
-    for (let i = 0; i < 6; i++) {
-      const h = 0.28 + Math.random() * 0.14;
-      const book = new THREE.Mesh(new THREE.BoxGeometry(0.055, h, 0.24), materialVariant(bookColors[(row+i) % bookColors.length], { roughness: 0.7, jitter: 0.03 }));
-      book.position.set(-0.42 + i * 0.16, shelfYs[row] + h/2 + 0.03, 0);
-      book.rotation.z = (Math.random() - 0.5) * 0.05; // slight lean — a shelf of perfectly upright books reads as fake
-      book.castShadow = true; g.add(book);
-    }
-  }
-  return g;
-}
-
-function makeRack() {
-  const g = new THREE.Group();
-  const poleMat = MATERIALS.brushedMetal();
-  [-0.45, 0.45].forEach(x => {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.6, 12), poleMat);
-    pole.position.set(x, 0.8, 0); pole.castShadow = true; g.add(pole);
-  });
-  const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 12), poleMat);
-  topBar.rotation.z = Math.PI / 2; topBar.position.y = 1.55; g.add(topBar);
-  const baseMat2 = MATERIALS.blackMetal();
-  [-0.45, 0.45].forEach(x => {
-    const f = new THREE.Mesh(roundedBoxGeometry(0.05, 0.04, 0.3, 0.015, 2), baseMat2);
-    f.position.set(x, 0.02, 0); g.add(f);
-  });
-  for (let i = 0; i < 5; i++) {
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.4, 12), materialVariant(state.brandColor, { roughness: 0.7, jitter: 0.03 }));
-    h.position.set(-0.32 + i * 0.16, 1.2, 0); h.userData.brand = true; g.add(h);
-  }
-  return g;
-}
-
-function makeDesk() {
-  const g = new THREE.Group();
-  const top = new THREE.Mesh(
-    roundedBoxGeometry(1.4, 0.04, 0.7, 0.018, 2),
-    MATERIALS.ceramic(0xC4BAA8)
-  );
-  top.position.y = 0.74; top.castShadow = true; top.receiveShadow = true; g.add(top);
-  const legMat = MATERIALS.blackMetal();
-  [-0.6, 0.6].forEach(x => {
-    const leg = new THREE.Mesh(roundedBoxGeometry(0.04, 0.74, 0.5, 0.015, 2), legMat);
-    leg.position.set(x, 0.37, 0); leg.castShadow = true; g.add(leg);
-  });
-  const accent = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.04, 0.04, 0.05, 16),
-    MATERIALS.paintedWood(state.brandColor)
-  );
-  accent.position.set(0.5, 0.76, 0); accent.userData.brand = true; g.add(accent);
-  // Small laptop accessory for a lived-in look
-  const laptop = new THREE.Mesh(roundedBoxGeometry(0.34, 0.02, 0.24, 0.01, 2), MATERIALS.brushedMetal());
-  laptop.position.set(-0.2, 0.77, 0.05); laptop.castShadow = true; g.add(laptop);
-  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.015), new THREE.MeshStandardMaterial({ color: 0x1A1A1A, emissive: 0x223344, emissiveIntensity: 0.4 }));
-  screen.position.set(-0.2, 0.88, -0.06); screen.rotation.x = -0.25; screen.castShadow = true; g.add(screen);
-  return g;
-}
-
-function makePlant() {
-  const g = new THREE.Group();
-  const pot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22, 0.18, 0.35, 20),
-    MATERIALS.ceramic(0x8B6F47)
-  );
-  pot.position.y = 0.175; pot.castShadow = true; pot.receiveShadow = true; g.add(pot);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.012, 6, 20), MATERIALS.ceramic(0x8B6F47));
-  rim.rotation.x = Math.PI / 2; rim.position.y = 0.35; g.add(rim);
-  const leafMat = MATERIALS.foliage();
-  for (let i = 0; i < 6; i++) {
-    const r = 0.14 + Math.random() * 0.1;
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), leafMat);
-    const angle = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
-    leaf.position.set(Math.cos(angle) * 0.08, 0.5 + Math.random() * 0.3, Math.sin(angle) * 0.08);
-    leaf.scale.y = 1.3; leaf.castShadow = true; g.add(leaf);
-  }
-  const top = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), leafMat);
-  top.position.y = 0.85; top.scale.y = 1.4; top.castShadow = true; g.add(top);
-  return g;
-}
-
-function makePlanterBox() {
-  const g = new THREE.Group();
-  const box = new THREE.Mesh(roundedBoxGeometry(0.9, 0.4, 0.35, 0.02, 2), MATERIALS.blackMetal());
-  box.position.y = 0.2; box.castShadow = true; box.receiveShadow = true; g.add(box);
-  const leafMat = MATERIALS.foliage();
-  for (let i = 0; i < 3; i++) {
-    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), leafMat);
-    s.position.set(-0.28 + i * 0.28, 0.5, 0); s.castShadow = true; g.add(s);
-  }
-  return g;
-}
-
-function makePendant() {
-  const g = new THREE.Group();
-  const cord = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.005, 0.005, 1.4, 6),
-    MATERIALS.blackMetal()
-  );
-  cord.position.y = 2.7; g.add(cord);
-  const shade = new THREE.Mesh(
-    new THREE.ConeGeometry(0.2, 0.28, 18, 1, true),
-    new THREE.MeshStandardMaterial({
-      color: state.brandColor, roughness: 0.4, side: THREE.DoubleSide, metalness: 0.3
-    })
-  );
-  shade.position.y = 2.0; shade.userData.brand = true; shade.castShadow = true; g.add(shade);
-  const bulb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.05, 12, 12),
-    new THREE.MeshStandardMaterial({ color: 0xfff5e0, emissive: 0xffd5a0, emissiveIntensity: 2 })
-  );
-  bulb.position.y = 1.95; g.add(bulb);
-  // A real point light, not just an emissive sphere, so pendants actually
-  // cast warm light onto the floor/furniture beneath them at night.
-  const lamp = new THREE.PointLight(0xffcf9e, 0.55, 3.2, 2);
-  lamp.position.y = 1.95; g.add(lamp);
-  return g;
-}
-
-function makeSofa() {
-  const g = new THREE.Group();
-  const upholstery = materialVariant(0xC4BAA8, { roughness: 0.9, jitter: 0.02 });
-  const base = new THREE.Mesh(roundedBoxGeometry(1.8, 0.4, 0.75, 0.1, 3), upholstery);
-  base.position.y = 0.2; base.castShadow = true; base.receiveShadow = true; g.add(base);
-  const back = new THREE.Mesh(roundedBoxGeometry(1.8, 0.55, 0.2, 0.1, 3), upholstery);
-  back.position.set(0, 0.6, -0.28); back.castShadow = true; g.add(back);
-  [-0.82, 0.82].forEach(x => {
-    const arm = new THREE.Mesh(roundedBoxGeometry(0.15, 0.5, 0.75, 0.06, 2), upholstery);
-    arm.position.set(x, 0.45, 0); arm.castShadow = true; g.add(arm);
-  });
-  const cushionMat = materialVariant(state.brandColor, { roughness: 0.8, jitter: 0.02 });
-  [-0.45, 0.45].forEach(x => {
-    const c = new THREE.Mesh(roundedBoxGeometry(0.75, 0.13, 0.6, 0.08, 3), cushionMat);
-    c.position.set(x, 0.46, 0.05); c.castShadow = true; c.userData.brand = true; g.add(c);
-  });
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x2A2826, roughness: 0.4, metalness: 0.35 });
-  const legGeom = taperedLegGeometry(0.017, 0.024, 0.1, 8);
-  [[-0.85, -0.32], [0.85, -0.32], [-0.85, 0.32], [0.85, 0.32]].forEach(([x,z]) => {
-    const leg = new THREE.Mesh(legGeom, legMat);
-    leg.position.set(x, 0.05, z); leg.castShadow = true; g.add(leg);
-  });
-  return g;
-}
-
-function makeRug() {
-  const g = new THREE.Group();
-  const rug = new THREE.Mesh(new THREE.CircleGeometry(0.9, 32), MATERIALS.fabric(state.brandColor));
-  rug.rotation.x = -Math.PI/2; rug.position.y = 0.006; rug.receiveShadow = true; rug.userData.brand = true; g.add(rug);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.86, 32), MATERIALS.fabric(0xF5F1EA));
-  ring.material.side = THREE.DoubleSide;
-  ring.rotation.x = -Math.PI/2; ring.position.y = 0.007; g.add(ring);
-  return g;
-}
-
-function makePainting() {
-  const g = new THREE.Group();
-  const frame = new THREE.Mesh(roundedBoxGeometry(0.7, 0.9, 0.04, 0.01, 2), MATERIALS.blackMetal());
-  frame.position.y = 1.6; frame.castShadow = true; g.add(frame);
-  const canvasMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.78), MATERIALS.fabric(state.brandColor));
-  canvasMesh.material.roughness = 0.9;
-  canvasMesh.position.set(0, 1.6, 0.023); canvasMesh.userData.brand = true; g.add(canvasMesh);
-  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.2), MATERIALS.plaster());
-  stripe.position.set(0, 1.75, 0.024); g.add(stripe);
-  return g;
-}
-
-function makeColumn() {
-  const g = new THREE.Group();
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 3.0, 20), MATERIALS.plaster());
-  shaft.position.y = 1.5; shaft.castShadow = true; shaft.receiveShadow = true; g.add(shaft);
-  // Subtle fluting reads far better up close than a bare smooth cylinder.
-  for (let i = 0; i < 12; i++) {
-    const angle = (i / 12) * Math.PI * 2;
-    const flute = new THREE.Mesh(new THREE.BoxGeometry(0.012, 2.7, 0.012), new THREE.MeshStandardMaterial({ color: 0xD8D0BE, roughness: 0.85 }));
-    flute.position.set(Math.cos(angle) * 0.215, 1.5, Math.sin(angle) * 0.215);
-    g.add(flute);
-  }
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.12, 20), MATERIALS.blackMetal());
-  base.position.y = 0.06; g.add(base);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.26, 0.12, 20), MATERIALS.blackMetal());
-  cap.position.y = 2.96; g.add(cap);
-  return g;
-}
-
-function makePartition() {
-  const g = new THREE.Group();
-  const panel = new THREE.Mesh(roundedBoxGeometry(1.2, 1.5, 0.05, 0.015, 2), MATERIALS.glass());
-  panel.position.y = 0.75; panel.castShadow = true; g.add(panel);
-  const frame = new THREE.Mesh(roundedBoxGeometry(1.22, 0.05, 0.07, 0.015, 2), MATERIALS.paintedWood(state.brandColor));
-  frame.position.y = 1.5; frame.userData.brand = true; g.add(frame);
-  const legMat = MATERIALS.blackMetal();
-  [-0.55, 0.55].forEach(x => {
-    const leg = new THREE.Mesh(roundedBoxGeometry(0.06, 0.1, 0.3, 0.015, 2), legMat);
-    leg.position.set(x, 0.05, 0); g.add(leg);
-  });
-  return g;
-}
-
-function makeOutdoorBench() { return makeOutdoorBenchMesh(); }
-
-function makeOutdoorUmbrellaTable() {
-  const g = new THREE.Group();
-  const table = makeRoundTable();
-  table.scale.setScalar(0.75);
-  g.add(table);
-  const pole = new THREE.Mesh(taperedLegGeometry(0.03, 0.035, 2.0, 12), MATERIALS.blackMetal());
-  pole.position.y = 1.55; g.add(pole);
-  const canopyMesh = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.45, 12), new THREE.MeshStandardMaterial({ color: state.brandColor, roughness: 0.6, side: THREE.DoubleSide }));
-  canopyMesh.position.y = 2.35; canopyMesh.userData.brand = true; canopyMesh.castShadow = true; g.add(canopyMesh);
-  return g;
-}
+// Factories now live in ./furniture.js. They receive THREE, the shared material
+// library, a live brand-color accessor and the city bench mesh builder explicitly,
+// so the catalog below keeps its original factory names and call sites unchanged.
+const furnitureKit = createFurnitureKit({
+  THREE,
+  materials: MATERIALS,
+  getBrandColor: () => state.brandColor,
+  makeOutdoorBenchMesh: () => makeOutdoorBenchMesh(),
+  roundedBoxGeometry,
+  roundedPanelGeometry,
+  taperedLegGeometry,
+  materialVariant,
+});
+const {
+  makeRoundTable,
+  makeOvalTable,
+  makeRectTable,
+  makeChair,
+  makeStool,
+  makeArmchair,
+  makeBed,
+  makeCounter,
+  makeReceptionDesk,
+  makeGalleryPedestal,
+  makeShelf,
+  makeBookshelfTall,
+  makeRack,
+  makeDesk,
+  makePlant,
+  makePlanterBox,
+  makePendant,
+  makeSofa,
+  makeRug,
+  makePainting,
+  makeColumn,
+  makePartition,
+  makeOutdoorBench,
+  makeOutdoorUmbrellaTable
+} = furnitureKit;
 
 // ========== CATALOG ==========
 const ITEM_CATALOG = {
@@ -4074,87 +3589,24 @@ function updateStats() {
   bus.emit('layout', { analysis, total, seats, egress });
 }
 
-const _numberAnims = new Map(); // tracks the in-flight RAF id per element so rapid updates don't race
-
-// ========== DESIGN INTELLIGENCE ==========
-// Real rule-based analysis over the current placedItems/state — every
-// number quoted in a tip is read directly off the scene, never invented.
-function renderDesignIntelligence({ seats, total, density, overCapacity, tightestClearance, tightestClearanceIds, accessible, spaceEfficiencyPct, projectScore }) {
-  const card = document.getElementById('insightCard');
-  if (!card) return;
-  const tips = [];
-
-  if (state.placedItems.length === 0) {
-    card.innerHTML = `<div class="insight-empty">${t('insight.empty')}</div>`;
-    return;
-  }
-
-  // Approximation: treats maxCapacity as an item-count cutoff over the
-  // seating items in placement order, not an exact seats-per-item accounting
-  // (a single item can provide more than one seat). Good enough to point at
-  // genuinely seating-related, likely-excess items — the capacity numbers
-  // in the tip text itself are the precise figures, this is just "what to
-  // glow."
-  const overCapacityIds = overCapacity
-    ? state.placedItems.filter(i => ITEM_CATALOG[i.type]?.seats).slice(state.maxCapacity).map(i => i.id)
-    : [];
-  if (overCapacity) {
-    tips.push({ level: 'warn', icon: 'fa-triangle-exclamation', relatedIds: overCapacityIds,
-      text: `Seating (${seats}) exceeds the ${state.maxCapacity}-seat capacity limit — remove or relocate ${seats - state.maxCapacity} seat${seats - state.maxCapacity === 1 ? '' : 's'} to stay compliant.` });
-  }
-
-  if (!accessible && isFinite(tightestClearance)) {
-    tips.push({ level: 'warn', icon: 'fa-person-walking-arrow-right', relatedIds: tightestClearanceIds,
-      text: `Clearance between ${tightestClearanceIds.length > 1 ? 'two objects' : 'an object and the room boundary'} is only ${Math.max(0, tightestClearance).toFixed(2)}m — widen the gap to at least 0.9m for accessible circulation.` });
-  }
-
-  if (density > 0.45) {
-    tips.push({ level: 'suggestion', icon: 'fa-compress',
-      text: `Seating density is ${density.toFixed(2)} seats/m², on the high side — spacing seating out slightly usually improves perceived comfort and flow.` });
-  } else if (density > 0 && density < 0.12 && state.placedItems.length > 2) {
-    tips.push({ level: 'suggestion', icon: 'fa-expand',
-      text: `Seating density is ${density.toFixed(2)} seats/m² — this floor has room for more covers if higher capacity is the goal.` });
-  }
-
-  if (spaceEfficiencyPct > 0 && spaceEfficiencyPct < 25) {
-    tips.push({ level: 'suggestion', icon: 'fa-border-none',
-      text: `Space efficiency is ${spaceEfficiencyPct}% — a fair amount of usable floor is still open for additional furniture or storage.` });
-  } else if (spaceEfficiencyPct > 78) {
-    tips.push({ level: 'warn', icon: 'fa-triangle-exclamation',
-      text: `Space efficiency is ${spaceEfficiencyPct}% — the floor is close to fully packed, which typically hurts circulation and fire-egress margins.` });
-  }
-
-  const surfaceItems = state.placedItems.filter(i => ITEM_CATALOG[i.type]?.cat === 'surfaces');
-  const comfortCount = state.placedItems.filter(i => ITEM_CATALOG[i.type]?.cat === 'comfort').length;
-  if (surfaceItems.length > 0 && comfortCount === 0) {
-    tips.push({ level: 'suggestion', icon: 'fa-chair', relatedIds: surfaceItems.map(i => i.id),
-      text: `${surfaceItems.length} table/counter surface${surfaceItems.length === 1 ? ' is' : 's are'} placed with no seating yet — add chairs or stools to make this area usable.` });
-  }
-
-  if (tips.length === 0) {
-    tips.push({ level: 'good', icon: 'fa-circle-check',
-      text: `Layout is balanced — ${spaceEfficiencyPct}% space efficiency and full clearance compliance at a project score of ${projectScore}.` });
-  }
-
-  card.innerHTML = tips.slice(0, 4).map((tip, idx) => `
-    <div class="insight-item insight-item--${tip.level}${tip.relatedIds?.length ? ' insight-item--clickable' : ''}" ${tip.relatedIds?.length ? `data-insight-idx="${idx}" role="button" tabindex="0" title="Click to highlight in the 3D view"` : ''}>
-      <i class="fa-solid ${tip.icon}" aria-hidden="true"></i>
-      <span>${tip.text}</span>
-      ${tip.relatedIds?.length ? '<i class="fa-solid fa-cube insight-item-locate" aria-hidden="true"></i>' : ''}
-    </div>
-  `).join('');
-
-  // Wire up "locate in scene" clicks — reuses the existing OutlinePass
-  // rather than introducing a second highlight system, and briefly
-  // deselects any active item first so the two selection states don't
-  // visually conflict.
-  card.querySelectorAll('[data-insight-idx]').forEach(el => {
-    const tip = tips[Number(el.dataset.insightIdx)];
-    const activate = () => highlightPlacedItems(tip.relatedIds);
-    el.addEventListener('click', activate);
-    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } });
-  });
-}
+// ========== DESIGN INTELLIGENCE / COST PANEL ==========
+// Rendering now lives in ./analytics.js. State, catalog, translations, DOM
+// access, RAF and the existing scene-highlight callback are injected explicitly.
+const analytics = createAnalytics({
+  getState: () => state,
+  getCatalog: () => ITEM_CATALOG,
+  t,
+  highlightPlacedItems: (ids) => highlightPlacedItems(ids),
+  getElement: (id) => document.getElementById(id),
+  createElement: (tag) => document.createElement(tag),
+  requestAnimationFrame: (cb) => requestAnimationFrame(cb),
+  cancelAnimationFrame: (id) => cancelAnimationFrame(id),
+  now: () => performance.now(),
+});
+const {
+  renderDesignIntelligence, animateNumber, updatePlacedList,
+  computeCostBreakdown, updateCostPanel,
+} = analytics;
 
 // Temporarily outlines one or more placed items (by id) in the 3D view —
 // used by Design-Intelligence insight cards so a reported issue ("tight
@@ -4175,119 +3627,6 @@ function highlightPlacedItems(ids) {
     outlinePass.visibleEdgeColor.set(0x00f0ff);
     outlinePass.hiddenEdgeColor.set(0x0a4a55);
   }, 2600);
-}
-
-function animateNumber(id, target) {
-  const el = document.getElementById(id);
-  const current = parseInt(el.textContent) || 0;
-  if (current === target) return;
-  const prevAnim = _numberAnims.get(id);
-  if (prevAnim) cancelAnimationFrame(prevAnim);
-  const diff = target - current;
-  const start = performance.now();
-  const dur = 400;
-  function tick() {
-    const t = Math.min(1, (performance.now() - start) / dur);
-    const eased = 1 - Math.pow(1 - t, 3);
-    el.textContent = Math.round(current + diff * eased);
-    if (t < 1) {
-      _numberAnims.set(id, requestAnimationFrame(tick));
-    } else {
-      el.textContent = target;
-      _numberAnims.delete(id);
-    }
-  }
-  tick();
-}
-
-function updatePlacedList() {
-  const list = document.getElementById('placedList');
-  if (state.placedItems.length === 0) {
-    list.innerHTML = `<div class="placed-list-empty"><i class="fa-solid fa-couch" aria-hidden="true"></i><span>No items yet.<br>Click a furniture piece<br>on the left to start.</span></div>`;
-    return;
-  }
-  const grouped = {};
-  state.placedItems.forEach(i => {
-    if (!grouped[i.type]) grouped[i.type] = { count: 0, ...i };
-    grouped[i.type].count++;
-  });
-  list.innerHTML = '';
-  Object.values(grouped).forEach(g => {
-    const row = document.createElement('div');
-    row.className = 'flex items-center gap-2.5 p-2 rounded-md border';
-    row.style.borderColor = 'var(--line-soft)';
-    row.style.background = 'var(--surface-2)';
-    row.innerHTML = `
-      <div class="w-7 h-7 rounded flex items-center justify-center" style="background: var(--bg-2);">
-        <i class="fa-solid ${ITEM_CATALOG[g.type].icon} text-[11px]"></i>
-      </div>
-      <div class="flex-1 min-w-0">
-        <div class="text-[11px] font-semibold truncate">${g.name}</div>
-        <div class="text-[10px] font-mono" style="color: var(--charcoal-3);">×${g.count} · $${g.price}</div>
-      </div>
-      <div class="text-[11px] font-mono font-semibold">$${(g.price * g.count).toLocaleString()}</div>
-    `;
-    list.appendChild(row);
-  });
-}
-
-// Single source of truth for cost math — used by both the cost panel and PDF export
-// so delivery/contingency rates can never drift out of sync between the two views.
-const DELIVERY_RATE = 0.12;
-const CONTINGENCY_RATE = 0.08;
-function computeCostBreakdown(subtotal) {
-  const delivery = subtotal * DELIVERY_RATE;
-  const contingency = subtotal * CONTINGENCY_RATE;
-  const total = subtotal + delivery + contingency;
-  return { subtotal, delivery, contingency, total };
-}
-
-function updateCostPanel(subtotal) {
-  const { delivery, contingency, total } = computeCostBreakdown(subtotal);
-  document.getElementById('costSubtotal').textContent = '$' + subtotal.toLocaleString();
-  document.getElementById('costDelivery').textContent = '$' + Math.round(delivery).toLocaleString();
-  document.getElementById('costContingency').textContent = '$' + Math.round(contingency).toLocaleString();
-  document.getElementById('costTotal').textContent = '$' + Math.round(total).toLocaleString();
-  const analyticsCostEl = document.getElementById('analyticsCostTotal');
-  if (analyticsCostEl) analyticsCostEl.textContent = '$' + Math.round(total).toLocaleString();
-  
-  const content = document.getElementById('costContent');
-  const grouped = {};
-  state.placedItems.forEach(i => {
-    if (!grouped[i.type]) grouped[i.type] = { count: 0, ...i };
-    grouped[i.type].count++;
-  });
-  
-  if (Object.keys(grouped).length === 0) {
-    content.innerHTML = `
-      <div class="text-center py-12">
-        <div class="w-14 h-14 mx-auto rounded-full flex items-center justify-center mb-3" style="background: var(--bg-2);">
-          <i class="fa-solid fa-receipt text-xl" style="color: var(--oat-dark);"></i>
-        </div>
-        <div class="text-sm font-semibold mb-1">No items yet</div>
-        <div class="text-[11px] leading-relaxed" style="color: var(--charcoal-3);">Place furniture in the canvas<br>to see cost breakdown.</div>
-      </div>
-    `;
-    return;
-  }
-  
-  content.innerHTML = '';
-  Object.values(grouped).forEach(g => {
-    const row = document.createElement('div');
-    row.className = 'flex items-center gap-3 py-3 border-b';
-    row.style.borderColor = 'var(--line-soft)';
-    row.innerHTML = `
-      <div class="w-10 h-10 rounded-lg flex items-center justify-center" style="background: var(--bg-2);">
-        <i class="fa-solid ${ITEM_CATALOG[g.type].icon} text-sm"></i>
-      </div>
-      <div class="flex-1">
-        <div class="text-[13px] font-semibold">${g.name}</div>
-        <div class="text-[11px]" style="color: var(--charcoal-3);">$${g.price} × ${g.count}</div>
-      </div>
-      <div class="font-display font-bold">$${(g.price * g.count).toLocaleString()}</div>
-    `;
-    content.appendChild(row);
-  });
 }
 
 // ========== BRAND COLOR ==========
@@ -5412,48 +4751,6 @@ function loadProjectFromStorage() {
 // localStorage keeps its historical session shape; exported .json files use
 // the explicit versioned schema in js/project-file.js. The two formats share
 // the same underlying project data, captured by captureProjectDocument().
-function projectSchemaOptions() {
-  return {
-    room: { width: ROOM_W, depth: ROOM_D, height: ROOM_H },
-    templates: TEMPLATES,
-    catalog: ITEM_CATALOG,
-    languages: I18N,
-    lightPresets: ['live', ...Object.keys(LIGHT_PRESETS)],
-  };
-}
-
-function captureProjectDocument() {
-  return createProjectDocument({
-    project: {
-      name: projectNameEl?.textContent.trim() || 'Untitled Project',
-      template: state.template,
-      brandColor: state.brandColor,
-      language: state.lang,
-      room: { width: ROOM_W, depth: ROOM_D, height: ROOM_H },
-      settings: {
-        // Live time auto-advances every frame; its instantaneous phase is UI
-        // state, not project data. Persist the canonical live start time so
-        // repeated exports of an unchanged project stay byte-identical.
-        fireSafety: state.fireSafety,
-        cityTime: state.timeAuto ? 10.5 : state.cityTime,
-        lightPreset: state.lightPreset, timeAuto: state.timeAuto,
-      },
-    },
-    // Dimensions derive from the catalog/factory at reconstruction time;
-    // per-instance procedural variation is not serialized, which keeps
-    // repeated save → load → save cycles byte-stable.
-    items: state.placedItems.map(i => ({
-      id: i.id, type: i.type, x: i.position.x, z: i.position.z, rotation: i.rotation,
-    })),
-    measurements: ws.ctx?.measure?.serialize() || state.pendingMeasurements || [],
-  });
-}
-
-function setProjectFileStatus(message) {
-  const el = document.getElementById('projectFileStatus');
-  if (el) el.textContent = message;
-}
-
 // Applies a fully validated document. This is the only path that replaces a
 // project; import failure rolls back by calling it again with the old document.
 function applyProjectDocument(doc) {
@@ -5499,74 +4796,29 @@ function applyProjectDocument(doc) {
   bus.emit('baseline');
   flashSaveStatus();
 }
-
-function saveProjectFile() {
-  try {
-    const doc = captureProjectDocument();
-    const text = serializeProjectDocument(doc);
-    const slug = doc.project.name.replace(/[^a-z0-9-_]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'project';
-    downloadText(`zkr-${slug}.json`, text, 'application/json;charset=utf-8');
-    setProjectFileStatus(`Saved schema ${doc.version} project (${doc.items.length} items).`);
-    showToast('Project saved as JSON file', 'fa-file-arrow-down');
-    return true;
-  } catch (e) {
-    console.warn('ZKR Atelier: project export failed', e);
-    setProjectFileStatus('Could not save project file.');
-    showToast('Could not save project file', 'fa-triangle-exclamation');
-    return false;
-  }
-}
-
-let importInProgress = false;
-async function importProjectDocumentFile(file) {
-  if (importInProgress || !file) return false;
-  importInProgress = true;
-  try {
-    if (file.size > LIMITS.MAX_FILE_BYTES) {
-      setProjectFileStatus('Import failed: file is too large.');
-      showToast('Import failed — file is too large', 'fa-triangle-exclamation');
-      return false;
-    }
-    const text = await file.text();
-    const parsed = parseProjectFile(text, projectSchemaOptions());
-    if (!parsed.ok) {
-      setProjectFileStatus(`Import failed: ${parsed.error}`);
-      showToast(`Import failed — ${parsed.error}`, 'fa-triangle-exclamation');
-      return false;
-    }
-    if (state.placedItems.length
-      && !window.confirm('Replace the current project with this file? The current local session will be overwritten.')) {
-      setProjectFileStatus('Import cancelled.');
-      return false;
-    }
-    const previous = captureProjectDocument();
-    try {
-      applyProjectDocument(parsed.doc);
-      setProjectFileStatus(`Loaded schema ${parsed.doc.version} project (${parsed.doc.items.length} items).`);
-      showToast('Project loaded successfully', 'fa-circle-check');
-      return true;
-    } catch (e) {
-      console.warn('ZKR Atelier: project reconstruction failed, restoring previous project', e);
-      try { applyProjectDocument(previous); } catch (rollbackError) { console.warn('Rollback failed', rollbackError); }
-      setProjectFileStatus('Import failed — previous project restored.');
-      showToast('Import failed — previous project restored', 'fa-triangle-exclamation');
-      return false;
-    }
-  } catch (e) {
-    console.warn('ZKR Atelier: project import failed', e);
-    setProjectFileStatus('Import failed — file could not be read.');
-    showToast('Import failed — file could not be read', 'fa-triangle-exclamation');
-    return false;
-  } finally {
-    importInProgress = false;
-    const input = document.getElementById('loadProjectJsonInput');
-    if (input) input.value = '';
-  }
-}
-
-function requestProjectFile() {
-  document.getElementById('loadProjectJsonInput')?.click();
-}
+// Project file capture, serialization and file-input orchestration now live in
+// ./project-io.js. App state, DOM lookups, confirm dialog and scene reconstruction
+// are injected explicitly; applyProjectDocument stays here because it mutates
+// history, selection, the egress overlay and other live app state.
+const projectIO = createProjectIO({
+  getState: () => state,
+  getProjectName: () => projectNameEl?.textContent.trim() || 'Untitled Project',
+  getRoom: () => ({ width: ROOM_W, depth: ROOM_D, height: ROOM_H }),
+  getTemplates: () => TEMPLATES,
+  getCatalog: () => ITEM_CATALOG,
+  getLanguages: () => I18N,
+  getLightPresets: () => ['live', ...Object.keys(LIGHT_PRESETS)],
+  getMeasurements: () => ws.ctx?.measure?.serialize() || state.pendingMeasurements || [],
+  getStatusElement: () => document.getElementById('projectFileStatus'),
+  getFileInput: () => document.getElementById('loadProjectJsonInput'),
+  showToast,
+  confirmReplace: (message) => window.confirm(message),
+  applyDocument: (doc) => applyProjectDocument(doc),
+});
+const {
+  projectSchemaOptions, captureProjectDocument, saveProjectFile,
+  requestProjectFile, importProjectDocumentFile,
+} = projectIO;
 
 // ========== KEYBOARD ==========
 window.addEventListener('keydown', (e) => {
@@ -5641,39 +4893,34 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ========== EXPORT ==========
+// Sheet/animation/PDF logic now lives in ./export.js. DOM lookups, canvas,
+// jsPDF accessor, RAF and app state are injected explicitly; event listeners
+// and the single canvas/modal ownership remain here.
 const exportModal = document.getElementById('exportModal');
 const exportCanvas = document.getElementById('exportCanvas');
 const exportCtx = exportCanvas.getContext('2d');
-let exportAnimFrame = null; // single owner of the export-sheet animation; never the main render loop
-
-// One reference per session so the layout sheet and the report always carry the same REF.
-let _exportRef = null;
-function getExportRef() {
-  const prefix = state.template.substring(0, 3).toUpperCase();
-  if (!_exportRef || !_exportRef.startsWith(prefix + '-')) _exportRef = prefix + '-' + Math.floor(Math.random() * 9000 + 1000);
-  return _exportRef;
-}
-function stopExportAnimation() {
-  if (exportAnimFrame !== null) {
-    cancelAnimationFrame(exportAnimFrame);
-    exportAnimFrame = null;
-  }
-}
-function openExportModal() {
-  exportModal.classList.add('open');
-  document.getElementById('exportRef').textContent = getExportRef();
-  stopExportAnimation();
-  runExportAnimation();
-  openOverlayFocus(exportModal);
-}
-function closeExportModal() {
-  exportModal.classList.remove('open');
-  stopExportAnimation();
-  closeOverlayFocus();
-}
+const exportTool = createExport({
+  getState: () => state,
+  getTemplates: () => TEMPLATES,
+  getCatalog: () => ITEM_CATALOG,
+  getElement: (id) => document.getElementById(id),
+  createElement: (tag) => document.createElement(tag),
+  getCanvas: () => exportCanvas,
+  getContext: () => exportCtx,
+  getJsPDFLib: () => window.jspdf?.jsPDF,
+  openOverlayFocus, closeOverlayFocus, showToast, computeCostBreakdown,
+  requestAnimationFrame: (cb) => requestAnimationFrame(cb),
+  cancelAnimationFrame: (id) => cancelAnimationFrame(id),
+});
+const {
+  getExportRef, stopExportAnimation, openExportModal, closeExportModal,
+  runExportAnimation, drawExportSheet, getJsPDF, downloadLayoutPdf, downloadQuotePdf,
+} = exportTool;
 document.getElementById('exportBtn').addEventListener('click', openExportModal);
 document.getElementById('closeExport').addEventListener('click', closeExportModal);
 document.getElementById('closeExport2').addEventListener('click', closeExportModal);
+document.getElementById('downloadPdf').addEventListener('click', downloadLayoutPdf);
+document.getElementById('exportCostBtn').addEventListener('click', downloadQuotePdf);
 document.getElementById('saveProjectJson')?.addEventListener('click', saveProjectFile);
 document.getElementById('loadProjectJsonBtn')?.addEventListener('click', requestProjectFile);
 document.getElementById('loadProjectJsonInput')?.addEventListener('change', (e) => {
@@ -5681,379 +4928,7 @@ document.getElementById('loadProjectJsonInput')?.addEventListener('change', (e) 
   if (file) importProjectDocumentFile(file);
 });
 
-function runExportAnimation() {
-  stopExportAnimation();
-  exportCtx.clearRect(0, 0, 920, 560);
-  
-  const steps = [
-    'Drawing floor plan',
-    'Placing furniture',
-    'Adding material schedule',
-    'Checking fire compliance',
-    'Finalizing layout sheet'
-  ];
-  const stepsEl = document.getElementById('exportSteps');
-  stepsEl.innerHTML = '';
-  steps.forEach((s, i) => {
-    const el = document.createElement('div');
-    el.className = 'step-item';
-    el.dataset.idx = i;
-    el.innerHTML = `<div class="step-dot"><span class="text-[9px] font-mono">${i+1}</span></div><span>${s}</span>`;
-    stepsEl.appendChild(el);
-  });
-  
-  let progress = 0;
-  let currentStep = -1;
-  
-  function animate() {
-    progress = Math.min(1, progress + 0.012);
-    drawExportSheet(progress);
-    
-    const stepIdx = Math.floor(progress * steps.length);
-    if (stepIdx > currentStep && stepIdx < steps.length) {
-      currentStep = stepIdx;
-      const el = stepsEl.children[currentStep - 1];
-      if (el) {
-        el.classList.add('done');
-        el.querySelector('.step-dot').innerHTML = '<i class="fa-solid fa-check text-[9px]"></i>';
-      }
-    }
-    
-    if (progress < 1) exportAnimFrame = requestAnimationFrame(animate);
-    else {
-      exportAnimFrame = null;
-      [...stepsEl.children].forEach(el => {
-        el.classList.add('done');
-        el.querySelector('.step-dot').innerHTML = '<i class="fa-solid fa-check text-[9px]"></i>';
-      });
-    }
-  }
-  animate();
-}
 
-function drawExportSheet(progress) {
-  const ctx = exportCtx;
-  const W = 920, H = 560;
-  ctx.clearRect(0, 0, W, H);
-  
-  ctx.fillStyle = '#F5F1EA';
-  ctx.fillRect(0, 0, W, H);
-  
-  ctx.strokeStyle = 'rgba(31, 58, 95, 0.06)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x < W; x += 20) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-  for (let y = 0; y < H; y += 20) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-  ctx.strokeStyle = 'rgba(31, 58, 95, 0.12)';
-  for (let x = 0; x < W; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-  for (let y = 0; y < H; y += 100) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-  
-  ctx.fillStyle = '#2A2826';
-  ctx.fillRect(0, 0, W, 36);
-  ctx.fillStyle = '#F5F1EA';
-  ctx.font = "bold 13px 'Manrope', sans-serif";
-  ctx.fillText('ZKR ATELIER · LAYOUT SHEET', 18, 23);
-  ctx.font = '11px JetBrains Mono, monospace';
-  ctx.fillText(TEMPLATES[state.template].label.toUpperCase() + ' · ' + new Date().toLocaleDateString(), 200, 23);
-  ctx.fillText('SHEET 01 / 04', W - 110, 23);
-  
-  const planX = 50, planY = 70, planW = 560, planH = 420;
-  
-  ctx.strokeStyle = '#2A2826';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(planX, planY, planW, planH);
-  
-  ctx.fillStyle = '#F5F1EA';
-  ctx.fillRect(planX + planW - 2, planY + planH * 0.7, 4, 60);
-  ctx.strokeStyle = state.brandColor;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(planX + planW, planY + planH * 0.7 + 60, 30, Math.PI/2, Math.PI);
-  ctx.stroke();
-  
-  ctx.fillStyle = '#F5F1EA';
-  ctx.fillRect(planX + planW * 0.18, planY - 2, 130, 4);
-  ctx.fillRect(planX + planW * 0.55, planY - 2, 110, 4);
-  ctx.strokeStyle = '#1F3A5F';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(planX + planW * 0.18, planY); ctx.lineTo(planX + planW * 0.18 + 130, planY);
-  ctx.moveTo(planX + planW * 0.55, planY); ctx.lineTo(planX + planW * 0.55 + 110, planY);
-  ctx.stroke();
-  
-  ctx.strokeStyle = '#1F3A5F';
-  ctx.fillStyle = '#1F3A5F';
-  ctx.lineWidth = 1;
-  ctx.font = '10px JetBrains Mono, monospace';
-  ctx.beginPath();
-  ctx.moveTo(planX, planY - 18); ctx.lineTo(planX + planW, planY - 18);
-  ctx.stroke();
-  for (let i = 0; i <= 4; i++) {
-    const x = planX + (planW / 4) * i;
-    ctx.beginPath(); ctx.moveTo(x, planY - 22); ctx.lineTo(x, planY - 14); ctx.stroke();
-  }
-  ctx.textAlign = 'center';
-  ctx.fillText('12.0 m', planX + planW/2, planY - 26);
-  ctx.beginPath();
-  ctx.moveTo(planX - 18, planY); ctx.lineTo(planX - 18, planY + planH);
-  ctx.stroke();
-  for (let i = 0; i <= 4; i++) {
-    const y = planY + (planH / 4) * i;
-    ctx.beginPath(); ctx.moveTo(planX - 22, y); ctx.lineTo(planX - 14, y); ctx.stroke();
-  }
-  ctx.save();
-  ctx.translate(planX - 30, planY + planH/2);
-  ctx.rotate(-Math.PI/2);
-  ctx.fillText('10.0 m', 0, 0);
-  ctx.restore();
-  ctx.textAlign = 'left';
-  
-  const visibleCount = Math.floor(state.placedItems.length * Math.min(1, progress * 1.5));
-  state.placedItems.slice(0, visibleCount).forEach(item => {
-    const px = planX + ((item.position.x + 6) / 12) * planW;
-    const py = planY + ((item.position.z + 5) / 10) * planH;
-    
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(item.rotation);
-    
-    const isSeat = ITEM_CATALOG[item.type].seats > 0;
-    ctx.fillStyle = isSeat ? state.brandColor : '#2A2826';
-    
-    if (item.type === 'round_table' || item.type === 'oval_table') {
-      ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI*2); ctx.fill();
-      ctx.strokeStyle = '#2A2826'; ctx.lineWidth = 1; ctx.stroke();
-    } else if (item.type === 'rect_table' || item.type === 'desk' || item.type === 'bed') {
-      ctx.fillRect(-18, -10, 36, 20);
-      ctx.strokeStyle = '#2A2826'; ctx.lineWidth = 1; ctx.strokeRect(-18, -10, 36, 20);
-    } else if (item.type === 'chair' || item.type === 'accent_chair' || item.type === 'armchair') {
-      ctx.fillRect(-5, -5, 10, 10);
-    } else if (item.type === 'stool') {
-      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI*2); ctx.fill();
-    } else if (item.type === 'sofa') {
-      ctx.fillRect(-20, -8, 40, 16);
-    } else if (item.type === 'counter' || item.type === 'reception') {
-      ctx.fillRect(-30, -8, 60, 16);
-      ctx.fillStyle = state.brandColor;
-      ctx.fillRect(-30, -8, 60, 2);
-    } else if (item.type === 'shelf' || item.type === 'bookshelf') {
-      ctx.fillRect(-10, -4, 20, 8);
-      ctx.fillStyle = state.brandColor;
-      ctx.fillRect(-10, -4, 20, 1);
-    } else if (item.type === 'rack') {
-      ctx.strokeStyle = '#2A2826'; ctx.lineWidth = 1.5;
-      ctx.strokeRect(-10, -4, 20, 8);
-      ctx.fillStyle = state.brandColor;
-      ctx.fillRect(-8, -2, 4, 4); ctx.fillRect(-2, -2, 4, 4);
-      ctx.fillRect(4, -2, 4, 4);
-    } else if (item.type === 'plant' || item.type === 'out_planter') {
-      ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI*2);
-      ctx.fillStyle = '#4A6741'; ctx.fill();
-    } else if (item.type === 'pendant') {
-      ctx.strokeStyle = '#2A2826'; ctx.lineWidth = 0.5;
-      ctx.beginPath(); ctx.moveTo(0, -3); ctx.lineTo(0, 3);
-      ctx.stroke();
-      ctx.fillStyle = state.brandColor;
-      ctx.beginPath(); ctx.arc(0, 3, 3, 0, Math.PI*2); ctx.fill();
-    } else if (item.type === 'pedestal' || item.type === 'column') {
-      ctx.strokeStyle = '#2A2826'; ctx.lineWidth = 1.5;
-      ctx.strokeRect(-6, -6, 12, 12);
-    } else if (item.type === 'partition') {
-      ctx.strokeStyle = state.brandColor; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(14, 0); ctx.stroke();
-    } else if (item.type === 'rug') {
-      ctx.strokeStyle = state.brandColor; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI*2); ctx.stroke();
-    } else if (item.type === 'painting') {
-      ctx.strokeStyle = '#2A2826'; ctx.lineWidth = 1.5;
-      ctx.strokeRect(-6, -8, 12, 16);
-    } else if (item.type === 'out_bench') {
-      ctx.fillRect(-14, -4, 28, 8);
-    } else if (item.type === 'out_table') {
-      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI*2); ctx.fill();
-      ctx.strokeStyle = state.brandColor; ctx.lineWidth = 1.5; ctx.stroke();
-    }
-    ctx.restore();
-  });
-  
-  if (progress > 0.55) {
-    const alpha = Math.min(1, (progress - 0.55) * 2.5);
-    ctx.globalAlpha = alpha;
-    
-    const infoX = 660, infoY = 70;
-    
-    ctx.strokeStyle = '#2A2826';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(infoX, infoY, 230, 220);
-    
-    ctx.fillStyle = '#2A2826';
-    ctx.fillRect(infoX, infoY, 230, 26);
-    ctx.fillStyle = '#F5F1EA';
-    ctx.font = "bold 11px 'Manrope', sans-serif";
-    ctx.fillText('SCHEDULE', infoX + 12, infoY + 17);
-    
-    const seats = state.placedItems.reduce((s,i) => s+i.seats, 0);
-    const subtotal = state.placedItems.reduce((s,i) => s+i.price, 0);
-    const cost = computeCostBreakdown(subtotal);
-    const totalWithFees = Math.round(cost.total);
-    
-    ctx.font = "11px 'Manrope', sans-serif";
-    const rows = [
-      ['Floor area', state.roomArea + ' m²'],
-      ['Items', state.placedItems.length + ''],
-      ['Seats', seats + ''],
-      ['Density', (seats/state.roomArea).toFixed(2) + ' /m²'],
-      ['Fire egress', seats > state.maxCapacity ? 'OVER LIMIT' : 'OK'],
-      ['Subtotal', '$' + subtotal.toLocaleString()],
-      ['+ est. fees', '$' + Math.round(cost.delivery + cost.contingency).toLocaleString()],
-      ['Total', '$' + totalWithFees.toLocaleString()],
-    ];
-    rows.forEach((r, i) => {
-      const y = infoY + 48 + i * 20;
-      ctx.fillStyle = '#6B6863';
-      ctx.fillText(r[0], infoX + 12, y);
-      ctx.fillStyle = '#2A2826';
-      ctx.font = 'bold 11px JetBrains Mono, monospace';
-      ctx.textAlign = 'right';
-      ctx.fillText(r[1], infoX + 218, y);
-      ctx.font = "11px 'Manrope', sans-serif";
-      ctx.textAlign = 'left';
-    });
-    
-    ctx.fillStyle = state.brandColor;
-    ctx.fillRect(infoX, infoY + 240, 230, 50);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = "bold 11px 'Manrope', sans-serif";
-    ctx.fillText('BRAND COLOR', infoX + 12, infoY + 258);
-    ctx.font = '11px JetBrains Mono, monospace';
-    ctx.fillText(state.brandColor.toUpperCase(), infoX + 12, infoY + 278);
-    
-    if (progress > 0.85) {
-      const stampAlpha = Math.min(1, (progress - 0.85) * 6);
-      ctx.globalAlpha = alpha * stampAlpha;
-      ctx.save();
-      ctx.translate(infoX + 115, infoY + 360);
-      ctx.rotate(-0.08);
-      ctx.strokeStyle = seats > state.maxCapacity ? '#B0432E' : '#6B8E4E';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(-70, -20, 140, 40);
-      ctx.fillStyle = seats > state.maxCapacity ? '#B0432E' : '#6B8E4E';
-      ctx.font = "bold 14px 'Manrope', sans-serif";
-      ctx.textAlign = 'center';
-      ctx.fillText(seats > state.maxCapacity ? 'REVIEW NEEDED' : 'COMPLIANT', 0, 5);
-      ctx.restore();
-      ctx.textAlign = 'left';
-    }
-    
-    ctx.globalAlpha = 1;
-  }
-  
-  ctx.strokeStyle = '#2A2826';
-  ctx.fillStyle = '#2A2826';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(planX, planY + planH + 30);
-  ctx.lineTo(planX + 100, planY + planH + 30);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(planX, planY + planH + 25); ctx.lineTo(planX, planY + planH + 35);
-  ctx.moveTo(planX + 50, planY + planH + 28); ctx.lineTo(planX + 50, planY + planH + 32);
-  ctx.moveTo(planX + 100, planY + planH + 25); ctx.lineTo(planX + 100, planY + planH + 35);
-  ctx.stroke();
-  ctx.font = '9px JetBrains Mono, monospace';
-  ctx.fillText('0', planX - 3, planY + planH + 48);
-  ctx.fillText('2 m', planX + 42, planY + planH + 48);
-  ctx.fillText('4 m', planX + 92, planY + planH + 48);
-  
-  ctx.save();
-  ctx.translate(planX + planW - 30, planY + 30);
-  ctx.fillStyle = '#2A2826';
-  ctx.beginPath();
-  ctx.moveTo(0, -15); ctx.lineTo(5, 5); ctx.lineTo(0, 0); ctx.lineTo(-5, 5); ctx.closePath();
-  ctx.fill();
-  ctx.font = "bold 9px 'Manrope', sans-serif";
-  ctx.textAlign = 'center';
-  ctx.fillText('N', 0, -18);
-  ctx.textAlign = 'left';
-  ctx.restore();
-  
-  ctx.fillStyle = '#6B6863';
-  ctx.font = '9px JetBrains Mono, monospace';
-  ctx.fillText('ZKR Atelier · Generated ' + new Date().toLocaleString(), 18, H - 12);
-}
-
-// ========== DOWNLOAD ==========
-function getJsPDF() {
-  const lib = window.jspdf?.jsPDF;
-  if (typeof lib !== 'function') {
-    showToast('PDF library unavailable - try the HTML report', 'fa-triangle-exclamation');
-    return null;
-  }
-  return lib;
-}
-document.getElementById('downloadPdf').addEventListener('click', () => {
-  const JsPDF = getJsPDF();
-  if (!JsPDF) return;
-  const pdf = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const imgData = exportCanvas.toDataURL('image/png');
-  pdf.addImage(imgData, 'PNG', 8, 8, 281, 193);
-  pdf.setFontSize(8);
-  pdf.setTextColor(120, 120, 120);
-  pdf.text('ZKR Atelier · ' + new Date().toLocaleString(), 8, 205);
-  pdf.save(`zkr-${state.template}-layout.pdf`);
-  showToast('PDF downloaded successfully', 'fa-circle-check');
-  closeExportModal();
-});
-
-document.getElementById('exportCostBtn').addEventListener('click', () => {
-  if (state.placedItems.length === 0) {
-    showToast('Add furniture before exporting a quote', 'fa-triangle-exclamation');
-    return;
-  }
-  const JsPDF = getJsPDF();
-  if (!JsPDF) return;
-  const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const subtotal = state.placedItems.reduce((s,i) => s+i.price, 0);
-  const total = Math.round(computeCostBreakdown(subtotal).total);
-  
-  pdf.setFillColor(245, 241, 234);
-  pdf.rect(0, 0, 210, 297, 'F');
-  
-  pdf.setTextColor(40, 40, 40);
-  pdf.setFontSize(22); pdf.setFont('helvetica', 'bold');
-  pdf.text('Cost Estimate', 20, 30);
-  pdf.setFontSize(10); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(100, 100, 100);
-  pdf.text(TEMPLATES[state.template].label.toUpperCase() + ' template · ' + new Date().toLocaleDateString(), 20, 38);
-  
-  pdf.setFontSize(11); pdf.setTextColor(40, 40, 40);
-  let y = 55;
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('ITEM', 20, y); pdf.text('QTY', 110, y); pdf.text('PRICE', 130, y); pdf.text('TOTAL', 170, y);
-  pdf.setDrawColor(200, 200, 200); pdf.line(20, y + 2, 190, y + 2);
-  y += 10;
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10);
-  
-  const grouped = {};
-  state.placedItems.forEach(i => {
-    if (!grouped[i.type]) grouped[i.type] = { count: 0, ...i };
-    grouped[i.type].count++;
-  });
-  Object.values(grouped).forEach(g => {
-    pdf.text(g.name, 20, y);
-    pdf.text(g.count + '', 115, y);
-    pdf.text('$' + g.price, 130, y);
-    pdf.text('$' + (g.price * g.count).toLocaleString(), 170, y);
-    y += 7;
-    if (y > 270) { pdf.addPage(); y = 20; }
-  });
-  
-  y += 10;
-  pdf.line(20, y, 190, y); y += 10;
-  pdf.setFontSize(13); pdf.setFont('helvetica', 'bold');
-  pdf.text('Total: $' + total.toLocaleString(), 130, y);
-  
-  pdf.save(`zkr-${state.template}-quote.pdf`);
-  showToast('Quote PDF downloaded', 'fa-circle-check');
-});
 
 // ========== INIT ==========
 applyLanguage('en', { silent: true });
@@ -6133,7 +5008,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions, analyzeEgress, defaultRoomExits, get egressGroup() { return egressGroup; } };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, pointInHeroAtelier, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, primaryArterials: PRIMARY_ARTERIAL_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, heroAtelier: HERO_ATELIER, heroCanopy: HERO_CANOPY, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions, analyzeEgress, defaultRoomExits, get egressGroup() { return egressGroup; } };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {
