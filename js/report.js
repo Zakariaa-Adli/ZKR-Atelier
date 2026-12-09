@@ -6,14 +6,42 @@
 // analysis, the measure tool, computeCostBreakdown(), the template record.
 // Nothing is estimated here and nothing is invented; sections with no data say
 // so plainly instead of being filled.
+// @ts-check
+
+/** @typedef {{ x: number, z: number }} Point2 */
+/** @typedef {'ok' | 'warning' | 'critical' | 'collision'} Severity */
+/** @typedef {{ id: string | number, type: string, name: string, price: number, seats: number, position: Point2, rotation: number, dims?: { w: number, d: number, cx?: number, cz?: number } }} PlacedItem */
+/** @typedef {{ aId?: string | number, bId?: string | number, id?: string | number, wall?: string, severity: Severity, clearance: number, point: Point2 }} IssueRecord */
+/** @typedef {{ dist: number, status: 'compliant' | 'tight' | 'violation', a: Point2, b: Point2 }} MeasurementRecord */
+/** @typedef {{ worst: Severity }} PerItemRecord */
+/** @typedef {{ pairs: IssueRecord[], walls: IssueRecord[], perItem: Map<string | number, PerItemRecord>, accessible: boolean, tightest: number, evaluated: number, counts: { collision: number, critical: number, warning: number } }} ReportAnalysis */
+/** @typedef {{ subtotal: number, delivery: number, contingency: number, total: number }} CostBreakdown */
+/** @typedef {{ name: string, count: number, price: number, total: number }} CostRow */
+/** @typedef {{ status: string, maxDistance: number | null, reachableCount: number, originsAnalyzed: number, unreachableIds: string[], blockedExits: string[], assumptions: { resolution: number, minPassageWidth: number } }} ReportEgress */
+/** @typedef {{ template: string, placedItems: PlacedItem[], analysis: ReportAnalysis, maxCapacity: number, roomArea: number, projectScore: number, spaceEfficiencyPct: number, brandColor: string, egress?: ReportEgress | null }} ReportState */
+/** @typedef {{ state: ReportState, ITEM_CATALOG: Record<string, { name: string, cat?: string, seats?: number, price?: number }>, TEMPLATES: Record<string, { label: string, category: string, area: number }>, ROOM_W: number, ROOM_D: number, ROOM_H: number, computeCostBreakdown: (subtotal: number) => CostBreakdown, measure: { list: () => MeasurementRecord[] }, getProjectName: () => string, getExportRef: () => string, FURNITURE_CATEGORIES: Array<{ key: string, label: string }> }} ReportContext */
+/** @typedef {{ n: number, severity: Severity, clearance: number, point: Point2, a: string | undefined, b: string }} ReportIssue */
+/** @typedef {{ n: string, dist: number, status: 'compliant' | 'tight' | 'violation', a: Point2, b: Point2 }} ReportMeasurement */
+/** @typedef {{ id: string | number, floor: boolean, sev: Severity, poly: Point2[], circle: { cx: number, cz: number, r: number } | null }} ReportShape */
+/** @typedef {{ project: string, template: string, category: string, date: Date, ref: string, brand: string, room: { width: number, depth: number, ceiling: number, area: number, areaFt2: number }, counts: { objects: number, seats: number, maxCapacity: number, byType: CostRow[] }, status: { overCap: boolean, accessible: boolean, score: number, efficiency: number, tightest: number, evaluated: number }, egress: ReportEgress | null, tally: { collision: number, critical: number, warning: number }, issues: ReportIssue[], measurements: ReportMeasurement[], shapes: ReportShape[], cost: CostBreakdown & { deliveryRate: number, contingencyRate: number }, schedule: Array<{ name: string | undefined, category: string, x: number, z: number, rot: number, w: number | undefined, d: number | undefined, price: number }>, basis: string[] }} Report */
+/** @typedef {{ h: string, w: number, align?: 'r' }} PdfCol */
+/** @typedef {string | { t: string, rgb?: [number, number, number] }} PdfCell */
+/** @typedef {{ total?: [string, string] }} PdfTableOptions */
+/** @typedef {{ text: (value: string | string[], x: number, y: number, opts?: { align?: 'left' | 'right' | 'center' }) => void, setFont: (font: string, style: string) => void, setFontSize: (size: number) => void, setTextColor: (...rgb: number[]) => void, setFillColor: (...rgb: number[]) => void, setDrawColor: (...rgb: number[]) => void, setLineWidth: (w: number) => void, setLineDashPattern: (dash: number[], phase: number) => void, rect: (x: number, y: number, w: number, h: number, style?: string) => void, line: (x1: number, y1: number, x2: number, y2: number) => void, addPage: () => void, splitTextToSize: (text: string, width: number) => string[], circle: (x: number, y: number, r: number, style: string) => void, lines: (lines: number[][], x: number, y: number, scale: [number, number], style: string, closed: boolean) => void }} JsPdfInstance */
+/** @typedef {{ new (options: { orientation: string, unit: string, format: string }): JsPdfInstance }} JsPdfCtor */
+
 import { footprintOf, footprintPolygon, NON_FLOOR_TYPES, ANALYSIS_BASIS, SEVERITY_LABEL, MIN_ACCESSIBLE_CLEARANCE } from './spatial-analysis.js';
 import { EGRESS_BASIS } from './egress.js';
 import { esc } from './ws.js';
 
+/** @type {Record<Severity, [number, number, number]>} */
 const SEV_RGB = { ok: [76, 139, 90], warning: [214, 169, 74], critical: [196, 58, 58], collision: [196, 58, 58] };
+/** @type {Record<Severity, string>} */
 const SEV_HEX = { ok: '#4C8B5A', warning: '#D6A94A', critical: '#C43A3A', collision: '#C43A3A' };
+/** @type {Record<MeasurementRecord['status'], string>} */
 const MEAS_LABEL = { compliant: 'Accessible clearance', tight: 'Tight — below recommended', violation: 'Too narrow' };
 
+/** @param {ReportContext} ctx @returns {Report} */
 export function buildReport(ctx) {
   const { state, ITEM_CATALOG, TEMPLATES } = ctx;
   const tpl = TEMPLATES[state.template];
@@ -63,22 +91,30 @@ export function buildReport(ctx) {
   };
 }
 
+/** @param {number} n @param {number} [d] @returns {string} */
 const fm = (n, d = 2) => (Math.abs(n) < 0.005 ? 0 : n).toFixed(d);
+/** @param {number} n @returns {string} */
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
+/** @param {Date} d @returns {string} */
 const dateLong = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+/** @param {number} c @returns {string} */
 const gapText = (c) => (c < 0 ? `overlap ${fm(-c)} m` : `${fm(c)} m`);
+/** @param {ReportEgress | null | undefined} e @returns {string} */
 const egressSummaryLabel = (e) => {
   if (!e || !e.status) return 'Not analyzed';
   if (e.status === 'clear') return `Clear (advisory) — max ${Number.isFinite(e.maxDistance) ? fm(e.maxDistance) + ' m' : '0.00 m'} (${e.reachableCount}/${e.originsAnalyzed} reachable)`;
   if (e.status === 'warning') return `Warning (advisory) — ${e.unreachableIds.length} unreachable, ${e.blockedExits.length} exit blocked`;
   return 'Blocked (advisory) — no unobstructed route to exit';
 };
+/** @param {ReportEgress | null | undefined} e @returns {string} */
 const egressNoteText = (e) => e?.assumptions
   ? `Advisory geometry-based egress estimate (${e.assumptions.resolution.toFixed(2)} m grid, ${e.assumptions.minPassageWidth.toFixed(2)} m min clear passage). Not a certified fire-safety approval.`
   : 'Egress paths are not yet geometry-analyzed; advisory only.';
+/** @param {Report} r @returns {string} */
 const verdict = (r) => r.tally.collision ? 'Collisions detected' : !r.status.accessible ? 'Clearance issues — review required' : r.tally.warning ? 'Passes, with tight areas' : 'No spatial issues detected';
 
 // ======================= HTML =======================
+/** @param {Report} r @returns {string} */
 function planSvg(r) {
   const S = 60, W = r.room.width * S, H = r.room.depth * S, m = 34;
   const X = (x) => m + (x + r.room.width / 2) * S, Z = (z) => m + (z + r.room.depth / 2) * S;
@@ -108,6 +144,7 @@ function planSvg(r) {
   <rect width="100%" height="100%" fill="#fff"/>${g}</svg>`;
 }
 
+/** @param {Report} r @returns {string} */
 export function reportHtml(r) {
   const row = (cells) => `<tr>${cells.map(c => `<td${c.cls ? ` class="${c.cls}"` : ''}>${c.v}</td>`).join('')}</tr>`;
   const sevPill = (s) => `<span class="pill s-${s}">${SEVERITY_LABEL[s]}</span>`;
@@ -190,19 +227,26 @@ ${r.schedule.map(s => row([{ v: esc(s.name) }, { v: esc(s.category) }, { v: `${f
 }
 
 // ======================= PDF =======================
+/** @param {unknown} s @returns {string} */
 const pdfSafe = (s) => String(s).replace(/[−–—]/g, '-').replace(/↔/g, '<->').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/[^\x20-\xFF]/g, '?');
 
+/** @param {Report} r @param {JsPdfCtor} jsPDF @returns {JsPdfInstance} */
 export function reportPdf(r, jsPDF) {
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const PW = 210, M = 16, CW = PW - M * 2;
   let y = M, page = 1;
   const ink = [18, 36, 58], mute = [84, 96, 119];
+  /** @param {unknown} s @param {number} x @param {number} yy @param {{ align?: 'left' | 'right' | 'center' }} [o] */
   const T = (s, x, yy, o) => pdf.text(pdfSafe(s), x, yy, o);
   const footer = () => { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(...mute); T(`ZKR Atelier - ${r.project} - REF ${r.ref}`, M, 289); T(`Page ${page}`, PW - M, 289, { align: 'right' }); };
   const newPage = () => { footer(); pdf.addPage(); page++; y = M; };
+  /** @param {number} h */
   const need = (h) => { if (y + h > 282) newPage(); };
+  /** @param {string} s */
   const h2 = (s) => { need(14); y += 6; pdf.setFont('courier', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(...mute); T(s.toUpperCase(), M, y); pdf.setDrawColor(213, 206, 193); pdf.line(M, y + 1.8, PW - M, y + 1.8); y += 7; };
+  /** @param {string} s @param {boolean} [italic] */
   const plain = (s, italic) => { pdf.setFont('helvetica', italic ? 'italic' : 'normal'); pdf.setFontSize(9); pdf.setTextColor(...(italic ? mute : ink)); const lines = pdf.splitTextToSize(pdfSafe(s), CW); need(lines.length * 4.4); pdf.text(lines, M, y); y += lines.length * 4.4 + 1; };
+  /** @param {PdfCol[]} cols @param {PdfCell[][]} rows @param {PdfTableOptions} [opts] */
   const table = (cols, rows, opts = {}) => {
     // cols: [{h, w (mm), align}], rows: array of arrays of strings (+ optional colour via {t, rgb})
     need(10); pdf.setFont('courier', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(...mute);
@@ -315,6 +359,7 @@ export function reportPdf(r, jsPDF) {
   return pdf;
 }
 
+/** @param {string} filename @param {string} text @param {string} mime @returns {void} */
 export function downloadText(filename, text, mime) {
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
   const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();

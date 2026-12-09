@@ -3,6 +3,21 @@
 // format, validation, migration structure and deterministic serialization.
 // The app layer (js/app.js) is responsible for reconstructing the scene from a
 // validated document; this module never touches live objects.
+// @ts-check
+
+/** @typedef {{ x: number, z: number }} Point2 */
+/** @typedef {{ width: number, depth: number, height: number }} RoomDims */
+/** @typedef {{ id: string, type: string, x: number, z: number, rotation: number, dims?: { w: number, d: number } }} ProjectItem */
+/** @typedef {{ a: Point2, b: Point2 }} Measurement */
+/** @typedef {{ name: string, template: string, brandColor: string, language: string, room: RoomDims, settings: { fireSafety: boolean, cityTime: number, lightPreset: string, timeAuto: boolean } }} ProjectMeta */
+/** @typedef {{ format: string, version: number, project: ProjectMeta, items: ProjectItem[], measurements: Measurement[] }} ProjectDocument */
+/** @typedef {{ ok: true, version: number }} EnvelopeSuccess */
+/** @typedef {{ ok: false, error: string }} ValidationFailure */
+/** @typedef {{ ok: true, doc: ProjectDocument }} ValidationSuccess */
+/** @typedef {ValidationSuccess | ValidationFailure} ValidationResult */
+/** @typedef {{ room?: RoomDims, templates?: Record<string, unknown>, catalog?: Record<string, unknown>, languages?: Record<string, unknown>, lightPresets?: string[] }} ValidationOptions */
+/** @typedef {(doc: ProjectDocument) => ProjectDocument} MigrationFn */
+/** @typedef {{ project?: Partial<ProjectMeta>, items?: Array<{ id: string | number, type: string, x: number, z: number, rotation: number, dims?: { w: number, d: number } }>, measurements?: Measurement[] }} ProjectSnapshot */
 
 export const FORMAT_ID = 'zkr-atelier-project';
 export const CURRENT_SCHEMA_VERSION = 1;
@@ -22,17 +37,27 @@ export const LIMITS = Object.freeze({
 //   2. add a pure `N: (doc) => ({ ...doc, version: N + 1, ... })` entry here;
 //   3. add validation for the new shape in validateProjectDocument;
 //   4. add migration + round-trip unit tests.
+/** @type {Record<number, MigrationFn>} */
 export const MIGRATIONS = Object.freeze({});
 
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** @param {unknown} v @returns {v is number} */
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+/** @param {string} error @returns {ValidationFailure} */
 const fail = (error) => ({ ok: false, error });
+/** @param {ProjectDocument} doc @returns {ValidationSuccess} */
 const pass = (doc) => ({ ok: true, doc });
 
+/** @param {unknown} value @param {number} min @param {number} max @returns {value is number} */
 function within(value, min, max) { return finite(value) && value >= min && value <= max; }
 
 // Plain snapshot of the current project. Callers pass only primitive data;
 // nothing from the live scene is serialized by reference.
+/**
+ * @param {ProjectSnapshot} snapshot
+ * @returns {ProjectDocument}
+ */
 export function createProjectDocument(snapshot) {
   const project = snapshot.project || {};
   const items = Array.isArray(snapshot.items) ? snapshot.items : [];
@@ -74,26 +99,39 @@ export function createProjectDocument(snapshot) {
   };
 }
 
+/**
+ * @param {ProjectDocument} doc
+ * @returns {string}
+ */
 export function serializeProjectDocument(doc) {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
+/**
+ * @param {unknown} input
+ * @returns {EnvelopeSuccess | ValidationFailure}
+ */
 function checkEnvelope(input) {
   if (!isObject(input)) return fail('Project file must contain a JSON object.');
   if (input.format !== FORMAT_ID) return fail('This is not a ZKR Atelier project file.');
   if (!Number.isInteger(input.version)) return fail('Project file is missing a valid schema version.');
-  if (input.version > CURRENT_SCHEMA_VERSION) {
+  if (/** @type {number} */ (input.version) > CURRENT_SCHEMA_VERSION) {
     return fail(`This project was created by a newer version (schema ${input.version}); this app supports schema ${CURRENT_SCHEMA_VERSION}.`);
   }
-  if (input.version < 1) return fail(`Unsupported schema version ${input.version}.`);
-  return { ok: true, version: input.version };
+  if (/** @type {number} */ (input.version) < 1) return fail(`Unsupported schema version ${input.version}.`);
+  return { ok: true, version: /** @type {number} */ (input.version) };
 }
 
 // Validates and normalizes a CURRENT-version document. Unknown properties are
 // dropped rather than trusted; the returned object is safe to re-serialize.
+/**
+ * @param {Record<string, unknown>} input
+ * @param {ValidationOptions} [options]
+ * @returns {ValidationResult}
+ */
 export function validateProjectDocument(input, options = {}) {
   const envelope = checkEnvelope(input);
-  if (!envelope.ok) return envelope;
+  if (!envelope.ok) return /** @type {ValidationFailure} */ (envelope);
   if (envelope.version !== CURRENT_SCHEMA_VERSION) {
     return fail(`Expected schema ${CURRENT_SCHEMA_VERSION}, got ${envelope.version}.`);
   }
@@ -136,8 +174,8 @@ export function validateProjectDocument(input, options = {}) {
     }
     if (!finite(raw.rotation) || Math.abs(raw.rotation) > LIMITS.MAX_ROTATION) return fail('Invalid furniture rotation.');
     const dims = raw.dims === undefined ? undefined : {
-      w: within(raw.dims?.w, 0, room.width * 2) ? raw.dims.w : null,
-      d: within(raw.dims?.d, 0, room.depth * 2) ? raw.dims.d : null,
+      w: within(/** @type {{ w: number, d: number }} */ (raw.dims)?.w, 0, room.width * 2) ? /** @type {{ w: number, d: number }} */ (raw.dims).w : null,
+      d: within(/** @type {{ w: number, d: number }} */ (raw.dims)?.d, 0, room.depth * 2) ? /** @type {{ w: number, d: number }} */ (raw.dims).d : null,
     };
     if (dims && (dims.w === null || dims.d === null)) return fail('Invalid furniture dimensions.');
     items.push({
@@ -147,7 +185,7 @@ export function validateProjectDocument(input, options = {}) {
   }
 
   if (input.measurements !== undefined && !Array.isArray(input.measurements)) return fail('Measurements must be an array.');
-  const rawMeasurements = input.measurements || [];
+  const rawMeasurements = /** @type {unknown[]} */ (input.measurements || []);
   if (rawMeasurements.length > LIMITS.MAX_MEASUREMENTS) return fail(`Too many measurements (limit ${LIMITS.MAX_MEASUREMENTS}).`);
   const measurements = rawMeasurements.map(m => {
     if (!isObject(m) || !isObject(m.a) || !isObject(m.b)
@@ -155,7 +193,7 @@ export function validateProjectDocument(input, options = {}) {
       || !within(m.b.x, -room.width / 2, room.width / 2) || !within(m.b.z, -room.depth / 2, room.depth / 2)) {
       return null;
     }
-    return { a: { x: m.a.x, z: m.a.z }, b: { x: m.b.x, z: m.b.z } };
+    return { a: { x: /** @type {number} */ (m.a.x), z: /** @type {number} */ (m.a.z) }, b: { x: /** @type {number} */ (m.b.x), z: /** @type {number} */ (m.b.z) } };
   });
   if (measurements.includes(null)) return fail('Invalid measurement point.');
 
@@ -177,6 +215,13 @@ export function validateProjectDocument(input, options = {}) {
 
 // Deterministic migration chain, exported separately so failure handling can
 // be unit-tested without inventing historical production formats.
+/**
+ * @param {ProjectDocument} doc
+ * @param {Record<number, MigrationFn>} [migrations]
+ * @param {number} [fromVersion]
+ * @param {number} [toVersion]
+ * @returns {ValidationResult}
+ */
 export function applyMigrationChain(doc, migrations = MIGRATIONS, fromVersion = doc?.version, toVersion = CURRENT_SCHEMA_VERSION) {
   let current = doc;
   for (let version = fromVersion; version < toVersion; version += 1) {
@@ -193,14 +238,25 @@ export function applyMigrationChain(doc, migrations = MIGRATIONS, fromVersion = 
 
 // Applies deterministic migrations in sequence, then validates the result.
 // `migrations` is injectable for tests; production uses the frozen MIGRATIONS.
+/**
+ * @param {unknown} input
+ * @param {ValidationOptions} [options]
+ * @param {Record<number, MigrationFn>} [migrations]
+ * @returns {ValidationResult}
+ */
 export function migrateProjectDocument(input, options = {}, migrations = MIGRATIONS) {
   const envelope = checkEnvelope(input);
-  if (!envelope.ok) return envelope;
-  const chained = applyMigrationChain(input, migrations, envelope.version, CURRENT_SCHEMA_VERSION);
+  if (!envelope.ok) return /** @type {ValidationFailure} */ (envelope);
+  const chained = applyMigrationChain(/** @type {ProjectDocument} */ (input), migrations, envelope.version, CURRENT_SCHEMA_VERSION);
   if (!chained.ok) return chained;
   return validateProjectDocument(chained.doc, options);
 }
 
+/**
+ * @param {unknown} text
+ * @param {ValidationOptions} [options]
+ * @returns {ValidationResult}
+ */
 export function parseProjectFile(text, options = {}) {
   if (typeof text !== 'string') return fail('Project file could not be read.');
   if (text.length > LIMITS.MAX_FILE_BYTES) return fail(`Project file is too large (limit ${LIMITS.MAX_FILE_BYTES} bytes).`);

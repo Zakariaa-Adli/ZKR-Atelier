@@ -24,6 +24,30 @@
 //     wall" (the placement clamp allows it); only a *sliver* gap between
 //     0.08 m and the thresholds is an unusable channel worth flagging.
 // All four are listed in ANALYSIS_BASIS so the report can state them.
+// @ts-check
+
+/** @typedef {{ x: number, z: number }} Point2 */
+/** @typedef {{ a: Point2, b: Point2 }} Segment */
+/** @typedef {'ok' | 'warning' | 'critical' | 'collision'} Severity */
+/** @typedef {'west' | 'east' | 'north' | 'south'} WallSide */
+/** @typedef {{ width: number, depth: number }} Room */
+/** @typedef {{ w: number, d: number, cx?: number, cz?: number }} Dims */
+/** @typedef {{ id: string, type: string, position: Point2, rotation?: number, dims?: Dims, footprintRadius?: number }} LayoutItem */
+/** @typedef {{ type?: string, position?: Point2, rotation?: number, dims?: Dims, footprintRadius?: number }} FootprintSource */
+/** @typedef {{ kind: 'circle', cx: number, cz: number, r: number }} CircleFootprint */
+/** @typedef {{ kind: 'poly', pts: Point2[], cx: number, cz: number, r: number }} PolyFootprint */
+/** @typedef {CircleFootprint | PolyFootprint} Footprint */
+/** @typedef {{ clearance: number, point: Point2, segment: Segment }} ClearanceResult */
+/** @typedef {{ wall: WallSide, gap: number, from: Point2, to: Point2 }} BoundaryGap */
+/** @typedef {{ aId: string, bId: string, clearance: number, severity: Severity, point: Point2, segment: Segment }} PairRecord */
+/** @typedef {{ id: string, wall: WallSide, clearance: number, severity: Severity, segment: Segment, point: Point2 }} WallRecord */
+/** @typedef {{ worst: Severity, nearest: { clearance: number, other: string } | null, pairs: PairRecord[], wall: { wall: WallSide, gap: number, againstWall: boolean } | null, wallIssues?: WallRecord[], wallIssue?: WallRecord }} PerItemRecord */
+/** @typedef {{ pairs: PairRecord[], walls: WallRecord[], tightest: number, tightestIds: string[], counts: { collision: number, critical: number, warning: number }, accessible: boolean, perItem: Map<string, PerItemRecord>, footprints: Map<string, Footprint>, evaluated: number }} LayoutAnalysis */
+/** @typedef {'room corner' | 'wall' | 'edge' | 'centre' | 'corner'} SnapKind */
+/** @typedef {{ x: number, z: number, kind: SnapKind | null }} SnapPointResult */
+/** @typedef {{ x: number, z: number, kind: 'grid' | 'wall' | null, wall?: WallSide }} PlacementSnap */
+/** @typedef {{ minX: number, maxX: number, minZ: number, maxZ: number }} Extents */
+/** @typedef {{ x: number, z: number, type?: string, dims?: Dims, rotation?: number, room?: Room | null, grid?: boolean, walls?: boolean, gridSpacing?: number, wallThreshold?: number }} PlacementInput */
 
 export const MIN_ACCESSIBLE_CLEARANCE = 0.9;
 export const CRITICAL_FACTOR = 0.55;
@@ -48,13 +72,16 @@ export const ANALYSIS_BASIS = [
   `An object touching a room boundary (gap under ${COLLISION_BUFFER.toFixed(2)} m) is treated as placed against the wall.`,
 ];
 
+/** @param {number} c @returns {Severity} */
 export function classifyClearance(c) {
   if (c < COLLISION_BUFFER) return 'collision';
   if (c < CRITICAL_CLEARANCE) return 'critical';
   if (c < MIN_ACCESSIBLE_CLEARANCE) return 'warning';
   return 'ok';
 }
+/** @type {Record<Severity, number>} */
 const SEVERITY_RANK = { ok: 0, warning: 1, critical: 2, collision: 3 };
+/** @param {Severity} a @param {Severity} b @returns {Severity} */
 export const worseOf = (a, b) => (SEVERITY_RANK[b] > SEVERITY_RANK[a] ? b : a);
 
 // ---------- footprints ----------
@@ -65,6 +92,7 @@ function rotate(lx, lz, theta) {
   return { x: lx * c + lz * s, z: -lx * s + lz * c };
 }
 
+/** @param {FootprintSource} item @returns {Footprint} */
 export function footprintOf(item) {
   const dims = item.dims || (() => { const s = (item.footprintRadius || 0.4) * 2; return { w: s, d: s, cx: 0, cz: 0 }; })();
   const { x: px, z: pz } = item.position;
@@ -82,6 +110,7 @@ export function footprintOf(item) {
 }
 
 // Polygon (for drawing / clipping); circles become n-gons.
+/** @param {Footprint} fp @param {number} [n] @returns {Point2[]} */
 export function footprintPolygon(fp, n = 20) {
   if (fp.kind === 'poly') return fp.pts;
   return Array.from({ length: n }, (_, i) => {
@@ -170,6 +199,7 @@ function centroid(pts) {
 // Signed clearance between two footprints: >0 gap, <0 penetration depth.
 // Returns { clearance, point, segment:{a,b} } — `segment` joins the closest
 // points (for a dimension line); `point` is where a marker should sit.
+/** @param {Footprint} A @param {Footprint} B @returns {ClearanceResult} */
 export function footprintClearance(A, B) {
   if (A.kind === 'circle' && B.kind === 'circle') {
     const d = Math.hypot(B.cx - A.cx, B.cz - A.cz);
@@ -212,6 +242,7 @@ export function footprintClearance(A, B) {
 
 // Gap between a footprint and each of the four room boundaries (nearest first).
 // Each entry carries a segment from the footprint to the boundary.
+/** @param {Footprint} fp @param {Room} room @returns {BoundaryGap[]} */
 export function boundaryGaps(fp, room) {
   const pts = footprintPolygon(fp);
   const xs = pts.map(p => p.x), zs = pts.map(p => p.z);
@@ -219,16 +250,22 @@ export function boundaryGaps(fp, room) {
   const hx = room.width / 2, hz = room.depth / 2;
   const mid = (arr, key, v) => { const hit = arr.filter(p => Math.abs(p[key] - v) < 1e-6); return { x: hit.reduce((s, p) => s + p.x, 0) / hit.length, z: hit.reduce((s, p) => s + p.z, 0) / hit.length }; };
   const w = mid(pts, 'x', minX), e = mid(pts, 'x', maxX), n = mid(pts, 'z', minZ), s = mid(pts, 'z', maxZ);
-  return [
+  return /** @type {BoundaryGap[]} */ ([
     { wall: 'west',  gap: minX + hx, from: w, to: { x: -hx, z: w.z } },
     { wall: 'east',  gap: hx - maxX, from: e, to: { x: hx,  z: e.z } },
     { wall: 'north', gap: minZ + hz, from: n, to: { x: n.x, z: -hz } },
     { wall: 'south', gap: hz - maxZ, from: s, to: { x: s.x, z: hz } },
-  ].sort((p, q) => p.gap - q.gap);
+  ].sort((p, q) => p.gap - q.gap));
 }
 
 // ---------- layout analysis ----------
 // items: placed items. room: {width, depth}. info(type) → { seats, cat }.
+/**
+ * @param {LayoutItem[]} items
+ * @param {Room} room
+ * @param {(type: string) => { seats?: number, cat?: string }} [info]
+ * @returns {LayoutAnalysis}
+ */
 export function analyzeLayout(items, room, info = () => ({})) {
   const floor = items.filter(i => !NON_FLOOR_TYPES.has(i.type));
   const fps = new Map(floor.map(i => [i.id, footprintOf(i)]));
@@ -237,7 +274,7 @@ export function analyzeLayout(items, room, info = () => ({})) {
 
   const pairs = [];
   const walls = [];
-  const perItem = new Map(floor.map(i => [i.id, { worst: 'ok', nearest: null, pairs: [], wall: null }]));
+  const perItem = /** @type {Map<string, PerItemRecord>} */ (new Map(floor.map(i => [i.id, /** @type {PerItemRecord} */ ({ worst: 'ok', nearest: null, pairs: [], wall: null })])));
   let tightest = Infinity, tightestIds = [];
   const counts = { collision: 0, critical: 0, warning: 0 };
 
@@ -297,9 +334,12 @@ export function analyzeLayout(items, room, info = () => ({})) {
 
 // ---------- snapping (measure tool) ----------
 // Snap a floor point to object corners / edges / room boundary within `tol` m.
+/** @param {LayoutItem[]} items @param {Room} room @param {number} x @param {number} z @param {number} [tol] @returns {SnapPointResult} */
 export function snapPoint(items, room, x, z, tol = 0.22) {
   const p = { x, z };
+  /** @type {{ x: number, z: number, kind: SnapKind, score: number } | null} */
   let best = null;
+  /** @param {Point2} q @param {SnapKind} kind @param {number} rank */
   const consider = (q, kind, rank) => {
     const d = len(sub(q, p));
     if (d > tol) return;
@@ -330,6 +370,7 @@ export function snapPoint(items, room, x, z, tol = 0.22) {
 // ---------- placement snapping (pure helpers, shared with app.js) ----------
 // Grid origin is the room centre (0,0): the planning grid is centred on the
 // room, and x/z coordinates are already relative to that origin.
+/** @param {number} value @param {number} [spacing] @param {number} [origin] @returns {number} */
 export function snapToGrid(value, spacing = GRID_SPACING, origin = 0) {
   if (!Number.isFinite(value) || !Number.isFinite(spacing) || spacing <= 0) return value;
   return Math.round((value - origin) / spacing) * spacing + origin;
@@ -337,6 +378,7 @@ export function snapToGrid(value, spacing = GRID_SPACING, origin = 0) {
 
 // Rotated footprint extents relative to the item centre. Reuses footprintOf so
 // wall alignment accounts for the real dims, centre offset and rotation.
+/** @param {FootprintSource} item @returns {Extents} */
 export function footprintExtents(item) {
   const fp = footprintOf({ ...item, position: { x: 0, z: 0 } });
   if (fp.kind === 'circle') return { minX: -fp.r, maxX: fp.r, minZ: -fp.r, maxZ: fp.r };
@@ -351,6 +393,10 @@ export function footprintExtents(item) {
 // wall, so corner proximity is deterministic. Actual boundary/collision
 // validation still happens in app.js after this helper — snapping never
 // decides validity.
+/**
+ * @param {PlacementInput} input
+ * @returns {PlacementSnap}
+ */
 export function snapPlacement({ x, z, type = '', dims, rotation = 0, room, grid = true, walls = true,
   gridSpacing = GRID_SPACING, wallThreshold = WALL_SNAP_THRESHOLD }) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { x, z, kind: null };
@@ -361,12 +407,13 @@ export function snapPlacement({ x, z, type = '', dims, rotation = 0, room, grid 
   if (!walls || hx === null || hz === null || !dims) return { x: fx, z: fz, kind: grid ? 'grid' : null };
 
   const e = footprintExtents({ type, dims, rotation });
-  const candidates = [
+  const candidates = /** @type {{ wall: WallSide, dist: number, x: number, z: number }[]} */ ([
     { wall: 'north', dist: Math.abs(fz - (-hz - e.minZ)), x: fx, z: -hz - e.minZ },
     { wall: 'south', dist: Math.abs(fz - (hz - e.maxZ)), x: fx, z: hz - e.maxZ },
     { wall: 'west', dist: Math.abs(fx - (-hx - e.minX)), x: -hx - e.minX, z: fz },
     { wall: 'east', dist: Math.abs(fx - (hx - e.maxX)), x: hx - e.maxX, z: fz },
-  ];
+  ]);
+  /** @type {{ wall: WallSide, dist: number, x: number, z: number } | null} */
   let best = null;
   for (const c of candidates) {
     if (c.dist > wallThreshold) continue;
@@ -378,4 +425,5 @@ export function snapPlacement({ x, z, type = '', dims, rotation = 0, room, grid 
 }
 
 // Human-readable severity wording, shared by every surface that shows it.
+/** @type {Record<Severity, string>} */
 export const SEVERITY_LABEL = { ok: 'Compliant', warning: 'Tight', critical: 'Insufficient', collision: 'Collision' };

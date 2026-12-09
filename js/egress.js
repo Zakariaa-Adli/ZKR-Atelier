@@ -5,6 +5,20 @@
 // a 2D occupancy grid using existing furniture footprints (spatial-analysis.js),
 // room walls, door openings, and an assumed minimum clear passage width.
 // Never claims regulatory compliance or certified fire-safety approval.
+// @ts-check
+
+/** @typedef {{ x: number, z: number }} Point2 */
+/** @typedef {{ id: string, x1: number, z1: number, x2: number, z2: number }} EgressWall */
+/** @typedef {{ width: number, depth: number, walls?: EgressWall[] }} EgressRoom */
+/** @typedef {{ id: string, label?: string, wall?: string, x: number, z: number, width: number }} EgressExit */
+/** @typedef {{ id: string, type: string, position: Point2, rotation?: number, dims?: { w: number, d: number, cx?: number, cz?: number }, seats?: number }} EgressItem */
+/** @typedef {{ kind: 'circle', cx: number, cz: number, r: number } | { kind: 'poly', pts: Point2[], cx: number, cz: number, r: number }} EgressFootprint */
+/** @typedef {{ fromId: string, exitId: string, points: Point2[], distance: number }} EgressRoute */
+/** @typedef {'clear' | 'warning' | 'blocked'} EgressStatus */
+/** @typedef {{ resolution: number, minPassageWidth: number, inflationRadius: number, advisoryOnly: boolean }} EgressAssumptions */
+/** @typedef {{ cols: number, rows: number, cells: number }} GridSize */
+/** @typedef {{ status: EgressStatus, routes: EgressRoute[], maxDistance: number | null, unreachableIds: string[], blockedExits: string[], originsAnalyzed: number, reachableCount: number, assumptions: EgressAssumptions, diagnostics: string[], gridSize?: GridSize }} EgressResult */
+/** @typedef {{ resolution?: number, minPassageWidth?: number, inflationRadius?: number, maxRoutes?: number, info?: (type: string) => { seats?: number } }} EgressOptions */
 
 import { NON_FLOOR_TYPES, MIN_ACCESSIBLE_CLEARANCE, footprintOf, footprintPolygon } from './spatial-analysis.js';
 
@@ -20,6 +34,7 @@ export const EGRESS_BASIS = [
 ];
 
 // Default exit matches the rendered east-wall doorMarker in app.js (width 1.2 m).
+/** @param {EgressRoom | null | undefined} room @returns {EgressExit[]} */
 export function defaultRoomExits(room) {
   if (!room || !Number.isFinite(room.width) || !Number.isFinite(room.depth)) return [];
   const hx = room.width / 2;
@@ -35,6 +50,7 @@ export function defaultRoomExits(room) {
 }
 
 // Default walls match app.js: north back wall, west left wall, and east front stub.
+/** @param {EgressRoom | null | undefined} room @returns {EgressWall[]} */
 export function defaultRoomWalls(room) {
   if (!room || !Number.isFinite(room.width) || !Number.isFinite(room.depth)) return [];
   const hx = room.width / 2;
@@ -47,6 +63,7 @@ export function defaultRoomWalls(room) {
   ];
 }
 
+/** @param {number} px @param {number} pz @param {number} x1 @param {number} z1 @param {number} x2 @param {number} z2 @returns {number} */
 function distToSegmentSq(px, pz, x1, z1, x2, z2) {
   const dx = x2 - x1;
   const dz = z2 - z1;
@@ -58,12 +75,14 @@ function distToSegmentSq(px, pz, x1, z1, x2, z2) {
   return (px - qx) ** 2 + (pz - qz) ** 2;
 }
 
+/** @param {number} ax @param {number} az @param {number} bx @param {number} bz @param {number} cx @param {number} cz @param {number} dx @param {number} dz @returns {boolean} */
 function segmentsIntersect(ax, az, bx, bz, cx, cz, dx, dz) {
   const ccw = (p1x, p1z, p2x, p2z, p3x, p3z) => (p3z - p1z) * (p2x - p1x) > (p2z - p1z) * (p3x - p1x);
   return ccw(ax, az, cx, cz, dx, dz) !== ccw(bx, bz, cx, cz, dx, dz)
     && ccw(ax, az, bx, bz, cx, cz) !== ccw(ax, az, bx, bz, dx, dz);
 }
 
+/** @param {number} px @param {number} pz @param {Point2[]} pts @returns {boolean} */
 function pointInConvexPoly(px, pz, pts) {
   let sign = 0;
   for (let i = 0; i < pts.length; i++) {
@@ -78,6 +97,7 @@ function pointInConvexPoly(px, pz, pts) {
   return sign !== 0;
 }
 
+/** @param {number} px @param {number} pz @param {Point2[]} pts @returns {number} */
 function distToConvexPoly(px, pz, pts) {
   if (pointInConvexPoly(px, pz, pts)) return 0;
   let minSq = Infinity;
@@ -91,6 +111,7 @@ function distToConvexPoly(px, pz, pts) {
 }
 
 // Binary min-heap backed by typed arrays — zero allocations during Dijkstra.
+/** @param {number} capacity */
 function createMinHeap(capacity) {
   const nodes = new Int32Array(capacity);
   const costs = new Float64Array(capacity);
@@ -136,6 +157,7 @@ function createMinHeap(capacity) {
 
 // Supercover grid traversal: ensures a smoothed segment never touches a blocked
 // cell or squeezes diagonally between two adjacent blocked cells.
+/** @param {Uint8Array} grid @param {number} cols @param {number} rows @param {number} c0 @param {number} r0 @param {number} c1 @param {number} r1 @returns {boolean} */
 function hasLineOfSight(grid, cols, rows, c0, r0, c1, r1) {
   let x = c0, y = r0;
   const dx = Math.abs(c1 - c0), dy = Math.abs(r1 - r0);
@@ -176,6 +198,7 @@ function validateExit(exit, hx, hz, minPassageWidth) {
   return { ok: true, id };
 }
 
+/** @param {number} wx @param {number} wz @param {EgressExit} exit @param {number} inflationRadius @returns {boolean} */
 function isPointInExitOpening(wx, wz, exit, inflationRadius) {
   const halfOpen = Math.max(0.05, exit.width / 2 - inflationRadius);
   if (exit.wall === 'east' || exit.wall === 'west') {
@@ -190,10 +213,11 @@ function isPointInExitOpening(wx, wz, exit, inflationRadius) {
 /**
  * Compute geometry-derived evacuation routes across a 2D occupancy grid.
  *
- * @param {Array} items - Placed items ({ id, type, position:{x,z}, rotation, dims, seats? })
- * @param {{ width: number, depth: number, walls?: Array }} room
- * @param {Array} [exits] - Optional exit definitions; defaults to defaultRoomExits(room)
- * @param {Object} [options] - { resolution, minPassageWidth, inflationRadius, maxRoutes, info }
+ * @param {Array<EgressItem | null | undefined>} items - Placed items ({ id, type, position:{x,z}, rotation, dims, seats? })
+ * @param {EgressRoom} room
+ * @param {EgressExit[]} [exits] - Optional exit definitions; defaults to defaultRoomExits(room)
+ * @param {EgressOptions} [options] - { resolution, minPassageWidth, inflationRadius, maxRoutes, info }
+ * @returns {EgressResult}
  */
 export function analyzeEgress(items, room, exits, options = {}) {
   const diagnostics = [];
@@ -584,6 +608,7 @@ export function analyzeEgress(items, room, exits, options = {}) {
   const originsAnalyzed = occupiedItems.length > 0 ? occupiedItems.length : fallbackAnalyzed;
   const reachableCount = allRoutes.length;
 
+  /** @type {EgressStatus} */
   let status = 'clear';
   if (originsAnalyzed > 0 && reachableCount === 0) {
     status = 'blocked';

@@ -3,81 +3,84 @@
 **Live demo:** [https://zkr-atelier.vercel.app](https://zkr-atelier.vercel.app)
 **Repository:** [Zakariaa-Adli/ZKR-Atelier](https://github.com/Zakariaa-Adli/ZKR-Atelier)
 
-ZKR Atelier is a browser-native architectural planning instrument for **concept-stage interior layout**. It combines a 3D workspace, a furniture catalog, spatial-clearance analysis, cost estimation and client-ready PDF export in one local-first application. It is designed for quick spatial experiments and presentations — **it is not a BIM or CAD replacement** and its compliance outputs are advisory, not certified building-code verification.
+ZKR Atelier is a browser-native architectural planning instrument for **concept-stage interior layout**. It combines a 3D workspace, a furniture catalog, geometry-derived spatial analysis, measured advisory egress routes, cost estimation, project files and in-browser PDF/HTML export in one local-first application. It is designed for quick spatial experiments and presentations — **it is not a BIM or CAD replacement**, and its compliance outputs are advisory, not certified building-code verification.
 
 ## Problems it solves
 
 - Test an interior layout without installing CAD or creating an account.
-- See clearance, capacity and cost consequences while moving furniture in 3D.
-- Produce a shareable HTML/PDF report directly in the browser.
-- Keep project data local: no backend, no account, no telemetry.
+- See clearance, capacity, cost and egress consequences while editing furniture in 3D.
+- Save/load a versioned JSON project and produce shareable HTML/PDF reports in the browser.
+- Keep project data local: there is no backend and no account system.
 
 ## What actually works
 
 | Capability | Where it lives | Notes |
 |---|---|---|
-| 3D interior workspace | `js/app.js` (renderer, room, lighting) | Procedural room, orbit/first-person cameras, day/night presets, quality tiers, ACES tone mapping, soft shadows, postprocessing. |
-| Furniture placement and editing | `js/app.js` (placement, drag, duplicate, delete, rotate) | Click an item, then click the floor; drag to move; context toolbar for rotate/duplicate/delete. |
-| Boundary and collision checks | `js/app.js`, `js/spatial-analysis.js` | Oriented-rectangle / circle footprints with separating-axis tests and a clearance buffer. A planning approximation, not a survey. |
-| Scenario templates and catalog | `js/app.js` | Category tabs, template layouts and a furniture catalog. Template placement uses a legacy boundary path. |
-| Undo / redo | `js/app.js` | History of add/remove/move/rotate actions; not persisted across reload. |
-| Measurement tool | `js/measure.js` | Click two floor points for a live distance label; measurements persist locally. |
-| Capacity, clearance and accessibility analysis | `js/spatial-analysis.js`, `js/app.js` | Heuristic checks with documented thresholds (for example 0.90 m turning clearance); advisory only. |
-| Fire-egress status | `js/app.js`, `js/report.js` | Seat count against the template capacity limit. **Drawn egress paths are illustrative and are not measured.** |
-| Cost estimation | `js/app.js`, `js/cost-delta.js` | Furniture subtotal plus 12% delivery/install and 8% contingency; live delta pill. |
-| Exports | `js/report.js`, `js/app.js` | HTML report, vector PDF report, layout-sheet PDF and quote PDF, generated in the browser. |
-| Design / Inspect / Present modes | `js/modes.js` | Mode-aware UI driven mostly by CSS classes and a small controller. |
-| Command palette and shortcuts | `js/command-palette.js`, `js/app.js` | Ctrl/⌘K palette, single-key tools, contextual commands, Escape precedence. |
-| City visualization | `js/app.js` | Static procedural buildings, roads and greenery. **There is no moving traffic or pedestrian simulation**; the activity percentage is a time-based display value. |
-| Local persistence | `js/app.js` | Saves to `localStorage` under `zkr-atelier-session-v1`; state is validated on load. |
-| Responsive panels | `css/*.css`, `js/ui-enhancements.js` | Collapsible side panels, bottom-sheet inspector on small screens, command palette access to hidden tools. |
-| 2D interactive drafter | `index.html` (inline script) | Landing-page canvas with a draggable island. It uses a simpler 12 × 5 m model and is **not synchronized** with the 3D workspace. |
+| 3D interior workspace | `js/app.js`, `js/city-textures.js` | Procedural room, orbit/first-person cameras, day/night presets, quality tiers, ACES tone mapping, soft shadows and postprocessing. |
+| Furniture catalog and editing | `js/app.js` (placement/history), `js/furniture.js` (24 visual factories) | Click an item then the floor; drag to move; rotate, duplicate and delete. Placement snaps to a 0.25 m grid and nearby walls; imported positions are restored exactly. |
+| Boundary and collision checks | `js/app.js`, `js/spatial-analysis.js` | Rotated rectangle/circle footprints with clearance buffers. A planning approximation, not a survey. |
+| Scenario templates | `js/app.js` | Category tabs and predefined layouts; the active template drives capacity and report context. |
+| Undo / redo | `js/app.js` | Add/remove/move/rotate history; not persisted across reload. |
+| Measurement tool | `js/measure.js` | Click two floor points for a live distance label; measurements can be stored in project files. |
+| Capacity, clearance and accessibility analysis | `js/spatial-analysis.js`, `js/analytics.js` | Heuristic checks with documented thresholds (for example 0.90 m turning clearance); advisory only. |
+| Measured fire-egress paths | `js/egress.js`, `js/app.js`, `js/report.js` | Multi-source Dijkstra routes on a 0.10 m occupancy grid with obstacle inflation and string-pulling; reports show advisory distances, reachable counts and blocked exits. **Not a certified fire-safety approval.** |
+| Cost estimation | `js/analytics.js`, `js/cost-delta.js`, `js/report.js` | Furniture subtotal plus 12% delivery/install and 8% contingency; live delta pill. |
+| Exports | `js/export.js`, `js/report.js` | HTML compliance report, vector PDF report, layout-sheet PDF and quote PDF, generated in the browser. |
+| Project save / load | `js/project-file.js`, `js/project-io.js`, `js/app.js` | Versioned schema v1 with validation, atomic import with rollback, and legacy `localStorage` session under `zkr-atelier-session-v1`. |
+| Design / Inspect / Present modes | `js/modes.js` | Mode-aware UI driven by CSS classes and a small controller. |
+| Command palette and shortcuts | `js/command-palette.js`, `js/app.js` | Ctrl/⌘K palette, single-key tools, contextual commands and Escape precedence. |
+| City scene and traffic agents | `js/app.js`, `js/city-agents.js`, `js/city-geometry.js`, `js/city-visuals.js`, `js/city-textures.js` | Procedural buildings, roads, four arterial spurs and a bypass around the protected Atelier parcel; two instanced agent types follow closed routes with quality-tier counts and protected-zone guards. |
+| HDRI, PBR and GLB assets | `js/environment.js`, `js/pbr.js`, `js/glb.js`, `js/asset-manifest.js`, `js/city-visuals.js` | Local Studio Small 08 HDRI, cached stone/wood PBR maps, cached chair/table GLBs with procedural fallback, and locally generated facade textures. |
+| First-run onboarding | `app.html`, `js/app.js` | Accessible one-time welcome dialog with focus handling and persistence. |
+| Mobile controls | `js/command-palette.js`, `css/*.css`, `js/ui-enhancements.js` | Collapsible panels, bottom-sheet inspector and palette access to quality/postFX on narrow screens. |
+| Accessibility features | `app.html`, `js/app.js`, `tests/browser/accessibility.test.js` | Skip links, dialog roles, dropdown keyboard semantics, RTL layout, reduced-motion handling and 10px minimum small labels. A full WCAG audit has not been performed. |
+| 2D interactive drafter | `index.html` (inline script) | Landing-page canvas with a draggable island on a simpler 12 × 5 m model; **not synchronized** with the 3D workspace. |
 
 ## Technology stack
 
-- **Language/runtime:** vanilla JavaScript ES modules; no build step.
-- **3D:** Three.js r160 and addons, loaded locally through an import map in `app.html`.
+- **Language/runtime:** vanilla JavaScript ES modules; no build step and no framework.
+- **3D:** Three.js r160 and addons, loaded locally through the import map in `app.html` (`three` → `js/vendor/three/three.module.min.js`, `three/addons/` → `js/vendor/three/jsm/`).
 - **PDF:** jsPDF 2.5.1, vendored locally.
-- **UI:** local Tailwind CSS browser build, Font Awesome 6.4.0 (local), Google Fonts (the only remote dependency).
-- **Hosting:** static site on Vercel; `vercel.json` sets `outputDirectory: "."`.
-- **Tooling:** dev-only npm scripts in `package.json` / `package-lock.json` for tests and syntax checking; no bundler, framework or runtime dependencies.
+- **UI:** local Tailwind CSS 4.3.3 browser build, Font Awesome Free 6.4.0 (local), Google Fonts (the only remote dependency; fallback fonts are used when blocked).
+- **Hosting:** static site; `vercel.json` sets `outputDirectory: "."`.
+- **Tooling:** dev-only npm scripts in `package.json` / `package-lock.json` for tests and syntax checking; `playwright-core` is the sole dev dependency. No bundler or runtime dependencies.
 
 ## Architecture and important modules
 
-The application has two entry points: `index.html` (marketing page with inline CSS and a 2D drafter) and `app.html` (the 3D workspace).
+There are two entry points: `index.html` (landing page with inline CSS and a 2D drafter) and `app.html` (the 3D workspace).
 
-`js/app.js` is the orchestration layer and currently contains most of the application logic (scene, city, furniture factories, analytics, persistence, export and boot). It communicates with smaller feature modules through a small event bus and a shared context object:
+`js/app.js` remains the application entry point and orchestrator: it owns mutable state, the scene/render loop, room construction, placement, templates, persistence hooks, city construction, view transitions and boot order. It is intentionally **not fully modularized** and has not been migrated to TypeScript. Focused modules are injected through `ctx` callbacks; feature modules communicate through the small `bus.js` event emitter, and `workspace.js` receives a shared `ctx` bridge containing scene handles and reusable actions.
 
 | Module | Responsibility |
 |---|---|
-| `js/app.js` | Scene/renderer, state, templates, placement, analytics, export, boot. |
-| `js/bus.js` | Minimal `Map`-based event emitter (`on`/`emit`) with guarded dispatch. |
-| `js/ws.js` | Shared workspace state (`ctx`, `mode`, `overlay`, `issue`). |
-| `js/workspace.js` | Receives the `ctx` bridge from `app.js`, wires feature modules, returns a per-frame callback. |
+| `js/furniture.js` | 24 procedural furniture factories; `THREE`, shared materials, brand color and geometry helpers are injected. |
+| `js/project-file.js` | Pure versioned document schema, validation, migration chain and serialization. |
+| `js/project-io.js` | Project capture, file download/import, validation orchestration and rollback; DOM/state callbacks injected. |
+| `js/analytics.js` | Design-intelligence tips, number animation, placed-item list, cost math and cost panel rendering. |
+| `js/export.js` | Export-sheet drawing, single-RAF animation, modal state and PDF entry points. |
+| `js/egress.js` | Pure occupancy-grid route analysis and advisory basis text. |
+| `js/city-agents.js` | Pure traffic data, routes, counts and protected-zone geometry. |
+| `js/city-geometry.js` | Pure geometry primitives shared by city agents. |
+| `js/city-visuals.js` | Cached facade textures/materials and instanced greenery with explicit disposal. |
+| `js/city-textures.js` | Procedural surface/window textures; `THREE`, canvas creation and facade painter injected. |
+| `js/environment.js`, `js/pbr.js`, `js/glb.js`, `js/asset-manifest.js` | HDRI/PMREM, PBR maps, GLB caching/fallback and lazy-load coordination. |
 | `js/spatial-analysis.js` | Pure footprint geometry, clearance and analysis helpers. |
-| `js/inspector.js` | Contextual selection inspector; moves between panel and bottom sheet. |
-| `js/measure.js` | Measurement tool and DOM label projection. |
-| `js/modes.js` | Design / Inspect / Present mode controller. |
-| `js/report.js` | Report data builder and HTML/PDF generation. |
-| `js/cost-delta.js` | Live cost-delta pill. |
-| `js/command-palette.js` | Keyboard command registry and palette UI. |
-| `js/spatial-overlay.js` | In-scene compliance overlay. |
-| `js/ui-enhancements.js` | Additive panel collapse/resize and accordion behavior. |
+| `js/inspector.js`, `js/measure.js`, `js/modes.js` | Selection inspector, measurement tool and mode controller. |
+| `js/report.js`, `js/cost-delta.js` | Report builder/HTML/PDF generation and live cost-delta pill. |
+| `js/command-palette.js`, `js/spatial-overlay.js`, `js/ui-enhancements.js` | Palette, in-scene overlay and panel/accordion enhancements. |
+| `js/bus.js`, `js/ws.js`, `js/workspace.js` | Event emitter, shared workspace state and the `ctx` wiring layer. |
 
-Data flow: `app.js` owns the mutable project state, emits events on `bus.js`, and feature modules subscribe. `workspace.js` receives a `ctx` object containing scene handles and existing actions, so feature modules do not re-implement core behavior.
+Data flow: `app.js` owns mutable project state, emits events on `bus.js`, and feature modules subscribe. Extracted modules receive only the state/accessors they need through `ctx`; none import `app.js`, so there are no circular imports. Resource ownership stays explicit: per-item furniture meshes and the `cityAgents` controller are owned by `app.js`, shared facade/greenery resources by `city-visuals.js`, and the export animation handle by `export.js`.
 
-A detailed, unmodified copy of the previous implementation notes and QA history is preserved in [`docs/DEVELOPMENT_HISTORY.md`](./docs/DEVELOPMENT_HISTORY.md). A technical audit and phased improvement plan are available in `ZKR_ATELIER_TECHNICAL_AUDIT.md` and `ZKR_ATELIER_PRODUCT_EVOLUTION_MASTER_PLAN.md`.
+A detailed copy of earlier implementation notes and QA history is preserved in [`docs/DEVELOPMENT_HISTORY.md`](./docs/DEVELOPMENT_HISTORY.md). The technical audit and phased evolution plan are in `ZKR_ATELIER_TECHNICAL_AUDIT.md` and `ZKR_ATELIER_PRODUCT_EVOLUTION_MASTER_PLAN.md`; current status is tracked in `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
 
 ## Installation and local development
 
-No package installation is required. Because the app uses native ES modules and an import map, it must be served over HTTP(S), not opened with `file://`.
+The application itself needs no package installation, but native ES modules and the import map require an HTTP(S) server — do not open `app.html` with `file://`.
 
 ```bash
-# Python
 python3 -m http.server 8080
-
-# or Node
-npx serve .
+# or any static server, for example: npx serve .
 ```
 
 Then open:
@@ -85,42 +88,49 @@ Then open:
 - `http://localhost:8080/` — landing page and 2D drafter.
 - `http://localhost:8080/app.html` — 3D workspace.
 
-All three.js addons, jsPDF, Tailwind and Font Awesome files are vendored locally. Google Fonts is fetched from the network; without it, fallback fonts are used.
+All Three.js addons, jsPDF, Tailwind and Font Awesome files are vendored locally. Google Fonts is fetched from the network; without it, fallback fonts are used.
 
 ## Testing
 
-Requirements: **Node.js 20 or newer** (CI uses Node 24). The application itself needs no installation; the test tooling does:
+Requirements: **Node.js 24** is used in CI; the repository does not declare an `engines` field. The application itself needs no installation; the test tooling does:
 
 ```bash
-npm install           # or: npm ci  (clean, lockfile-based install)
-npm test              # unit tests
-npm run test:unit     # unit tests only
-npm run test:browser  # browser tests (requires local Chrome/Chromium)
-npm run check:syntax  # syntax check for all app and test JS files
+npm ci                 # or: npm install
+npm test               # unit tests only (alias of test:unit)
+npm run test:unit      # unit tests
+npm run test:browser   # browser tests (requires local Chrome/Chromium)
+npm run check:syntax   # syntax check for app and test JS files
 ```
 
-Browser tests use `playwright-core` with an installed Chrome/Chromium. Set `CHROME_PATH` to override detection; otherwise standard Windows, macOS and Linux paths are checked. GitHub Actions uses the Chrome preinstalled on `ubuntu-latest`. No browser binaries are downloaded locally and no external network services are used during tests.
+For the sequential browser run used in CI, use the explicit command:
 
-Currently covered:
+```bash
+node --test --test-concurrency=1 "tests/browser/*.test.js"
+```
 
-- **Unit (`tests/unit/`):** wall-gap reporting, rotated footprints, safe presentation-summary rendering (XSS payloads), cost-delta fee consistency, and asset-manifest dedupe/status/disposal behavior.
-- **Browser (`tests/browser/`):** workspace smoke, template area consistency, rotation validation and undo/redo, stored-project validation, export animation lifecycle, PDF-library failure/normal paths, accessibility (skip link, `aria-pressed`, modal focus, keyboard drafter), HDRI/PMREM lifecycle, PBR quality transitions and fallback, GLB caching/footprints/fallback, AO/GTAO/SMAA tier gating and resource cycles, and city facade/instanced greenery lifecycle.
-- **Verification at `08b747d`:** syntax 57 files / 0 failed; 24 unit tests passed; 38 browser tests passed (sequential); `git diff --check` clean.
+Browser tests use `playwright-core` with an installed Chrome/Chromium. Set `CHROME_PATH` to override detection; otherwise standard Windows, macOS and Linux paths are checked. GitHub Actions uses the Chrome preinstalled on `ubuntu-latest`; tests abort Google Fonts requests and do not require other external services.
 
-GitHub Actions (`.github/workflows/ci.yml`) validates syntax, unit tests and sequential browser tests on `push` to `main`, `pull_request` targeting `main`, and manual `workflow_dispatch`, using Node 24 and `npm ci`.
+Last verified on the pre-release working tree after branding release `4cd2c3a` (not on this release commit itself): **81 syntax files / 0 failed, 104 unit tests passed, 73 browser tests passed (sequential), `git diff --check` clean**.
 
-Known testing limitations: no coverage measurement, no Firefox/Safari or physical-device matrix, and no rigorous GPU/frame-time benchmark; browser tests depend on the installed Chrome/Chromium version. The workflow is committed, but no GitHub Actions result was observed locally — CI execution on GitHub remains unverified.
+Covered areas include:
+
+- **Unit (`tests/unit/`):** egress pathfinding and safety cases, city-agent routes/connectivity/swept envelopes, city geometry and textures, furniture factories, project schema and file I/O, analytics/cost math, export lifecycle, snapping, clearance/wall gaps, cost deltas, asset manifest and XSS-safe presentation rendering.
+- **Browser (`tests/browser/`):** workspace smoke, templates, rotation/undo/redo, project import/export round trips, egress overlay and reports, export animation and PDF-library paths, traffic agents and quality tiers, HDRI/PBR/GLB/AO lifecycles, snapping, mobile controls and accessibility.
+
+GitHub Actions (`.github/workflows/ci.yml`) validates syntax, unit tests and sequential browser tests on `push` to `main`, `pull_request` targeting `main`, and manual `workflow_dispatch`, using Node 24 and `npm ci`. A green run for an earlier commit is recorded in `OPENCODE_HANDOFF.md`; no new remote run was observed for the current HEAD.
+
+Known testing limitations: no coverage measurement, no Firefox/Safari or physical-device matrix, and no rigorous GPU/frame-time benchmark.
 
 ## How to use the application
 
 1. From the landing page, choose **Enter Workspace** to open `app.html`.
 2. Pick a scenario template on the left, or click a furniture item and then click the floor to place it.
 3. Drag items to move them; use the floating toolbar to rotate, duplicate or delete.
-4. Use the top controls to switch between 3D perspective, city and floor-plan views.
-5. Use the right panel to inspect compliance analytics, capacity and cost.
+4. Use the top controls to switch between 3D perspective, city and floor-plan views; toggle **Fire Safety** to display measured advisory routes.
+5. Use the right panel to inspect compliance analytics, capacity, egress and cost.
 6. Press `Ctrl/⌘ + K` for the command palette, or `?` for keyboard shortcuts.
-7. Use **Export PDF** to generate a client report or layout sheet.
-8. Work is saved automatically in the browser's local storage.
+7. Export an HTML/PDF compliance report, a layout sheet, a quote or a versioned JSON project from the Export dialog.
+8. Work is saved automatically in the browser's local storage; project files are an explicit, validated alternative.
 
 ## Screenshots
 
@@ -133,16 +143,14 @@ Additional verification captures are in [`verification-screenshots/`](./verifica
 
 ## Known limitations
 
-- **No traffic or pedestrian simulation.** The city scene is static; the activity percentage is a formula, not agent-based simulation.
-- **Fire-egress paths are illustrative**, not measured; egress status is a seat-count comparison against template capacity.
-- **Compliance and accessibility results are heuristics**, not legal code verification. Thresholds are documented in `js/spatial-analysis.js`.
-- **Area is consistent:** room geometry and reports both use 120 m² from `ROOM_W × ROOM_D`; template `area` values are scenario sizes in ft² and are shown separately.
-- **Rotation is validated** against room boundaries and furniture collisions; invalid rotations are rejected with a toast.
+- **Compliance and accessibility results are heuristics**, not legal-code verification. Thresholds are documented in `js/spatial-analysis.js`; egress results are advisory measurements, not a certified fire-safety approval.
 - **The landing-page 2D drafter is a separate simplified model** (12 × 5 m) and is not synchronized with the 3D workspace.
-- **Automated unit and browser tests exist** (see "Testing"), and CI runs them on push/PR to `main`; GitHub Actions execution has not been observed locally.
-- **Accessibility basics are in place:** skip links, a keyboard-operable landing drafter, help-modal focus trapping and improved contrast tokens. A full WCAG 2.2 AA audit, dropdown keyboard semantics, tiny-label legibility and RTL completeness remain open.
-- **Landing and workspace pages include favicon, canonical, theme-color, Open Graph and Twitter metadata** using existing project branding and screenshots.
-- **No rigorous GPU benchmark is published.** Historical HP EliteBook smoke measurements (~2 s per tier, DPR 1) are recorded in `OPENCODE_HANDOFF.md` and are indicative only; DPR > 1 is unmeasured.
+- **No full WCAG 2.2 AA audit or screen-reader session has been performed**, despite implemented keyboard, RTL, reduced-motion and legibility improvements.
+- **`js/app.js` is still large** and the city subsystem has not been extracted into `js/city.js`; further modularization requires an isolated ownership boundary. TypeScript, linting and formatting tooling are not yet adopted.
+- **No rigorous GPU benchmark is published.** Historical HP EliteBook smoke measurements (~2 s per tier, DPR 1) are indicative only; physical-GPU frame rates and DPR > 1 performance are unmeasured.
+- **No coverage measurement and no Firefox/Safari matrix**; browser tests depend on the installed Chrome/Chromium version.
+- **Static deployment only.** `vercel.json` describes a static Vercel site; no deployment or remote CI result for the current HEAD is claimed here.
+- All Phase 2 items (P2-1…P2-7) plus P1-R1 are implemented; remaining Phase 3–5 work is tracked in `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
 
 ## Copyright & Attribution
 

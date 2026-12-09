@@ -243,6 +243,74 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 
 ---
 
+## 2026-12-09 — Entry 14: Visual Redesign Pass 2 — Buttons & Controls
+
+- **Objective:** implement Pass 2 of the approved visual roadmap only: one consistent, accessible language for button/control primitives, states, sizing, borders and radii, using the Pass 1 tokens. No Pass 3 work.
+- **Files changed:** `css/main.css`, `css/polish.css`, `css/enhancements.css`, `css/workspace.css`, `app.html`; documentation updated in `AI_WORK_LOG.md` and `OPENCODE_HANDOFF.md`.
+- **What changed:**
+  - `main.css`: rebuilt `.btn` on the tokens (min-height 32 px, 7×12 padding, `--radius-control`, Plus Jakarta Sans 12.5/600); one terracotta primary language shared by `.btn-primary` and its legacy alias `.btn-accent`; added tertiary `.btn-quiet`, hover/active/focus/disabled and wash-plus-2px-inset-bar `.active`; 32 px `.btn-icon`; unified `.chip` states; toggle `.mini-switch` 36×20 with 14 px knob; 32 px `.swatch`.
+  - Removed the cobalt-era `.btn`, `.btn-primary`, `.btn-accent` and `.chip` overrides from the same stylesheet instead of layering new `!important` rules.
+  - `polish.css`: removed stale dark-topbar button colours (they produced light-grey text on a light topbar) and the duplicate `.chip` block; standardised icon rail, tool buttons, topbar utility/panel-toggle/notif controls and danger hover on tokens.
+  - `enhancements.css`: 32 px icon-rail and tool buttons, white-on-accent active rail states, 32 px context-toolbar actions with 44 px mobile targets, token danger wash, restored the removed focus ring on clickable insight items.
+  - `workspace.css`: 32 px inspector fields/icon buttons/step buttons, 32 px palette and nav-action controls, token-based canvas-dock tool buttons, focusable project name (`.nav-selector-value`), visible focus on command-palette input and inspector inputs, and 44 px mobile touch targets for icon/tool controls.
+  - `app.html`: export modal now has one primary (PDF report); Load JSON and Layout sheet (PDF) became secondary buttons.
+- **Accessibility/responsive:** visible 2 px terracotta focus rings verified by keyboard Tab across skip link, panel toggle, project name, dropdown trigger, view controls and colour input; disabled undo verified at opacity .4 / `not-allowed` / `pointer-events:none`; selected chips use wash + inset bar; danger is distinct from terracotta; 44×44 mobile icon targets verified at 390×844 with no page overflow; 1366×768 unchanged in layout.
+- **Verification:** `git diff --check` exit 0; `npm run check:syntax` **81 files, 0 failed**; `npm run check:types` exit 0; `npm run test:unit` **104 passed, 0 failed**; `node --test --test-concurrency=1 "tests/browser/*.test.js"` **73 passed, 0 failed, 0 cancelled, 0 skipped** (~405 s, exit 0). The two intermittent failures seen in a parallel run of the browser suite were confirmed flaky earlier and did not recur sequentially.
+- **Visual evidence:** before/after computed-style probes and screenshots at 1440×900 (workspace, export modal, cost panel, command palette, inspector, welcome), 1366×768 and 390×844; export modal checked for the single primary; clean screenshots re-captured after clearing keyboard focus.
+- **Remaining limitations:** segmented/toolbar controls (`.view-toggle`, `.mode-switch`, `.tr-chip`) and panel-specific buttons (`.light-preset-btn`) intentionally retain Pass 3/Pass 4 styling; mobile canvas dock scrolls horizontally when all eight 44 px tools are shown (no page overflow); runtime brand-colour state still defaults to `#C85A32` in `js/app.js`.
+- **Next action:** user review and approval required before Pass 3 (toolbar and navigation). No commit or push authorised in this task.
+
+---
+
+## 2026-12-09 — Entry 15: Visual Redesign Pass 3 — Toolbar & Navigation
+
+- **Objective:** refine topbar hierarchy, icon rail, view/mode switching, workspace and context toolbars, tool grouping and mobile dock usability using Pass 1 tokens and Pass 2 control conventions. Pass 3 only.
+- **Problems identified before implementation:** two different `.active` states in the icon rail looked identical (catalog panel selection and render-FX toggle both solid terracotta); segmented controls had three radii and competing dark/paper declarations (`.view-toggle` 1 px, `.mode-switch` 2 px, `.palette-btn` 4 px) with stale dark-theme overrides; city telemetry labels were 7.5–8.5 px and city active chips used ink fill instead of the Pass 2 selected language; the canvas dock used a 2 px radius, a hidden scrollbar and had no discoverability cue for its ten 44 px tools (scrollWidth 506 px vs clientWidth 376 px at 390×844); the context toolbar used a heavy local shadow rather than the token shadow.
+- **Files modified:** `css/main.css`, `css/enhancements.css`, `css/polish.css`, `css/workspace.css`. Documentation updated in `AI_WORK_LOG.md` and `OPENCODE_HANDOFF.md`. No JS, HTML, tests, config, engine or asset changes.
+- **What changed:**
+  - Removed the stale dark breadcrumb definitions in `enhancements.css` and the early `workspace.css` block instead of covering them with `!important`; the breadcrumb strip is now consistently paper with hairline borders.
+  - `.mode-switch` and `.topbar .view-toggle` now share the Pass 2 control language: `--panel-2` track, 4 px radius, 26 px buttons, hover `--panel`, selected `--accent-wash` with a 2 px inset terracotta bar, and visible focus rings.
+  - Icon rail: navigation selection keeps the solid terracotta fill; on/off tool toggles (`#gridToggleBtn`, `#measureToggleBtn`, `#postFxToggleBtn`, `#firstPersonBtn`) now use a tinted background with a 1 px terracotta inset outline; rail gap moved to the 4 px token step.
+  - City navigation: `.tr-chip`, `.tr-phase`, `.tr-context-toggle`, `.city-ops button`, `.district-chip`, `.city-stat span`, `.city-kpi span` and `.city-mode-badge` raised to 10 px labels, 30–32 px targets and 4 px radii; active city/scale/district controls use the same wash + accent bar; removed the stale cobalt `rgba(200,90,50,...)` badge colors.
+  - Canvas dock: 6 px radius, hairline border, token ambient shadow, removed unnecessary backdrop blur, thin 4 px scrollbar so horizontal scrolling is visible and usable; compacted dividers to 2 px on mobile (scrollWidth reduced to 482 px, last button reachable by scrolling).
+  - Context toolbar: 6 px radius and token elevated shadow. Present bar: 4 px radius, 32 px desktop / 44 px mobile buttons with focus and disabled states. Topbar selector labels raised from 8 px to 10 px.
+- **Accessibility/responsive:** keyboard focus rings retained on every changed control; 44×44 mobile targets verified for rail, dock, present bar and panel toggles; city labels no longer below 10 px; at 390×844 the dock scrolls to reveal the last tool with `scrollWidth 482 / clientWidth 376` and page-level overflow remains 0; at 1366×768 and 1440×900 layout is unchanged; present bar has 6×44 px buttons with no scroll.
+- **Verification:** `git diff --check` exit 0; `npm run check:syntax` **81 files, 0 failed**; `npm run check:types` exit 0; `npm run test:unit` **104 passed, 0 failed**; `node --test --test-concurrency=1 "tests/browser/*.test.js"` **73 passed, 0 failed, 0 cancelled, 0 skipped** (~379 s, exit 0). No test or assertion was changed.
+- **Visual evidence:** before/after computed-style probes and screenshots at 1440×900 (workspace, selected item with context toolbar, inspect mode, city overview, template dropdown), 1366×768 and 390×844 (workspace and present mode); plus a scrolled dock screenshot at 390×844 confirming the final tool is reachable.
+- **Remaining limitations:** mobile dock still needs an intentional horizontal scroll for all ten tools (now visible via the thin scrollbar); icon-rail tooltips remain hover/focus-only on mobile but every icon button keeps its `aria-label`; panel-only `.light-preset-btn` and inspector-specific buttons are deferred to Pass 4; runtime brand colour still defaults to `#C85A32` in JS.
+- **Next action:** user review and approval required before Pass 4 (panels and inspector). No commit or push authorised in this task.
+
+
+---
+
+## 2026-12-09 — Entry 16: Landing Page Redesign & Implementation
+
+- **Objective:** Redesign and improve the public landing page (`index.html`) users see before entering the 3D Atelier (`app.html`), aligning it with the "architect's instrument on warm paper" identity while preserving all routing, interactive drafter behavior, and internal application code.
+- **Problems identified before implementation:**
+  - Two 404 requests on load for missing `public/logo/optimized/zkr-88.webp` and `zkr-88.jpg` favicons.
+  - Above-the-fold hero at `1440×900` and `1366×768` pushed the 3D Atelier viewport below the fold due to a 4-line mixed-italic headline and tall padding; at `390×844`, the viewport was completely off-screen.
+  - Hero primary CTA used black (`--ink`) instead of the Pass 2 terracotta primary (`#B84E28`), while the bottom CTA used terracotta.
+  - Folio images in Plate 04 used `loading="lazy"` with dark gradient overlays and `hover:scale(1.02)`, appearing as empty dark boxes prior to scroll intersection.
+  - Legacy `#C85A32` accent remained in the drafter canvas script, `.live-pulse` added a decorative glow, and `backdrop-filter` was used on the masthead and drafter HUD.
+- **Files modified:** `index.html` (only source file changed). Documentation updated in `AI_WORK_LOG.md` (Entry 16) and `OPENCODE_HANDOFF.md` (§K). Internal `app.html`, `js/`, and `css/` untouched.
+- **What changed:**
+  - Replaced missing favicon references with an inline SVG data-URI matching the ZKR 2×2 architectural grid mark (`#141413` + `#B84E28`), eliminating 404s.
+  - Unified primary CTAs (`Enter Workspace`, `Enter Atelier Workspace`, `Launch Atelier Workspace`) on terracotta `#B84E28` (`#9E4021` hover, `#7F331A` active) with white text (`44px` min-height).
+  - Rebuilt hero layout and typography (`Architectural space, verified as you draft.`) so the headline, value proposition, CTAs, 2×2 instrument parameters, and 3D Atelier viewport are visible above the fold at `1440×900`, `1366×768`, and `390×844`.
+  - Removed decorative `.live-pulse` glow, `backdrop-filter` blurs, uppercase tracked micro-labels, and `hover:scale` image zooms; switched folio images to `loading="eager"` with clean paper captions below each frame.
+  - Updated `#drafterCanvas` script to use `#B84E28` and responsive padding (`18px` below `540px` width) while preserving `#drafterCanvas` ID, `tabindex="0"`, `aria-label`, HUD IDs, and keyboard/drag controls; added Escape-to-close with focus restoration on `#mobileDrawer`.
+- **Verification:**
+  - `npm run check:syntax` → **81 files, 0 failed** (exit 0).
+  - `npm run check:types` → exit 0.
+  - `npm run test:unit` → **104 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 --test-name-pattern="landing drafter" tests/browser/app.test.js` → **1 passed, 0 failed** (exit 0).
+  - `git diff --check` → exit 0.
+  - Playwright verification across `1440×900`, `1366×768`, and `390×844`: 0 page errors, 0 HTTP 404s, all 4 images loaded, `overflowX: false` (`scrollWidth === clientWidth`) at all 3 viewports, mobile drawer Escape + focus restoration verified, `prefers-reduced-motion: reduce` verified (`scrollBehavior: auto`, `transitionDuration: 1e-06s`), and primary CTA verified navigating to `/app.html` with `<canvas>` rendered and 0 page errors.
+- **Next action:** Landing page task complete. Do not commit, push, or start Pass 4 without explicit authorization.
+
+
+---
+
 ## 2026-12-09 — Entry 17: Brand Identity Evolution & Logo Integration Pass
 
 - **Objective:** Evolve the official ZKR monogram (`public/logo/ZKR-Monochrome Black.jpg`) into a scalable, multi-size logo and favicon family and integrate it consistently across `index.html` and `app.html` without altering 3D rendering, application logic, or unrelated CSS.
@@ -267,6 +335,4 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
   - `git diff --check` → exit 0.
   - Browser branding verification (`1440×900`, `1366×768`, `390×844` on `index.html` and `1440×900`, `390×844` on `app.html`): 0 page errors, 0 HTTP 404s, `logosLoaded: true`, `overflowX: false`, and all 11 `public/logo/*` URLs returned HTTP 200.
   - Full sequential `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **71 passed, 2 failed** (both 30 s Playwright timeouts in `tests/browser/app.test.js` under sustained CPU load). Focused re-run `node --test --test-concurrency=1 tests/browser/app.test.js` → **16 passed, 0 failed** (exit 0, 76.56 s).
-  - Independent verification in this audit session: full sequential `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **73 passed, 0 failed, 0 cancelled, 0 skipped** (exit 0, ~413 s); the earlier two timeouts were load-sensitive flakes and did not recur.
-
 - **Next action:** Branding pass complete. Do not commit, push, or start Pass 4 without explicit authorization.

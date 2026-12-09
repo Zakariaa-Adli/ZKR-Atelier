@@ -3,7 +3,22 @@
 // Every input (including vehicle dimensions) is passed in explicitly, so these
 // functions can be tested independently of the traffic scene and reuse the
 // exact numerical behavior of js/city-agents.js.
+// @ts-check
 
+/** @typedef {{ x: number, z: number, width: number, depth: number }} Box */
+/** @typedef {{ length: number, width: number }} VehicleDims */
+/** @typedef {{ halfX: number, halfZ: number }} Extents */
+/** @typedef {{ ax: number, az: number, dx: number, dz: number, length: number, inv: number, start: number }} Segment */
+/** @typedef {{ segs: Segment[], length: number }} Route */
+/** @typedef {{ x: number, z: number, dx: number, dz: number }} RoutePoint */
+
+/**
+ * @param {number} x
+ * @param {number} z
+ * @param {Box} box
+ * @param {number} [margin]
+ * @returns {boolean}
+ */
 export function inBox(x, z, box, margin = 0) {
   return x >= box.x - box.width / 2 - margin && x <= box.x + box.width / 2 + margin
     && z >= box.z - box.depth / 2 - margin && z <= box.z + box.depth / 2 + margin;
@@ -12,6 +27,15 @@ export function inBox(x, z, box, margin = 0) {
 // Liang–Barsky segment vs axis-aligned rectangle. Exact for crossings,
 // tangential contact, corners and zero-length segments — sampling can miss a
 // short chord through a rectangle corner, so it is not used here.
+/**
+ * @param {number} x1
+ * @param {number} z1
+ * @param {number} x2
+ * @param {number} z2
+ * @param {Box} box
+ * @param {number} [margin]
+ * @returns {boolean}
+ */
 export function segmentIntersectsBox(x1, z1, x2, z2, box, margin = 0) {
   const eps = 1e-9; // exact boundary contact must survive floating-point arithmetic
   const minX = box.x - box.width / 2 - margin - eps, maxX = box.x + box.width / 2 + margin + eps;
@@ -29,6 +53,12 @@ export function segmentIntersectsBox(x1, z1, x2, z2, box, margin = 0) {
     && clip(-dz, z1 - minZ) && clip(dz, maxZ - z1);
 }
 
+/**
+ * @param {Box} a
+ * @param {Box} b
+ * @param {number} [margin]
+ * @returns {boolean}
+ */
 export function boxesOverlap(a, b, margin = 0) {
   return Math.abs(a.x - b.x) <= (a.width + b.width) / 2 + margin
     && Math.abs(a.z - b.z) <= (a.depth + b.depth) / 2 + margin;
@@ -36,6 +66,12 @@ export function boxesOverlap(a, b, margin = 0) {
 
 // Vehicle-aware extents derived from the segment direction: a car turning at a
 // distant corner is checked conservatively at that corner.
+/**
+ * @param {number} dx
+ * @param {number} dz
+ * @param {VehicleDims} dims
+ * @returns {Extents}
+ */
 export function footprintExtents(dx, dz, dims) {
   const length = Math.hypot(dx, dz) || 1;
   const ux = dx / length, uz = dz / length;
@@ -45,6 +81,16 @@ export function footprintExtents(dx, dz, dims) {
   };
 }
 
+/**
+ * @param {number} x1
+ * @param {number} z1
+ * @param {number} x2
+ * @param {number} z2
+ * @param {Box} box
+ * @param {number} margin
+ * @param {VehicleDims} dims
+ * @returns {boolean}
+ */
 export function segmentIntersectsFootprintBox(x1, z1, x2, z2, box, margin = 0, dims) {
   const e = footprintExtents(x2 - x1, z2 - z1, dims);
   return segmentIntersectsBox(x1, z1, x2, z2, {
@@ -56,6 +102,12 @@ export function segmentIntersectsFootprintBox(x1, z1, x2, z2, box, margin = 0, d
 
 // Writes into `out` — callers reuse one object, and indexed loops avoid the
 // iterator allocation a for-of would create on every frame.
+/**
+ * @param {Route} r
+ * @param {number} phase
+ * @param {RoutePoint} out
+ * @returns {RoutePoint}
+ */
 export function routePointAt(r, phase, out) {
   if (!Number.isFinite(phase)) {
     const first = r.segs[0];

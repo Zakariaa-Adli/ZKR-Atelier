@@ -4,19 +4,7 @@
    Mineral & Terracotta design system, tactile architectural maquette
    surfaces, and quiet spatial canvas. Loads after main.css and wins.
    ============================================================ */
-:root {
-  --accent: #C85A32;
-  --accent-rgb: 200, 90, 50;
-  --accent-2: #AF4925;
-  --accent-btn: #C85A32;
-  --accent-btn-hover: #AF4925;
-  --accent-btn-active: #963D1D;
-  --accent-soft: rgba(200, 90, 50, 0.08);
-  --accent-glow: rgba(200, 90, 50, 0.20);
-  --success: #386B52;
-  --warn: #C48E3A;
-  --danger: #B83B32;
-}
+/* Design tokens live in css/main.css :root — this layer only consumes them. */
 
 /* Hardened token overrides for consistency */
 .notif-dot { background: var(--accent) !important; }
@@ -26,12 +14,12 @@
 .viewport-readout b { color: var(--accent) !important; }
 .city-ops-head { border-top-color: var(--accent) !important; }
 .city-ops-head b { color: var(--accent) !important; }
-.city-ops button.active { box-shadow: inset 3px 0 0 var(--accent) !important; }
+.city-ops button.active { box-shadow: inset 2px 0 0 var(--accent) !important; }
 .city-ops button i { color: var(--accent) !important; }
 .city-stat strong em { color: var(--accent) !important; }
 .district-chip:hover, .district-chip:focus-visible { border-color: var(--accent) !important; }
 .district-chip.active { border-color: var(--accent) !important; border-left-color: var(--accent) !important; }
-.city-mode-badge { color: var(--accent) !important; border-color: rgba(200,90,50,0.45) !important; background: rgba(200,90,50,.08) !important; }
+.city-mode-badge { color: var(--accent) !important; border-color: rgba(184,78,40,.45) !important; background: var(--accent-wash) !important; }
 .city-mode-badge i, .city-mode-badge { border-left-color: var(--accent) !important; }
 .city-selection-card { border-left-color: var(--accent) !important; }
 .city-activity i { color: var(--accent) !important; }
@@ -66,13 +54,13 @@
    genuinely new visit; the .open class reuses the shared export-modal styles. */
 #welcomeModal { display: none; }
 #welcomeModal.open { display: flex; }
-.welcome-brand-mark { width: 28px; height: 28px; border-radius: 4px; flex-shrink: 0; display: block; }
 .welcome-sheet {
   width: 460px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: clamp(18px, 4vw, 26px);
 }
+.welcome-brand-mark { width: 28px; height: 28px; border-radius: 4px; flex-shrink: 0; display: block; }
 .welcome-subtitle {
   font-family: 'Syne', sans-serif;
   font-size: 13px; font-weight: 700; color: var(--accent-2, #AF4925);
@@ -81,7 +69,7 @@
 .welcome-copy { font-size: 12.5px; line-height: 1.6; color: var(--charcoal-3, #6E6B65); margin-bottom: 10px; }
 .welcome-cta { margin-top: 16px; width: 100%; justify-content: center; min-height: 44px; }
 #welcomeModal button:focus-visible {
-  outline: 2px solid var(--accent-btn, #C85A32); outline-offset: 2px;
+  outline: 2px solid var(--accent-btn, #B84E28); outline-offset: 2px;
 }
 @media (max-width: 520px) {
   .welcome-sheet { width: calc(100vw - 24px); max-height: calc(100vh - 24px); }
@@ -134,30 +122,7 @@
 .item-card .flex-1 .text-\[11\.5px\] { font-size: 11px; line-height: 1.3; font-weight: 600; color: var(--charcoal); }
 .item-card .flex-1 .text-\[10px\] { font-size: 9.5px; font-family: 'JetBrains Mono', monospace; color: var(--charcoal-3); }
 
-/* Category chips */
-.chip {
-  padding: 4px 10px;
-  border-radius: 2px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--charcoal-2);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.chip.active {
-  background: var(--charcoal) !important;
-  color: #FFFFFF !important;
-  border-color: var(--charcoal) !important;
-  box-shadow: none !important;
-}
-.chip:hover:not(.active) {
-  border-color: var(--charcoal-3) !important;
-  color: var(--charcoal) !important;
-  background: var(--surface-2) !important;
-}
+/* Category chips are defined canonically in css/main.css. */
 
 /* Scenario template cards */
 .template-card {
@@ -180,16 +145,15 @@
 
 /* ---------- Top-bar utility cluster ---------- */
 .topbar-util-group { display: flex; align-items: center; gap: 3px; }
-.topbar-util-btn { width: 28px; height: 28px; border-radius: 2px; background: transparent; border: 1px solid transparent; color: #BFC8D2; }
-.topbar-util-btn:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
-.topbar-util-btn:active { transform: scale(0.94); }
-.topbar .panel-toggle { min-width: 44px; min-height: 44px; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border-color: transparent; color: #C7CEDA; }
-.topbar .panel-toggle:hover { background: rgba(255, 255, 255, 0.08); color: #FBFEFC; }
-#notifBtn { background: transparent; border-color: transparent; color: #BFC8D2; }
-#notifBtn:hover { background: rgba(255, 255, 255, 0.08); color: #FFFFFF; }
+.topbar-util-btn { width: 32px; height: 32px; border-radius: var(--radius-control); background: transparent; border: 1px solid transparent; color: var(--ink-2); }
+.topbar-util-btn:hover { background: var(--panel-2); border-color: var(--hairline); color: var(--ink); }
+.topbar-util-btn:active { background: var(--paper-2); }
+.topbar .panel-toggle { min-width: 32px; min-height: 32px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; background: var(--panel); border-color: var(--hairline); color: var(--ink-2); }
+.topbar .panel-toggle:hover { background: var(--panel-2); color: var(--ink); }
+#notifBtn { background: transparent; border-color: transparent; color: var(--ink-2); }
+#notifBtn:hover { background: var(--panel-2); color: var(--ink); }
 
-.topbar .btn:not(.btn-primary):not(.btn-accent) { color: #C7CEDA; border-color: rgba(255, 255, 255, 0.15); }
-.topbar .btn:not(.btn-primary):not(.btn-accent):hover { color: #FBFEFC; border-color: rgba(255, 255, 255, 0.28); }
+/* Stale dark-topbar button colours removed: the topbar is a light paper surface. */
 .topbar .nav-action.btn-primary span { color: inherit; }
 
 /* Empty states */
@@ -215,13 +179,16 @@
   border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 .icon-rail-btn {
-  width: 34px; height: 34px; border-radius: 2px; border: none;
+  width: 32px; height: 32px; border-radius: var(--radius-control); border: none;
   display: flex; align-items: center; justify-content: center;
   background: transparent; color: #8A8884; cursor: pointer;
-  font-size: 13px; transition: background 0.15s, color 0.15s;
+  font-size: 14px; transition: background 0.15s ease, color 0.15s ease;
 }
-.icon-rail-btn:hover { background: rgba(255, 255, 255, 0.08); color: #FBF9F5; }
+.icon-rail-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: #FBF9F5; }
+.icon-rail-btn:active:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
 .icon-rail-btn.active { background: var(--accent) !important; color: #FFFFFF !important; }
+.icon-rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon-rail-btn:disabled { opacity: .4; cursor: not-allowed; pointer-events: none; }
 .icon-rail-btn[data-tip]::after {
   content: attr(data-tip);
   position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%) translateX(-4px);
@@ -246,23 +213,20 @@
   padding: 4px 6px !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22) !important;
 }
+/* The dock is a light paper surface; tool buttons are ink controls. */
 .tool-btn {
-  color: #BFC8D2 !important;
-  border-radius: 2px !important;
-  width: 28px !important;
-  height: 28px !important;
+  color: var(--ink-2);
+  border-radius: var(--radius-control);
+  width: 32px; height: 32px;
 }
-.tool-btn:hover {
-  background: rgba(255, 255, 255, 0.12) !important;
-  color: #FFFFFF !important;
-}
-.tool-btn--danger:hover {
-  background: rgba(184, 59, 50, 0.25) !important;
-  color: #FF8F87 !important;
-}
-.tool-divider {
-  background: rgba(255, 255, 255, 0.15) !important;
-}
+.tool-btn:hover:not(:disabled) { background: var(--panel-2); color: var(--ink); }
+.tool-btn:active:not(:disabled) { background: var(--paper-2); }
+.tool-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool-btn:disabled { opacity: .4; cursor: not-allowed; pointer-events: none; }
+.tool-btn.active { background: var(--accent-wash); color: var(--accent-active); box-shadow: inset 0 -2px 0 var(--accent); }
+.tool-btn--danger { color: var(--danger); }
+.tool-btn--danger:hover:not(:disabled) { background: rgba(163, 46, 38, .10); color: var(--danger); }
+.tool-divider { background: var(--hairline); }
 
 /* Floating HUDs (top-left & top-right) */
 .hud-tl, .hud-tr, .hud-bl {

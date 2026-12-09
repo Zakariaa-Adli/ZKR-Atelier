@@ -37,6 +37,9 @@ jobs:
       - name: Check JavaScript syntax
         run: npm run check:syntax
 
+      - name: Check JSDoc types
+        run: npm run check:types
+
       - name: Run unit tests
         run: npm run test:unit
 
