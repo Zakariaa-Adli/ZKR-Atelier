@@ -240,3 +240,33 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Revalidation:** the same live rendered-instance sampler now reports **2,520 samples, 0 protected hits, 0 off-road corners**, minimum vehicle-footprint clearance to the Atelier building **4.34 m**. Route/road/parcel unit and browser tests pass; no changes to Atelier position, parcel, walkway or route coordinates were needed for this final fix.
 - **Visual:** full city, top-down at two animation phases, close-up, and mobile 390×844 / 375×812 screenshots inspected. Junction pads blend with the road surface; the U-shaped bypass remains clean and the Atelier protected pocket contains no road or vehicle.
 - **Validation:** syntax 66/66; unit 46/46; focused city-agents browser 4/4; full `node --test --test-concurrency=1 "tests/browser/*.test.js"` 68/68 (exit 0, ~348 s); `git diff --check` exit 0.
+
+---
+
+## 2026-12-09 — Entry 17: Brand Identity Evolution & Logo Integration Pass
+
+- **Objective:** Evolve the official ZKR monogram (`public/logo/ZKR-Monochrome Black.jpg`) into a scalable, multi-size logo and favicon family and integrate it consistently across `index.html` and `app.html` without altering 3D rendering, application logic, or unrelated CSS.
+- **Original logo analysis & refinement:**
+  - Inspected `public/logo/ZKR-Monochrome Black.jpg`: geometric Z-K-R architectural monogram with angled left Z chamfer, parallel diagonal spine/K-R chevron, and upper-right R bowl.
+  - Reconstructed cleanly as pure vector SVG (`0 0 100 100`) with balanced stroke weights and clean negative-space gaps so it remains legible down to `16×16` and `32×32` without JPEG artifacts or white-box backgrounds.
+  - Preserved `public/logo/ZKR-Monochrome Black.jpg` untouched.
+- **Generated logo & favicon assets (`public/logo/`):**
+  - `public/logo/zkr-mark.svg` (primary dark `#141413` monogram)
+  - `public/logo/zkr-mark-light.svg` (reversed `#FBF9F5` monogram)
+  - `public/logo/zkr-badge.svg` (`#141413` architectural tile, `#FBF9F5` monogram, `#B84E28` terracotta datum bar)
+  - `public/logo/zkr-favicon.svg` (high-contrast favicon tile)
+  - `public/logo/favicon-16.png`, `public/logo/favicon-32.png`, `public/logo/apple-touch-icon.png` (180×180), `public/logo/icon-192.png`, `public/logo/icon-512.png`, `public/logo/favicon.ico` (multi-size 16+32 ICO)
+- **Files modified:** `index.html`, `app.html`, `css/polish.css`, `tests/browser/helpers/server.js` (added `.svg` and `.ico` MIME types), `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`.
+- **Integration points:**
+  - `index.html`: Masthead `.brand-glyph` (`zkr-badge.svg`), footer colophon (`zkr-mark.svg`), standardized `ZKR Atelier` naming, and `<link rel="icon">` / `apple-touch-icon` references.
+  - `app.html`: Topbar `.logo-mark` (`zkr-badge.svg`), `#welcomeModal` header (`.welcome-brand-mark` `zkr-badge.svg`), standardized `ZKR Atelier` naming, and replaced broken `public/logo/optimized/zkr-88.*` 404 favicon links with the verified asset set.
+- **Verification:**
+  - `npm run check:syntax` → **81 files, 0 failed** (exit 0).
+  - `npm run check:types` → exit 0.
+  - `npm run test:unit` → **104 passed, 0 failed** (exit 0).
+  - `git diff --check` → exit 0.
+  - Browser branding verification (`1440×900`, `1366×768`, `390×844` on `index.html` and `1440×900`, `390×844` on `app.html`): 0 page errors, 0 HTTP 404s, `logosLoaded: true`, `overflowX: false`, and all 11 `public/logo/*` URLs returned HTTP 200.
+  - Full sequential `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **71 passed, 2 failed** (both 30 s Playwright timeouts in `tests/browser/app.test.js` under sustained CPU load). Focused re-run `node --test --test-concurrency=1 tests/browser/app.test.js` → **16 passed, 0 failed** (exit 0, 76.56 s).
+  - Independent verification in this audit session: full sequential `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **73 passed, 0 failed, 0 cancelled, 0 skipped** (exit 0, ~413 s); the earlier two timeouts were load-sensitive flakes and did not recur.
+
+- **Next action:** Branding pass complete. Do not commit, push, or start Pass 4 without explicit authorization.

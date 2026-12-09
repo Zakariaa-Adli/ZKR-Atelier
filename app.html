@@ -8,8 +8,10 @@
 <meta name="description" content="The ZKR Atelier 3D workspace: place and edit furniture, explore live clearance and cost analysis, switch quality tiers, and export client-ready PDF reports in the browser.">
 <link rel="canonical" href="https://zkr-atelier.vercel.app/app.html">
 <meta name="theme-color" content="#B84E28">
-<link rel="icon" type="image/webp" href="public/logo/optimized/zkr-88.webp">
-<link rel="alternate icon" type="image/jpeg" href="public/logo/optimized/zkr-88.jpg">
+<link rel="icon" type="image/svg+xml" href="public/logo/zkr-favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="public/logo/favicon-32.png">
+<link rel="alternate icon" href="public/logo/favicon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="public/logo/apple-touch-icon.png">
 <meta property="og:site_name" content="ZKR Atelier">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ZKR Atelier — 3D Planning Workspace">
@@ -62,13 +64,10 @@
       </button>
       <div class="brand-lockup flex items-center gap-2.5">
         <div class="logo-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-linecap="round" style="left:0;top:0;right:0;bottom:0;margin:auto;">
-            <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" stroke="#F5F1EA" stroke-width="1.6"/>
-            <path d="M14 14h7v7h-7z" fill="var(--accent, #C85A32)" stroke="none"/>
-          </svg>
+          <img src="public/logo/zkr-badge.svg" alt="" width="36" height="36" style="width:100%;height:100%;display:block;object-fit:contain;">
         </div>
         <div>
-          <div class="font-display font-bold text-[15px] leading-none">ZKR / ATELIER</div>
+          <div class="font-display font-bold text-[15px] leading-none">ZKR Atelier</div>
           <div class="text-[9px] tracking-[0.18em] uppercase mt-0.5" style="color: var(--charcoal-3);">Planning Instrument</div>
         </div>
       </div>
@@ -742,7 +741,10 @@
 <div class="export-modal help-modal-backdrop" id="welcomeModal" role="dialog" aria-modal="true" aria-labelledby="welcomeModalTitle" aria-describedby="welcomeModalIntro">
   <div class="export-sheet help-modal-sheet welcome-sheet">
     <div class="flex items-center justify-between mb-3">
-      <div class="font-display font-bold text-[16px]" id="welcomeModalTitle">Welcome to ZKR Atelier</div>
+      <div class="flex items-center gap-2.5">
+        <img src="public/logo/zkr-badge.svg" alt="" width="28" height="28" class="welcome-brand-mark">
+        <div class="font-display font-bold text-[16px]" id="welcomeModalTitle">Welcome to ZKR Atelier</div>
+      </div>
       <button class="btn btn-icon" id="closeWelcome" aria-label="Close welcome"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </div>
     <div class="welcome-subtitle">Design the room. See it live in the city.</div>

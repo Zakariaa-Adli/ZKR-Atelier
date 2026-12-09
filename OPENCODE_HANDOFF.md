@@ -183,3 +183,26 @@ CI workflow `.github/workflows/ci.yml` runs syntax, unit and sequential browser 
 ---
 
 *This handoff was updated only as authorized documentation. No source code, tests, assets, package files or workflows were modified; no commit or push was made as part of this reconciliation.*
+
+---
+
+## L. Brand Identity Evolution & Logo Integration Pass (implemented, uncommitted)
+
+**Scope:** Refined the official ZKR monogram (`public/logo/ZKR-Monochrome Black.jpg`) into a complete vector/raster logo and favicon family and integrated it across `index.html` and `app.html`. Original source JPG preserved untouched; `OPENCODE_MIGRATION_HANDOFF.md` untouched; no Pass 4 or commit/push performed.
+
+**Brand Direction & Tokens:**
+- **Identity:** Modern architectural instrument — `#FBF9F5` / `#F3EFE6` warm paper, `#141413` obsidian ink, `#E5DFD5` hairlines, `#B84E28` terracotta accent (`#9E4021` hover, `#7F331A` active).
+- **Typography:** `Syne` (display/wordmark), `Plus Jakarta Sans` (UI/body), `JetBrains Mono` (annotations/telemetry with `tabular-nums`), with system sans/mono fallbacks.
+- **Naming:** Standardized on `ZKR Atelier` across masthead, colophon, topbar, welcome modal, and `<title>` tags.
+
+**Generated Assets (`public/logo/`):**
+- `zkr-mark.svg`, `zkr-mark-light.svg`, `zkr-badge.svg`, `zkr-favicon.svg`
+- `favicon-16.png`, `favicon-32.png`, `apple-touch-icon.png` (180×180), `icon-192.png`, `icon-512.png`, `favicon.ico` (16+32)
+
+**Files Modified:** `index.html`, `app.html`, `css/polish.css` (`.welcome-brand-mark`), `tests/browser/helpers/server.js` (`.svg` and `.ico` MIME types), `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`.
+
+**Verification:**
+- `npm run check:syntax` (81/81), `npm run check:types` (exit 0), `npm run test:unit` (104/104), `git diff --check` (exit 0).
+- Browser branding check across `index.html` (`1440×900`, `1366×768`, `390×844`) and `app.html` (`1440×900`, `390×844`): 0 page errors, 0 HTTP 404s, `logosLoaded: true`, `overflowX: false`, all 11 `public/logo/*` URLs HTTP 200.
+- Full sequential browser suite: **71/73 passed** (2 Playwright 30 s timeouts in `app.test.js` under sustained load); focused `tests/browser/app.test.js` re-run: **16/16 passed** (76.56 s).
+- Independent verification in this audit session: full sequential browser suite **73 passed, 0 failed, 0 cancelled, 0 skipped** (exit 0, ~413 s); the earlier two 30 s timeouts were load-sensitive flakes and did not recur.
