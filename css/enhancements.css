@@ -92,7 +92,7 @@
 
 .rail-collapse-btn {
   position: absolute; top: 12px; z-index: 5;
-  width: 22px; height: 22px; border-radius: 6px;
+  width: 24px; height: 24px; border-radius: 6px;
   display: flex; align-items: center; justify-content: center;
   background: var(--surface); border: 1px solid var(--line);
   color: var(--charcoal-3); cursor: pointer;
@@ -100,8 +100,8 @@
   transition: background 0.15s, color 0.15s, transform 0.15s;
 }
 .rail-collapse-btn:hover { background: var(--charcoal); color: var(--bg); }
-.panel-left .rail-collapse-btn { right: -11px; }
-.panel-right .rail-collapse-btn { left: -11px; }
+.panel-left .rail-collapse-btn { right: -12px; }
+.panel-right .rail-collapse-btn { left: -12px; }
 
 .rail-resizer {
   position: absolute; top: 0; bottom: 0; right: -3px; width: 6px; z-index: 4;
@@ -110,19 +110,32 @@
 .rail-resizer--right { right: auto; left: -3px; }
 .rail-resizer:hover, .rail-resizer.active { background: rgba(23,182,196,0.35); }
 
-.panel.rail-collapsed .panel-section { padding-left: 8px; padding-right: 8px; }
+.panel.rail-collapsed .panel-section { padding: 10px 8px; }
+.panel.rail-collapsed .panel-group-head,
 .panel.rail-collapsed .panel-title span:not(:first-child),
 .panel.rail-collapsed .panel-section-body,
 .panel.rail-collapsed .panel-section-body-inner,
+.panel.rail-collapsed .inspector-body,
 .panel.rail-collapsed .chip-row,
 .panel.rail-collapsed #templateGrid,
 .panel.rail-collapsed #itemLibrary,
+.panel.rail-collapsed #placedList,
 .panel.rail-collapsed .city-kpi-grid,
 .panel.rail-collapsed .scene-context,
 .panel.rail-collapsed .city-selection-card,
 .panel.rail-collapsed .city-selection-empty,
 .panel.rail-collapsed .city-activity-list { display: none !important; }
-.panel.rail-collapsed .panel-title { justify-content: center; padding-left: 0; }
+.panel.rail-collapsed .panel-title {
+  justify-content: center;
+  padding-left: 0;
+  margin-bottom: 0;
+  border-bottom: none;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+  margin-left: auto;
+  margin-right: auto;
+}
 .panel.rail-collapsed .panel-title::before, .panel.rail-collapsed .panel-title::after { display: none; }
 .panel-left.rail-collapsed .rail-collapse-btn i,
 .panel-right.rail-collapsed .rail-collapse-btn i { transform: rotate(180deg); }
@@ -163,6 +176,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible {
 /* ---------- Floating context toolbar (Move/Rotate/Duplicate/Delete) ---------- */
 .context-toolbar {
   position: fixed; display: none; align-items: center; gap: 2px;
+  max-width: calc(100vw - 16px);
   background: var(--ink); border-radius: var(--radius-card); padding: 4px;
   box-shadow: var(--shadow-elevated);
   transform: translate(-50%, calc(-100% - 14px));

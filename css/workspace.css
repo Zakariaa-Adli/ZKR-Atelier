@@ -761,6 +761,23 @@ body[data-view="city"] .tr-project { display: none; }
 .panel-left .panel-section { padding: 14px 16px; }
 .panel-right .panel-section { padding: 12px 16px 14px; }
 
+@media (min-width: 901px) {
+  .panel-left > .panel-section:not(.scroll) {
+    flex: 0 0 auto;
+  }
+  .panel-left > .panel-section:not(.scroll) #templateGrid {
+    max-height: clamp(132px, 22vh, 210px);
+    overflow-y: auto;
+    padding-right: 2px;
+    scrollbar-width: thin;
+  }
+  .panel-left > .panel-section.scroll {
+    flex: 1 1 0;
+    min-height: min(280px, 44vh);
+    overflow-y: auto;
+  }
+}
+
 /* Group headers give the inspector a legible hierarchy */
 .panel-group { border-bottom: 1px solid var(--line); background: var(--surface); }
 .panel-group:last-child { border-bottom: 0; }

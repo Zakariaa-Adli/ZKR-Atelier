@@ -85,7 +85,16 @@
   display: block;
 }
 #itemLibrary > * { margin: 0 !important; }
-#itemLibrary.flat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#itemLibrary.flat-grid,
+.catalog-section-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.catalog-section-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 2px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--charcoal-3); cursor: pointer;
+}
+.catalog-section-head .count { margin-left: 6px; font-family: 'JetBrains Mono', monospace; font-weight: 600; opacity: 0.75; }
+.catalog-section.collapsed .catalog-section-grid { display: none; }
+.catalog-section.collapsed .catalog-section-head i { transform: rotate(-90deg); }
 
 .item-card {
   flex-direction: column; align-items: stretch; text-align: left;

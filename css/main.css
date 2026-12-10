@@ -208,7 +208,7 @@ body {
 
 /* Item card */
 .item-card {
-  display: flex; align-items: center; gap: 9px;
+  display: flex; align-items: center; gap: 9px; width: 100%; font-family: inherit;
   padding: 8px 9px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--surface); cursor: pointer; transition: border-color 0.14s, background 0.14s;
 }

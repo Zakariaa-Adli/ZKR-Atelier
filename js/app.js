@@ -2369,23 +2369,34 @@ const FURNITURE_CATEGORIES = [
 
 function renderFurnitureTabs() {
   const wrap = document.getElementById('furnitureCategoryTabs');
+  const hadFocus = wrap.contains(document.activeElement);
   wrap.innerHTML = '';
   FURNITURE_CATEGORIES.forEach(c => {
-    const chip = document.createElement('div');
-    chip.className = 'chip' + (state.furnitureFilter === c.key ? ' active' : '');
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    const isActive = state.furnitureFilter === c.key;
+    chip.className = 'chip' + (isActive ? ' active' : '');
+    chip.setAttribute('aria-pressed', String(isActive));
     chip.textContent = c.label;
     chip.addEventListener('click', () => { state.furnitureFilter = c.key; renderFurnitureTabs(); renderItemLibrary(); });
     wrap.appendChild(chip);
+    if (hadFocus && isActive) chip.focus();
   });
 }
 
 function renderItemLibrary() {
   const itemLibrary = document.getElementById('itemLibrary');
+  const prevFocusedKey = itemLibrary.contains(document.activeElement)
+    ? document.activeElement?.dataset?.item || null
+    : null;
   itemLibrary.innerHTML = '';
 
   const buildCard = (key, item) => {
-    const card = document.createElement('div');
-    card.className = 'item-card' + (state.selectedItem === key ? ' active' : '');
+    const card = document.createElement('button');
+    card.type = 'button';
+    const isActive = state.selectedItem === key;
+    card.className = 'item-card' + (isActive ? ' active' : '');
+    card.setAttribute('aria-pressed', String(isActive));
     card.dataset.item = key;
     card.innerHTML = `
       <div class="item-icon"><i class="fa-solid ${item.icon} text-[13px]"></i></div>
@@ -2397,6 +2408,7 @@ function renderItemLibrary() {
       </div>
     `;
     card.addEventListener('click', () => selectItem(key));
+    if (prevFocusedKey === key) queueMicrotask(() => card.focus());
     return card;
   };
 
@@ -3344,13 +3356,18 @@ const TEMPLATE_CATEGORIES = ['Commercial', 'Work', 'Hospitality', 'Public', 'Res
 
 function renderTemplateCategoryTabs() {
   const wrap = document.getElementById('templateCategoryTabs');
+  const hadFocus = wrap.contains(document.activeElement);
   wrap.innerHTML = '';
   TEMPLATE_CATEGORIES.forEach(cat => {
-    const chip = document.createElement('div');
-    chip.className = 'chip' + (state.templateFilter === cat ? ' active' : '');
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    const isActive = state.templateFilter === cat;
+    chip.className = 'chip' + (isActive ? ' active' : '');
+    chip.setAttribute('aria-pressed', String(isActive));
     chip.textContent = cat;
     chip.addEventListener('click', () => { state.templateFilter = cat; renderTemplateCategoryTabs(); renderTemplateGrid(); });
     wrap.appendChild(chip);
+    if (hadFocus && isActive) chip.focus();
   });
 }
 
@@ -3360,6 +3377,7 @@ function renderTemplateGrid() {
   Object.entries(TEMPLATES).forEach(([key, t]) => {
     if (t.category !== state.templateFilter) return;
     const card = document.createElement('button');
+    card.type = 'button';
     card.className = 'template-card' + (state.template === key ? ' active' : '');
     card.dataset.template = key;
     card.innerHTML = `
@@ -4392,10 +4410,17 @@ function updateContextToolbarPosition() {
   const rect = renderer.domElement.getBoundingClientRect();
   const sx = rect.left + (proj.x * 0.5 + 0.5) * rect.width;
   const sy = rect.top + (-proj.y * 0.5 + 0.5) * rect.height;
-  contextToolbarEl.style.left = sx + 'px';
-  contextToolbarEl.style.top = sy + 'px';
   contextToolbarEl.classList.add('visible');
   updateContextToolbarState();
+  const margin = 8;
+  const tbW = contextToolbarEl.offsetWidth || 0;
+  const tbH = contextToolbarEl.offsetHeight || 0;
+  const minX = margin + tbW / 2;
+  const maxX = Math.max(minX, window.innerWidth - margin - tbW / 2);
+  const minY = margin + tbH + 14;
+  const maxY = Math.max(minY, window.innerHeight - margin + 14);
+  contextToolbarEl.style.left = Math.min(maxX, Math.max(minX, sx)) + 'px';
+  contextToolbarEl.style.top = Math.min(maxY, Math.max(minY, sy)) + 'px';
   // Ground-level point (not the raised toolbar anchor) so the dimension
   // label reads at the base of the object, like a real plan annotation.
   const groundPoint = new THREE.Vector3(item.position.x, 0.02, item.position.z + radius + 0.25);
