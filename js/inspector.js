@@ -18,12 +18,13 @@ const NON_FLOOR_NOTE = { pendant: 'Hangs from the ceiling — not a floor obstac
 const WALL_NAME = { west: 'west', east: 'east', north: 'north', south: 'south' };
 const $ = (id) => document.getElementById(id);
 
-let rootEl, bodyEl, tagEl, sectionEl, sheetEl;
+let rootEl, bodyEl, tagEl, statusEl, sectionEl, sheetEl;
 let lastKey = '';      // structural signature: rebuild the DOM only when this changes
+let lastEntityKey = ''; // context + selected entity identity: scroll/announce only when this changes
 let editable = true;
 
 export function initInspector() {
-  sectionEl = $('inspectorSection'); bodyEl = $('inspectorBody'); tagEl = $('inspectorContext');
+  sectionEl = $('inspectorSection'); bodyEl = $('inspectorBody'); tagEl = $('inspectorContext'); statusEl = $('inspectorStatus');
   rootEl = sectionEl; sheetEl = $('inspectorSheet');
   if (!sectionEl) return;
 
@@ -57,9 +58,9 @@ export function initInspector() {
 function context() {
   const { state } = ws.ctx;
   if (state.cityScale !== 'interior') return 'hidden';
+  if (ws.ctx.measure?.active) return 'measure';
   if (ws.issueKey && findIssue(ws.issueKey)) return 'issue';
   if (state.activeItem) return 'item';
-  if (ws.ctx.measure?.active) return 'measure';
   return 'empty';
 }
 
@@ -80,6 +81,18 @@ function categoryLabel(item) {
 function hasBrandFinish(item) { let f = false; item.mesh.traverse(c => { if (c.isMesh && c.userData.brand) f = true; }); return f; }
 const distText = (c) => (c < 0 ? `overlap ${fmtM(-c)} m` : `${fmtM(c)} m`);
 
+function announcementText(ctxName) {
+  if (ctxName === 'item') return `Inspecting ${ws.ctx.state.activeItem?.name || 'object'}`;
+  if (ctxName === 'issue') {
+    const rec = findIssue(ws.issueKey);
+    const label = rec ? (rec.severity === 'collision' ? 'collision' : rec.severity === 'critical' ? 'insufficient clearance' : 'tight clearance') : 'spatial issue';
+    return `Inspecting ${label}`;
+  }
+  if (ctxName === 'measure') return 'Measurement tool active';
+  if (ctxName === 'empty') return 'No selection';
+  return '';
+}
+
 // ---------- render ----------
 function render() {
   if (!bodyEl) return;
@@ -87,9 +100,11 @@ function render() {
   sectionEl.hidden = ctxName === 'hidden';
   editable = ws.mode === 'design';
   const { state } = ws.ctx;
-  let key = ctxName;
-  if (ctxName === 'item') key += ':' + state.activeItem.id + ':' + editable;
-  if (ctxName === 'issue') key += ':' + ws.issueKey;
+  let entityKey = ctxName;
+  if (ctxName === 'item') entityKey += ':' + state.activeItem.id;
+  if (ctxName === 'issue') entityKey += ':' + ws.issueKey;
+  let key = entityKey;
+  if (ctxName === 'item') key += ':' + editable;
   if (ctxName === 'empty') key += ':' + ws.mode;
   // Structure that depends on live analysis (issue lists) is re-rendered by the
   // builders below on every layout change, but field-only changes go through
@@ -100,6 +115,12 @@ function render() {
   sectionEl.dataset.context = ctxName;
   ws.ctx.rightPanel?.classList.toggle('has-context', ctxName === 'item' || ctxName === 'issue' || ctxName === 'measure');
   updateSheet(ctxName);
+  const entityChanged = entityKey !== lastEntityKey;
+  const prevEntityKey = lastEntityKey;
+  lastEntityKey = entityKey;
+  if (entityChanged && statusEl && (prevEntityKey !== '' || ctxName !== 'empty')) {
+    statusEl.textContent = announcementText(ctxName);
+  }
   if (sig === lastKey) { refreshFields(); return; }
   lastKey = sig;
   if (ctxName === 'item') bodyEl.innerHTML = buildItem(state.activeItem);
@@ -108,7 +129,10 @@ function render() {
   else if (ctxName === 'empty') bodyEl.innerHTML = buildEmpty();
   else bodyEl.innerHTML = '';
   refreshFields();
-  if (ctxName !== 'empty' && ws.ctx.rightPanel && !window.matchMedia('(max-width: 900px)').matches) ws.ctx.rightPanel.scrollTo?.({ top: 0, behavior: 'smooth' });
+  if (entityChanged && ctxName !== 'empty' && ctxName !== 'hidden' && ws.ctx.rightPanel && !window.matchMedia('(max-width: 900px)').matches) {
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    ws.ctx.rightPanel.scrollTo?.({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+  }
 }
 // What must trigger a DOM rebuild beyond the context key.
 function signature(ctxName) {
