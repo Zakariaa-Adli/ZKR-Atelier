@@ -27,6 +27,7 @@ import { createFurnitureKit } from './furniture.js';
 import { createProjectIO } from './project-io.js';
 import { createAnalytics } from './analytics.js';
 import { createExport } from './export.js';
+import { DEFAULT_BRAND_COLOR } from './brand.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -280,7 +281,7 @@ const state = {
   pbrStatus: 'pending',
   glbStatus: 'pending',
   template: 'cafe',
-  brandColor: '#C85A32',
+  brandColor: DEFAULT_BRAND_COLOR,
   fireSafety: false,
   selectedItem: null,      // catalog key currently armed for placement
   activeItem: null,        // placed item currently selected (for rotate/delete)
@@ -1256,6 +1257,9 @@ function createHouse(opts) {
   const doorMat = new THREE.MeshStandardMaterial({ color: o.entranceStyle === 'plain' ? 0x3A2E22 : state.brandColor, roughness: 0.6 });
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.5, 0.06), doorMat);
   door.position.set(-o.width/2 + 0.9, 0.75, o.depth/2 + 0.03);
+  // Only architectural entrances that use the brand finish follow the brand
+  // color; plain entrances intentionally keep their dark timber tone.
+  if (o.entranceStyle !== 'plain') door.userData.brand = true;
   g.add(door);
   const step = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.4), new THREE.MeshStandardMaterial({ color: 0xC9C2AF, roughness: 0.9 }));
   step.position.set(-o.width/2 + 0.9, 0.04, o.depth/2 + 0.3);
@@ -1750,14 +1754,16 @@ function addAtelierParcel() {
   const atelier = makeBuilding(ATELIER_BUILDING.width, 5.3, ATELIER_BUILDING.depth, 0xC9A876, 0.56, 'hospitality');
   atelier.position.set(ATELIER_BUILDING.x, 0, ATELIER_BUILDING.z);
   zkrCityGroup.add(atelier);
-  const datum = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.16), new THREE.MeshStandardMaterial({ color: 0xC85A32, roughness: 0.7, metalness: 0.08 }));
+  const datum = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.16), new THREE.MeshStandardMaterial({ color: state.brandColor, roughness: 0.7, metalness: 0.08 }));
   datum.position.set(x, 2.0, z + 2.82);
+  datum.userData.brand = true;
   zkrCityGroup.add(datum);
   const portal = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.2, 0.13), new THREE.MeshStandardMaterial({ color: 0xD8D0BF, roughness: 0.78 }));
   portal.position.set(x, 1.1, z + 2.82);
   zkrCityGroup.add(portal);
-  const marker = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.44, 0.16), new THREE.MeshStandardMaterial({ color: 0xC85A32, roughness: 0.68, metalness: 0.06 }));
+  const marker = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.44, 0.16), new THREE.MeshStandardMaterial({ color: state.brandColor, roughness: 0.68, metalness: 0.06 }));
   marker.position.set(x - 2.25, 2.55, z + 2.84);
+  marker.userData.brand = true;
   zkrCityGroup.add(marker);
   return registerCityEntity(atelier, {
     kind: 'building', name: 'ZKR Atelier', district: 'Canal Quarter', type: 'Planning studio', floors: 2,
@@ -2004,14 +2010,16 @@ function buildDistricts() {
 }
 
 function createBuildPlot(id, x, z) {
-  const mat = new THREE.MeshBasicMaterial({ color: 0xC85A32, transparent: true, opacity: 0.14, side: THREE.DoubleSide });
+  const mat = new THREE.MeshBasicMaterial({ color: state.brandColor, transparent: true, opacity: 0.14, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 5.8), mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, 0.012, z);
   mesh.userData.cityBuildPlot = { id, x, z, occupied: false };
-  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(6.6, 5.8)), new THREE.LineBasicMaterial({ color: 0xC85A32, transparent: true, opacity: 0.85 }));
+  mesh.userData.brand = true;
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(6.6, 5.8)), new THREE.LineBasicMaterial({ color: state.brandColor, transparent: true, opacity: 0.85 }));
   outline.rotation.x = -Math.PI / 2;
   outline.position.copy(mesh.position); outline.position.y += 0.01;
+  outline.userData.brand = true;
   zkrCityGroup.add(mesh, outline);
   cityBuildPlots.push({ mesh, outline, ...mesh.userData.cityBuildPlot });
 }
@@ -2051,14 +2059,17 @@ function buildSiteSelectionMarker(box3, color) {
   corners.forEach(c => {
     const armX = new THREE.Mesh(new THREE.BoxGeometry(armLen, thickness, thickness), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }));
     armX.position.set(c.x + c.dx * armLen / 2, y, c.z);
+    armX.userData.brand = true;
     group.add(armX);
     const armZ = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, armLen), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }));
     armZ.position.set(c.x, y, c.z + c.dz * armLen / 2);
+    armZ.userData.brand = true;
     group.add(armZ);
   });
   // Thin elevation line at the near corner, communicating height without boxing the whole volume.
   const vLine = new THREE.Mesh(new THREE.CylinderGeometry(thickness / 2, thickness / 2, size.y, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3 }));
   vLine.position.set(box3.min.x, box3.min.y + size.y / 2, box3.min.z);
+  vLine.userData.brand = true;
   group.add(vLine);
   return group;
 }
@@ -2090,7 +2101,7 @@ function selectCityEntity(entity) {
   disposeSelectionMarker(citySelectionHelper);
   const box = new THREE.Box3().setFromObject(entity.mesh);
   citySelectionAnchor = entity.mesh.position.clone();
-  citySelectionHelper = buildSiteSelectionMarker(box, 0xC85A32);
+  citySelectionHelper = buildSiteSelectionMarker(box, state.brandColor);
   scene.add(citySelectionHelper);
   const isPerson = entity.kind === 'person';
   const isAtelier = entity.name === 'ZKR Atelier';
@@ -3046,7 +3057,7 @@ function setActiveItem(placed) {
   if (!selectionRing) {
     selectionRing = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.64, 32),
-      new THREE.MeshBasicMaterial({ color: 0xC75D3F, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: state.brandColor, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
     );
     selectionRing.rotation.x = -Math.PI / 2;
     scene.add(selectionRing);
@@ -3635,31 +3646,41 @@ function hexToRgb(hex) {
   return r ? `${parseInt(r[1], 16)}, ${parseInt(r[2], 16)}, ${parseInt(r[3], 16)}` : '0, 0, 0';
 }
 
+function syncBrandSwatches(color) {
+  const active = String(color).toLowerCase();
+  document.querySelectorAll('.swatch').forEach(swatch => {
+    const on = String(swatch.dataset.color || '').toLowerCase() === active;
+    swatch.classList.toggle('active', on);
+    swatch.setAttribute('aria-pressed', String(on));
+  });
+}
+
 function setBrandColor(color) {
   state.brandColor = color;
   document.documentElement.style.setProperty('--accent', color);
   document.documentElement.style.setProperty('--accent-rgb', hexToRgb(color));
   document.getElementById('colorWrap').style.background = color;
   document.getElementById('brandHex').textContent = color.toUpperCase();
+  syncBrandSwatches(color);
   
   document.getElementById('colorWrap').classList.remove('pulse-once');
   void document.getElementById('colorWrap').offsetWidth;
   document.getElementById('colorWrap').classList.add('pulse-once');
   
-  state.placedItems.forEach(item => {
-    item.mesh.traverse(c => {
-      if (c.isMesh && c.userData.brand) c.material.color.set(color);
-    });
+  // One traversal covers every tagged brand surface: placed furniture, the
+  // ghost preview, city annotations, branded entrance doors and plot overlays.
+  // Lines are included for the build-plot outline.
+  scene.traverse(c => {
+    if ((c.isMesh || c.isLine) && c.userData.brand && c.material?.color) c.material.color.set(color);
   });
   if (egressGroup) {
-    egressGroup.traverse(c => {
-      if (c.isMesh && c.userData.egressPath) c.material.color.set(color);
-    });
-  }
-  if (ghostItem) {
-    ghostItem.traverse(c => {
-      if (c.isMesh && c.userData.brand) c.material.color.set(color);
-    });
+    // Only clear routes are brand-colored. Warning/blocked paths must keep
+    // their semantic colors when the brand color changes.
+    if (state.egress?.status === 'clear') {
+      egressGroup.traverse(c => {
+        if (c.isMesh && c.userData.egressPath && c.material?.color) c.material.color.set(color);
+      });
+    }
   }
   if (selectionRing) selectionRing.material.color.set(color);
   signMesh.material.emissive.set(color);
@@ -3911,6 +3932,7 @@ function showEgressPaths(opts = {}) {
     const arrowCount = Math.max(2, Math.min(6, Math.round(rt.distance / 2.2)));
     for (let i = 0; i < arrowCount; i++) {
       const arrow = new THREE.Mesh(arrowGeom, arrowMat);
+      arrow.userData.egressPath = true;
       arrow.userData.phase = i / arrowCount;
       arrow.userData.curve = curve;
       egressGroup.add(arrow);
@@ -4983,6 +5005,10 @@ setQuality(container.clientWidth < 820 ? 'medium' : 'high', { silent: true });
 setCityVisible(state.cityVisible);
 const _restoredSession = loadProjectFromStorage();
 if (!_restoredSession) loadTemplate('cafe');
+// Apply the active brand color (canonical default, restored session or loaded
+// project) through the same synchronizer used for user changes. Explicit
+// restored colors are never overwritten: state is already authoritative here.
+setBrandColor(state.brandColor);
 updateBreadcrumb();
 renderNotifications();
 

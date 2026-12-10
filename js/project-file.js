@@ -5,6 +5,8 @@
 // validated document; this module never touches live objects.
 // @ts-check
 
+import { DEFAULT_BRAND_COLOR } from './brand.js';
+
 /** @typedef {{ x: number, z: number }} Point2 */
 /** @typedef {{ width: number, depth: number, height: number }} RoomDims */
 /** @typedef {{ id: string, type: string, x: number, z: number, rotation: number, dims?: { w: number, d: number } }} ProjectItem */
@@ -68,7 +70,7 @@ export function createProjectDocument(snapshot) {
     project: {
       name: String(project.name ?? 'Untitled Project').slice(0, LIMITS.MAX_NAME_LENGTH),
       template: String(project.template ?? ''),
-      brandColor: String(project.brandColor ?? '#C85A32'),
+      brandColor: String(project.brandColor ?? DEFAULT_BRAND_COLOR),
       language: String(project.language ?? 'en'),
       room: {
         width: project.room?.width,

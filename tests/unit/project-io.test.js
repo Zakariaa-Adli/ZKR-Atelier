@@ -53,6 +53,7 @@ test('capture produces a serializable schema-v1 document with exact positions an
   assert.equal(doc.version, 1);
   assert.equal(doc.project.name, 'Café Concept');
   assert.equal(doc.project.template, 'cafe');
+  assert.equal(doc.project.brandColor, '#C85A32', 'capture must use the live state brand color');
   assert.equal(doc.project.settings.cityTime, 10.5, 'live time must serialize as canonical 10.5');
   const placements = (items) => items.map(({ id, type, x, z, rotation }) => ({ id, type, x, z, rotation }));
   assert.deepEqual(placements(doc.items), [
@@ -82,6 +83,7 @@ test('valid import applies exact furniture positions and rotations, then clears 
   const h = makeIO();
   const doc = h.io.captureProjectDocument();
   doc.project.name = 'Imported Concept';
+  doc.project.brandColor = '#C85A32';
   doc.items = [
     { id: 'import-chair', type: 'chair', x: -5.9, z: 4.9, rotation: Math.PI / 2 },
     { id: 'import-table', type: 'rect_table', x: 1.25, z: -4.6, rotation: 0 },
@@ -91,6 +93,7 @@ test('valid import applies exact furniture positions and rotations, then clears 
   assert.equal(h.applied.length, 1);
   assert.deepEqual(h.applied[0].items, doc.items, 'imported coordinates/rotations must be passed through unchanged');
   assert.equal(h.applied[0].project.name, 'Imported Concept');
+  assert.equal(h.applied[0].project.brandColor, '#C85A32', 'import must not rewrite a stored brand color');
   assert.equal(h.input.value, '');
   assert.match(h.status.textContent, /Loaded schema 1 project \(2 items\)/);
   assert.equal(h.confirms.length, 1);

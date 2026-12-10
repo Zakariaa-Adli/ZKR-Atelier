@@ -290,3 +290,19 @@ CI workflow `.github/workflows/ci.yml` runs syntax, unit and sequential browser 
 - `npm run check:syntax` (81/81), `npm run check:types` (exit 0), `npm run test:unit` (104/104), `git diff --check` (exit 0).
 - Browser branding check across `index.html` (`1440×900`, `1366×768`, `390×844`) and `app.html` (`1440×900`, `390×844`): 0 page errors, 0 HTTP 404s, `logosLoaded: true`, `overflowX: false`, all 11 `public/logo/*` URLs HTTP 200.
 - Full sequential browser suite: **71/73 passed** (2 Playwright 30 s timeouts in `app.test.js` under sustained load); focused `tests/browser/app.test.js` re-run: **16/16 passed** (76.56 s).
+
+---
+
+## M. Runtime Brand Color Consistency — Option C (implemented, uncommitted)
+
+**Scope:** unify the runtime default on `#B84E28` without rewriting saved projects, custom colors, schema or unrelated materials. No Pass 4, commit or push.
+
+**Files:** `js/brand.js` (new), `js/app.js`, `app.html`, `js/project-file.js`, `tests/browser/app.test.js`, `tests/unit/project-file.test.js`, `tests/unit/project-io.test.js`, plus this handoff and `AI_WORK_LOG.md` Entry 18.
+
+**Implementation:** a pure `js/brand.js` exports the canonical default used by runtime state and the project-document fallback. Boot calls the existing `setBrandColor(state.brandColor)` after restore/template initialization, so restored or imported colors remain authoritative. `setBrandColor()` also synchronizes swatch `active`/`aria-pressed` state and recolors all brand-tagged scene meshes and lines; non-plain entrance doors and egress arrows are tagged, with arrows following the brand only on clear routes while warning/blocked paths keep their semantic colors. The interior selection ring initializes from `state.brandColor`. Atelier datum/marker and build-plot overlay materials now read `state.brandColor` instead of the old literal; the city vehicle palette was deliberately left unchanged. Static input/hex/swatch fallbacks in `app.html` now use `#B84E28`.
+
+**Compatibility:** fresh loads use `#B84E28`; restored legacy `#C85A32` and custom `#3F6B5C` remain unchanged across state, CSS, controls and branded materials; invalid/missing session colors fall back to `#B84E28`; JSON validation and schema version are unchanged; no migration was added.
+
+**Verification:** `git diff --check` exit 0; syntax 82/82; types exit 0; unit 106/106; `node --test --test-concurrency=1 tests/browser/app.test.js` 21/21 including the new plain-door and egress-brand regressions; full sequential `node --test --test-concurrency=1 "tests/browser/*.test.js"` 78/78, 0 failed/cancelled/skipped (~477 s). Visual checks at 1440×900 and 390×844 (fresh), plus legacy and custom desktop states: no console errors, 404s or overflow, and state/CSS/input/hex/swatch/material values aligned in each state.
+
+**Next:** await explicit authorization before commit/push.

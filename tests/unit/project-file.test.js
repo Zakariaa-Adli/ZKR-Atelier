@@ -5,6 +5,7 @@ import {
   createProjectDocument, serializeProjectDocument, validateProjectDocument,
   migrateProjectDocument, parseProjectFile, applyMigrationChain,
 } from '../../js/project-file.js';
+import { DEFAULT_BRAND_COLOR } from '../../js/brand.js';
 
 const OPTIONS = {
   room: { width: 12, depth: 10, height: 3.4 },
@@ -43,6 +44,24 @@ test('canonical document has format marker, version, metadata and plain data onl
   assert.ok(!json.includes('THREE'));
   assert.ok(!json.includes('function'));
   assert.ok(!json.includes('mesh'));
+});
+
+test('missing brand color falls back to the shared canonical terracotta', () => {
+  const doc = createProjectDocument({
+    project: { name: 'Default Brand', template: 'cafe' }, items: [], measurements: [],
+  });
+  assert.equal(doc.project.brandColor, DEFAULT_BRAND_COLOR);
+  assert.equal(doc.project.brandColor, '#B84E28');
+});
+
+test('explicit legacy and custom brand colors survive serialization unchanged', () => {
+  for (const color of ['#C85A32', '#3F6B5C']) {
+    const doc = createProjectDocument(snapshot({ project: { brandColor: color } }));
+    assert.equal(doc.project.brandColor, color);
+    const parsed = parseProjectFile(serializeProjectDocument(doc), OPTIONS);
+    assert.equal(parsed.ok, true, parsed.error);
+    assert.equal(parsed.doc.project.brandColor, color);
+  }
 });
 
 test('serialization is deterministic and validates as current schema', () => {

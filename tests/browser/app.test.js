@@ -89,6 +89,257 @@ test('smoke: workspace loads, renders a canvas and supports place/undo', async (
   });
 });
 
+test('fresh project uses the canonical terracotta across state, CSS and controls', async () => {
+  await withApp(async ({ page, errors }) => {
+    const initial = await page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      const swatch = document.querySelector('.swatch.active');
+      return {
+        state: window.__zkr.state.brandColor,
+        accent: root.getPropertyValue('--accent').trim(),
+        rgb: root.getPropertyValue('--accent-rgb').trim(),
+        input: document.getElementById('brandColor').value,
+        hex: document.getElementById('brandHex').textContent,
+        swatch: swatch?.dataset.color,
+        pressed: swatch?.getAttribute('aria-pressed'),
+      };
+    });
+    assert.equal(initial.state, '#B84E28');
+    assert.equal(initial.accent, '#B84E28');
+    assert.equal(initial.rgb, '184, 78, 40');
+    assert.equal(initial.input, '#b84e28');
+    assert.equal(initial.hex, '#B84E28');
+    assert.equal(initial.swatch, '#B84E28');
+    assert.equal(initial.pressed, 'true');
+
+    const tagged = await page.evaluate(() => {
+      const colors = [];
+      window.__zkr.scene.traverse(c => {
+        if ((c.isMesh || c.isLine) && c.userData.brand && c.material?.color) {
+          colors.push('#' + c.material.color.getHexString().toUpperCase());
+        }
+      });
+      return colors;
+    });
+    assert.ok(tagged.length > 0, 'branded scene surfaces must be tagged');
+    assert.ok(tagged.every(c => c === '#B84E28'), 'all branded scene surfaces must use the canonical default');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('restored legacy and custom brand colors stay authoritative and synchronized', async () => {
+  await withApp(async ({ page, errors }) => {
+    const read = () => page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      const swatch = document.querySelector('.swatch.active');
+      return {
+        state: window.__zkr.state.brandColor,
+        accent: root.getPropertyValue('--accent').trim(),
+        hex: document.getElementById('brandHex').textContent,
+        input: document.getElementById('brandColor').value,
+        swatch: swatch?.dataset.color,
+        pressed: swatch?.getAttribute('aria-pressed'),
+        activeSwatches: document.querySelectorAll('.swatch.active').length,
+      };
+    });
+    for (const color of ['#C85A32', '#3F6B5C']) {
+      await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify({
+        projectName: 'Brand Restore', template: 'cafe', brandColor: value, lang: 'en', items: [], measurements: [],
+      })), [STORAGE_KEY, color]);
+      await page.reload();
+      await page.waitForFunction(() => !!window.__zkr);
+      const got = await read();
+      assert.equal(got.state.toUpperCase(), color);
+      assert.equal(got.accent.toUpperCase(), color);
+      assert.equal(got.hex, color);
+      assert.equal(got.input.toLowerCase(), color.toLowerCase());
+      if (color === '#C85A32') {
+        // The legacy value no longer matches any preset swatch; no swatch may
+        // claim to be active while the restored color is authoritative.
+        assert.equal(got.activeSwatches, 0);
+      } else {
+        assert.equal(got.swatch?.toUpperCase(), color);
+        assert.equal(got.pressed, 'true');
+        assert.equal(got.activeSwatches, 1);
+      }
+    }
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('color input and swatch changes synchronize CSS, label, swatches and branded materials', async () => {
+  await withApp(async ({ page, errors }) => {
+    const afterInput = await page.evaluate(() => {
+      const z = window.__zkr;
+      const input = document.getElementById('brandColor');
+      input.value = '#123456';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const tagged = [];
+      z.scene.traverse(c => {
+        if ((c.isMesh || c.isLine) && c.userData.brand && c.material?.color) {
+          tagged.push('#' + c.material.color.getHexString().toUpperCase());
+        }
+      });
+      return {
+        state: z.state.brandColor,
+        accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+        label: document.getElementById('brandHex').textContent,
+        activeSwatches: document.querySelectorAll('.swatch.active').length,
+        tagged,
+      };
+    });
+    assert.equal(afterInput.state, '#123456');
+    assert.equal(afterInput.accent, '#123456');
+    assert.equal(afterInput.label, '#123456');
+    assert.equal(afterInput.activeSwatches, 0);
+    assert.ok(afterInput.tagged.length > 0, 'branded scene surfaces must be tagged');
+    assert.ok(afterInput.tagged.every(c => c === '#123456'), 'all branded scene surfaces must follow the active color');
+
+    const afterSwatch = await page.evaluate(() => {
+      document.querySelector('.swatch[data-color="#3F6B5C"]').click();
+      const active = document.querySelector('.swatch.active');
+      return {
+        state: window.__zkr.state.brandColor,
+        accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+        swatch: active?.dataset.color,
+        pressed: active?.getAttribute('aria-pressed'),
+      };
+    });
+    assert.equal(afterSwatch.state, '#3F6B5C');
+    assert.equal(afterSwatch.accent, '#3F6B5C');
+    assert.equal(afterSwatch.swatch, '#3F6B5C');
+    assert.equal(afterSwatch.pressed, 'true');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('plain entrance doors keep their dark finish through boot and brand changes', async () => {
+  await withApp(async ({ page, errors }) => {
+    const readDoors = () => page.evaluate(() => {
+      const doors = [];
+      window.__zkr.scene.traverse(c => {
+        const p = c.geometry?.parameters;
+        if (c.isMesh && p && p.width === 0.75 && p.height === 1.5 && p.depth === 0.06) {
+          doors.push({
+            color: '#' + c.material.color.getHexString().toUpperCase(),
+            tagged: !!c.userData.brand,
+          });
+        }
+      });
+      return doors;
+    });
+
+    const atBoot = await readDoors();
+    assert.ok(atBoot.length > 0, 'procedural house doors must exist in the city scene');
+    assert.ok(atBoot.every(d => !d.tagged), 'plain doors must not be tagged as brand surfaces');
+    const plainColor = atBoot[0].color;
+    assert.ok(atBoot.every(d => d.color === plainColor), 'all plain doors must share the muted timber finish');
+    assert.notEqual(plainColor, '#B84E28', 'plain doors must not boot in the brand color');
+    const rgb = plainColor.slice(1).match(/../g).map(h => parseInt(h, 16));
+    assert.ok(rgb[0] > rgb[1] && rgb[1] > rgb[2] && rgb[0] < 128,
+      `plain doors must keep a dark timber tone, got ${plainColor}`);
+
+    const afterChange = await page.evaluate(() => {
+      const input = document.getElementById('brandColor');
+      input.value = '#123456';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const doors = [];
+      window.__zkr.scene.traverse(c => {
+        const p = c.geometry?.parameters;
+        if (c.isMesh && p && p.width === 0.75 && p.height === 1.5 && p.depth === 0.06) {
+          doors.push('#' + c.material.color.getHexString().toUpperCase());
+        }
+      });
+      const tagged = [];
+      window.__zkr.scene.traverse(c => {
+        if ((c.isMesh || c.isLine) && c.userData.brand && c.material?.color) {
+          tagged.push('#' + c.material.color.getHexString().toUpperCase());
+        }
+      });
+      return { doors, tagged };
+    });
+    assert.ok(afterChange.doors.every(c => c === plainColor), 'brand changes must not recolor plain doors');
+    assert.ok(afterChange.tagged.length > 0, 'genuinely branded surfaces must remain tagged');
+    assert.ok(afterChange.tagged.every(c => c === '#123456'), 'genuinely branded surfaces must follow the selected brand color');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('egress paths keep semantic warning/blocked colors across brand changes', async () => {
+  await withApp(async ({ page, errors }) => {
+    const readEgress = () => page.evaluate(() => {
+      const pathColors = new Set();
+      const overlayColors = new Set();
+      window.__zkr.egressGroup?.traverse(c => {
+        if (c.isMesh && c.material?.color) {
+          const hex = '#' + c.material.color.getHexString().toUpperCase();
+          overlayColors.add(hex);
+          if (c.userData.egressPath) pathColors.add(hex);
+        }
+      });
+      return {
+        status: window.__zkr.state.egress?.status,
+        routes: window.__zkr.state.egress?.routes?.length ?? 0,
+        pathColors: [...pathColors],
+        overlayColors: [...overlayColors].sort(),
+      };
+    });
+    const setBrand = (color) => page.evaluate((value) => {
+      const input = document.getElementById('brandColor');
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, color);
+
+    // Blocked: east exit obstructed. A fully blocked plan has no route
+    // geometry, so only the semantic exit markers exist and must not adopt
+    // the brand color.
+    await page.evaluate(() => {
+      const z = window.__zkr;
+      document.getElementById('clearBtn').click();
+      z.placeItemAt('chair', -2, 0);
+      z.placeItemAt('rect_table', 5.4, 4.0, Math.PI / 2);
+    });
+    await page.click('#fireSafetyBtn');
+    const blocked = await readEgress();
+    assert.equal(blocked.status, 'blocked');
+    assert.equal(blocked.routes, 0, 'a blocked plan exposes no route geometry');
+    assert.deepEqual(blocked.pathColors, [], 'no egress path meshes exist to be recolored');
+    await setBrand('#123456');
+    const blockedAfter = await readEgress();
+    assert.deepEqual(blockedAfter.overlayColors, blocked.overlayColors, 'blocked overlay markers must keep their semantic colors');
+    assert.ok(!blockedAfter.overlayColors.includes('#123456'), 'blocked overlay must not adopt the brand color');
+
+    // Warning: an unreachable item still has an open route; paths stay amber.
+    await page.evaluate(() => {
+      const z = window.__zkr;
+      document.getElementById('clearBtn').click();
+      z.placeItemAt('chair', 2.0, 2.0);
+      z.placeItemAt('chair', -4.8, -3.8);
+      z.placeItemAt('partition', -3.5, -3.8, Math.PI / 2);
+      z.placeItemAt('partition', -4.7, -2.5, 0);
+    });
+    const warning = await readEgress();
+    assert.equal(warning.status, 'warning');
+    assert.ok(warning.routes > 0, 'a warning plan keeps route geometry');
+    assert.deepEqual(warning.pathColors, ['#D6A94A']);
+    await setBrand('#3F6B5C');
+    assert.deepEqual((await readEgress()).pathColors, ['#D6A94A'], 'warning paths must ignore brand changes');
+
+    // Clear: the route is a genuine brand surface and follows the brand color.
+    await page.evaluate(() => {
+      const z = window.__zkr;
+      document.getElementById('clearBtn').click();
+      z.placeItemAt('chair', 0, 0);
+    });
+    const clear = await readEgress();
+    assert.equal(clear.status, 'clear');
+    assert.deepEqual(clear.pathColors, ['#3F6B5C']);
+    await setBrand('#B84E28');
+    assert.deepEqual((await readEgress()).pathColors, ['#B84E28'], 'clear routes must follow the brand color');
+    assert.deepEqual(errors, []);
+  });
+});
+
 test('room area stays consistent across templates and reports', async () => {
   await withApp(async ({ page, errors }) => {
     const result = await page.evaluate(async () => {
@@ -217,7 +468,7 @@ test('stored project validation preserves valid data and rejects malformed data'
       name: document.getElementById('projectName').textContent.trim(),
     }));
     assert.equal(afterMixed.count, 1);
-    assert.equal(afterMixed.brand, '#C85A32');
+    assert.equal(afterMixed.brand, '#B84E28');
     assert.equal(afterMixed.lang, 'en');
     assert.equal(afterMixed.name, 'Cafe Concept');
 
