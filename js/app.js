@@ -4379,57 +4379,146 @@ function updateContextToolbarState() {
 // on screen always matches the number collision actually checks against,
 // never a separately-invented display value.
 const dimensionLabelEl = document.getElementById('dimensionLabel');
+let _lastDimKey = '';
+let _dimVisible = false;
 function updateDimensionLabel() {
   if (!dimensionLabelEl) return;
   if (!state.activeItem || state.cityScale !== 'interior') {
-    dimensionLabelEl.classList.remove('visible');
-    return;
-  }
-  // Real footprint (width × depth) from the item's own geometry; falls back
-  // to the collision diameter only if an item somehow has no dims.
-  const dm = state.activeItem.dims;
-  dimensionLabelEl.textContent = dm
-    ? `${dm.w.toFixed(2)} × ${dm.d.toFixed(2)} m`
-    : `⌀ ${((state.activeItem.footprintRadius || 0.4) * 2).toFixed(1)}m`;
-  dimensionLabelEl.classList.add('visible');
-}
-// Screen-position the floating toolbar above whatever's selected, each frame,
-// so it tracks correctly through orbit/zoom/pan without any extra bookkeeping.
-function updateContextToolbarPosition() {
-  if (!contextToolbarEl) return;
-  if (!state.activeItem || state.cityScale !== 'interior') {
-    contextToolbarEl.classList.remove('visible');
-    if (dimensionLabelEl) dimensionLabelEl.classList.remove('visible');
+    if (_dimVisible) {
+      dimensionLabelEl.classList.remove('visible');
+      _dimVisible = false;
+      _lastDimKey = '';
+    }
     return;
   }
   const item = state.activeItem;
+  const dm = item.dims;
+  const dimKey = dm ? `${item.id}:${dm.w.toFixed(2)}:${dm.d.toFixed(2)}` : `${item.id}:${(item.footprintRadius || 0.4).toFixed(2)}`;
+  if (dimKey !== _lastDimKey) {
+    _lastDimKey = dimKey;
+    dimensionLabelEl.textContent = dm
+      ? `${dm.w.toFixed(2)} × ${dm.d.toFixed(2)} m`
+      : `⌀ ${((item.footprintRadius || 0.4) * 2).toFixed(1)}m`;
+  }
+  if (!_dimVisible) {
+    dimensionLabelEl.classList.add('visible');
+    _dimVisible = true;
+  }
+}
+
+// Screen-position the floating toolbar above whatever's selected, only when
+// camera, selected item, viewport, or move-armed state actually changes.
+const _tbWorldPt = new THREE.Vector3();
+const _tbGroundPt = new THREE.Vector3();
+let _cachedCanvasRect = null;
+let _cachedToolbarSize = null;
+let _toolbarVisible = false;
+let _lastToolbarKey = '';
+let _lastTbLeft = '';
+let _lastTbTop = '';
+let _lastDimLeft = '';
+let _lastDimTop = '';
+let _lastMoveArmed = null;
+
+function invalidateToolbarLayoutCache() {
+  _cachedCanvasRect = null;
+  _cachedToolbarSize = null;
+  _lastToolbarKey = '';
+}
+window.addEventListener('resize', invalidateToolbarLayoutCache);
+if (typeof ResizeObserver === 'function' && container) {
+  new ResizeObserver(invalidateToolbarLayoutCache).observe(container);
+}
+
+function updateContextToolbarPosition() {
+  if (!contextToolbarEl) return;
+  if (!state.activeItem || state.cityScale !== 'interior') {
+    if (_toolbarVisible) {
+      contextToolbarEl.classList.remove('visible');
+      _toolbarVisible = false;
+      _lastToolbarKey = '';
+      _lastTbLeft = '';
+      _lastTbTop = '';
+      _lastDimLeft = '';
+      _lastDimTop = '';
+    }
+    if (_dimVisible) updateDimensionLabel();
+    return;
+  }
+  const item = state.activeItem;
+  if (!_cachedCanvasRect) {
+    const r = renderer.domElement.getBoundingClientRect();
+    _cachedCanvasRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+  const rect = _cachedCanvasRect;
+  const cp = camera.position;
+  const cq = camera.quaternion;
+  const tbKey = `${item.id}|${item.position.x.toFixed(4)}|${item.position.z.toFixed(4)}|${cp.x.toFixed(4)}|${cp.y.toFixed(4)}|${cp.z.toFixed(4)}|${cq.x.toFixed(4)}|${cq.y.toFixed(4)}|${cq.z.toFixed(4)}|${cq.w.toFixed(4)}|${camera.zoom.toFixed(4)}|${rect.left.toFixed(1)}|${rect.top.toFixed(1)}|${rect.width.toFixed(1)}|${rect.height.toFixed(1)}|${window.innerWidth}x${window.innerHeight}|${moveArmed ? 1 : 0}`;
+  if (tbKey === _lastToolbarKey) return;
+  _lastToolbarKey = tbKey;
+
   const radius = item.footprintRadius || 0.4;
-  const worldPoint = new THREE.Vector3(item.position.x, radius * 0.6 + 0.35, item.position.z);
-  const proj = worldPoint.clone().project(camera);
-  if (proj.z > 1) { contextToolbarEl.classList.remove('visible'); if (dimensionLabelEl) dimensionLabelEl.classList.remove('visible'); return; }
-  const rect = renderer.domElement.getBoundingClientRect();
-  const sx = rect.left + (proj.x * 0.5 + 0.5) * rect.width;
-  const sy = rect.top + (-proj.y * 0.5 + 0.5) * rect.height;
-  contextToolbarEl.classList.add('visible');
-  updateContextToolbarState();
+  _tbWorldPt.set(item.position.x, radius * 0.6 + 0.35, item.position.z).project(camera);
+  if (_tbWorldPt.z > 1) {
+    if (_toolbarVisible) {
+      contextToolbarEl.classList.remove('visible');
+      _toolbarVisible = false;
+    }
+    if (_dimVisible && dimensionLabelEl) {
+      dimensionLabelEl.classList.remove('visible');
+      _dimVisible = false;
+    }
+    return;
+  }
+  const sx = rect.left + (_tbWorldPt.x * 0.5 + 0.5) * rect.width;
+  const sy = rect.top + (-_tbWorldPt.y * 0.5 + 0.5) * rect.height;
+  if (!_toolbarVisible) {
+    contextToolbarEl.classList.add('visible');
+    _toolbarVisible = true;
+  }
+  if (_lastMoveArmed !== moveArmed) {
+    _lastMoveArmed = moveArmed;
+    updateContextToolbarState();
+  }
+  if (!_cachedToolbarSize || _cachedToolbarSize.w === 0) {
+    _cachedToolbarSize = {
+      w: contextToolbarEl.offsetWidth || 0,
+      h: contextToolbarEl.offsetHeight || 0,
+    };
+  }
   const margin = 8;
-  const tbW = contextToolbarEl.offsetWidth || 0;
-  const tbH = contextToolbarEl.offsetHeight || 0;
+  const tbW = _cachedToolbarSize.w;
+  const tbH = _cachedToolbarSize.h;
   const minX = margin + tbW / 2;
   const maxX = Math.max(minX, window.innerWidth - margin - tbW / 2);
   const minY = margin + tbH + 14;
   const maxY = Math.max(minY, window.innerHeight - margin + 14);
-  contextToolbarEl.style.left = Math.min(maxX, Math.max(minX, sx)) + 'px';
-  contextToolbarEl.style.top = Math.min(maxY, Math.max(minY, sy)) + 'px';
+  const nextLeft = Math.min(maxX, Math.max(minX, sx)).toFixed(1) + 'px';
+  const nextTop = Math.min(maxY, Math.max(minY, sy)).toFixed(1) + 'px';
+  if (nextLeft !== _lastTbLeft) {
+    _lastTbLeft = nextLeft;
+    contextToolbarEl.style.left = nextLeft;
+  }
+  if (nextTop !== _lastTbTop) {
+    _lastTbTop = nextTop;
+    contextToolbarEl.style.top = nextTop;
+  }
   // Ground-level point (not the raised toolbar anchor) so the dimension
   // label reads at the base of the object, like a real plan annotation.
-  const groundPoint = new THREE.Vector3(item.position.x, 0.02, item.position.z + radius + 0.25);
-  const gproj = groundPoint.clone().project(camera);
-  if (dimensionLabelEl && gproj.z <= 1) {
-    const gx = rect.left + (gproj.x * 0.5 + 0.5) * rect.width;
-    const gy = rect.top + (-gproj.y * 0.5 + 0.5) * rect.height;
-    dimensionLabelEl.style.left = gx + 'px';
-    dimensionLabelEl.style.top = gy + 'px';
+  if (dimensionLabelEl) {
+    _tbGroundPt.set(item.position.x, 0.02, item.position.z + radius + 0.25).project(camera);
+    if (_tbGroundPt.z <= 1) {
+      const gx = (rect.left + (_tbGroundPt.x * 0.5 + 0.5) * rect.width).toFixed(1) + 'px';
+      const gy = (rect.top + (-_tbGroundPt.y * 0.5 + 0.5) * rect.height).toFixed(1) + 'px';
+      if (gx !== _lastDimLeft) {
+        _lastDimLeft = gx;
+        dimensionLabelEl.style.left = gx;
+      }
+      if (gy !== _lastDimTop) {
+        _lastDimTop = gy;
+        dimensionLabelEl.style.top = gy;
+      }
+    }
   }
   updateDimensionLabel();
 }
@@ -4512,6 +4601,8 @@ window.addEventListener('resize', () => {
 
 // ========== ANIMATION LOOP ==========
 let lastTime = performance.now();
+let _lastCityLightingKey = '';
+let _lastCityDaylight = 0.5;
 const _UP_AXIS = new THREE.Vector3(0, 1, 0); // reused each frame to avoid per-arrow GC churn
 const _egressPos = new THREE.Vector3();
 const _egressTan = new THREE.Vector3();
@@ -4563,56 +4654,55 @@ function tick(now) {
   if (state.cityVisible) {
     // Respect prefers-reduced-motion: do not auto-advance the day/night cycle.
     if (state.timeAuto && !reducedMotionQuery?.matches) state.cityTime = (state.cityTime + dt * 0.16) % 24;
-    const daylight = Math.max(0.04, Math.sin(((state.cityTime - 6) / 12) * Math.PI));
-    const night = daylight < 0.18;
-    ambient.intensity = (night ? 0.27 : 0.14) + daylight * 0.48;
-    hemiLight.intensity = (night ? 0.22 : 0.12) + daylight * 0.38;
-    sunLight.intensity = (night ? 0.22 : 0.15) + daylight * 0.98;
-    sunLight.position.set(24 * Math.cos(state.cityTime * 0.26), 8 + daylight * 18, 18 * Math.sin(state.cityTime * 0.26));
-    scene.fog.color.set(night ? 0x1A1B1D : 0xF0E9DB);
-    skyDome.material.uniforms.topColor.value.set(night ? 0x1A1B1D : 0xD5DDDF);
-    skyDome.material.uniforms.bottomColor.value.set(night ? 0x3A3C40 : 0xF4EEE2);
+    // Cache key must cover every input the block reads: the time/preset
+    // driver plus the two conditions that gate the interior lamp branch, so a
+    // frozen-time city<->interior switch still refreshes lamp emissives.
+    const lightingKey = `${state.cityTime.toFixed(4)}|${state.timeAuto ? 'auto' : state.lightPreset}|${state.cityScale}|${reducedMotionQuery?.matches ? 'rm' : ''}`;
+    if (lightingKey !== _lastCityLightingKey) {
+      _lastCityLightingKey = lightingKey;
+      const daylight = Math.max(0.04, Math.sin(((state.cityTime - 6) / 12) * Math.PI));
+      _lastCityDaylight = daylight;
+      const night = daylight < 0.18;
+      ambient.intensity = (night ? 0.27 : 0.14) + daylight * 0.48;
+      hemiLight.intensity = (night ? 0.22 : 0.12) + daylight * 0.38;
+      sunLight.intensity = (night ? 0.22 : 0.15) + daylight * 0.98;
+      sunLight.position.set(24 * Math.cos(state.cityTime * 0.26), 8 + daylight * 18, 18 * Math.sin(state.cityTime * 0.26));
+      scene.fog.color.set(night ? 0x1A1B1D : 0xF0E9DB);
+      skyDome.material.uniforms.topColor.value.set(night ? 0x1A1B1D : 0xD5DDDF);
+      skyDome.material.uniforms.bottomColor.value.set(night ? 0x3A3C40 : 0xF4EEE2);
 
-    // Overcast / Blue Hour: real, distinct lighting moods layered on top of
-    // the same time-based driver above rather than a second lighting
-    // system. Overcast flattens contrast (diffuse fill dominates, sun
-    // dimmed — genuinely different shadow character, not just a color
-    // filter). Blue Hour cools the fog/sky toward blue instead of the warm
-    // dusk tone the plain time-of-day curve would give at this hour.
-    if (!state.timeAuto && state.lightPreset === 'overcast') {
-      sunLight.intensity *= 0.35;
-      ambient.intensity *= 1.55;
-      hemiLight.intensity *= 1.35;
-      scene.fog.color.set(0xB9BEC4);
-      skyDome.material.uniforms.topColor.value.set(0x9AA3AC);
-      skyDome.material.uniforms.bottomColor.value.set(0xC7CBCE);
-    } else if (!state.timeAuto && state.lightPreset === 'bluehour') {
-      sunLight.intensity *= 0.5;
-      scene.fog.color.set(0x1E3352);
-      skyDome.material.uniforms.topColor.value.set(0x16233F);
-      skyDome.material.uniforms.bottomColor.value.set(0x3A5578);
+      if (!state.timeAuto && state.lightPreset === 'overcast') {
+        sunLight.intensity *= 0.35;
+        ambient.intensity *= 1.55;
+        hemiLight.intensity *= 1.35;
+        scene.fog.color.set(0xB9BEC4);
+        skyDome.material.uniforms.topColor.value.set(0x9AA3AC);
+        skyDome.material.uniforms.bottomColor.value.set(0xC7CBCE);
+      } else if (!state.timeAuto && state.lightPreset === 'bluehour') {
+        sunLight.intensity *= 0.5;
+        scene.fog.color.set(0x1E3352);
+        skyDome.material.uniforms.topColor.value.set(0x16233F);
+        skyDome.material.uniforms.bottomColor.value.set(0x3A5578);
+      }
+      const windowGlow = 1 - THREE.MathUtils.smoothstep(daylight, 0.08, 0.34);
+      const emissiveVal = 0.03 + windowGlow * 1.15;
+      for (let i = 0; i < cityWindowMaterials.length; i++) {
+        cityWindowMaterials[i].emissiveIntensity = emissiveVal;
+      }
+      if (state.cityScale === 'interior' || reducedMotionQuery?.matches) {
+        const lampBase = 0.22 + (1 - daylight) * 1.18;
+        for (let i = 0; i < lamps.length; i++) {
+          lamps[i].userData.glowMat.emissiveIntensity = lampBase;
+        }
+      }
     }
-    // Window glow now ramps smoothly through dusk/dawn (via daylight, a
-    // continuous 0→1 curve) instead of snapping at the old binary `night`
-    // threshold — reads as a proper cinematic transition rather than lights
-    // flicking on all at once. `emissive` itself is left neutral white
-    // (set once at construction in makeBuilding) since the actual per-window
-    // warm/cool tint is already baked into each building's emissiveMap —
-    // touching `.emissive` here would flatten every window to one color and
-    // undo that variation.
-    const windowGlow = 1 - THREE.MathUtils.smoothstep(daylight, 0.08, 0.34);
-    cityWindowMaterials.forEach(mat => { mat.emissiveIntensity = 0.03 + windowGlow * 1.15; });
-    // Street geometry is intentionally static: trees, lamps and façades are
-    // architecture to read against, not animated set dressing. Only light
-    // intensity varies gently with the day/night cycle.
-    // Continuous, deterministic street-lamp atmosphere: brightness follows
-    // daylight rather than flipping at the night threshold, with a tiny
-    // per-lamp variation so the city reads as lived-in, not synchronized.
-    const lampBase = 0.22 + (1 - daylight) * 1.18;
-    lamps.forEach((l, i) => {
-      const variation = 1 + Math.sin(t * 1.7 + i * 1.3) * 0.04;
-      l.userData.glowMat.emissiveIntensity = lampBase * variation;
-    });
+    if (state.cityScale === 'city' && !reducedMotionQuery?.matches) {
+      const lampBase = 0.22 + (1 - _lastCityDaylight) * 1.18;
+      for (let i = 0; i < lamps.length; i++) {
+        const variation = 1 + Math.sin(t * 1.7 + i * 1.3) * 0.04;
+        lamps[i].userData.glowMat.emissiveIntensity = lampBase * variation;
+      }
+    }
     cityAgents?.update(dt, t);
     if (citySelectionHelper && citySelectionAnchor && state.selectedCityEntity) {
       // Cheap follow for a moving selection (e.g. a walking pedestrian): translate the
@@ -4638,7 +4728,12 @@ function tick(now) {
 
   controls.update();
   if (!webglContextLost) {
-    if (state.postFX) composer.render(); else renderer.render(scene, camera);
+    if (state.postFX) {
+      outlinePass.enabled = outlinePass.selectedObjects.length > 0;
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
   }
   requestAnimationFrame(tick);
 }
@@ -5059,7 +5154,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, pointInHeroAtelier, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, primaryArterials: PRIMARY_ARTERIAL_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, heroAtelier: HERO_ATELIER, heroCanopy: HERO_CANOPY, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions, analyzeEgress, defaultRoomExits, get egressGroup() { return egressGroup; } };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, outlinePass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, pointInHeroAtelier, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, primaryArterials: PRIMARY_ARTERIAL_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, heroAtelier: HERO_ATELIER, heroCanopy: HERO_CANOPY, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions, analyzeEgress, defaultRoomExits, get egressGroup() { return egressGroup; } };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {
