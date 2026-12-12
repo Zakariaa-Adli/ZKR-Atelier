@@ -2,6 +2,7 @@
 // Workspace layer bootstrap. app.js hands over one context object (scene
 // handles + the existing actions to reuse); this wires the new modules
 // together and returns the per-frame callback for the render loop.
+// @ts-check
 import { ws } from './ws.js';
 import { bus } from './bus.js';
 import { createMeasureTool } from './measure.js';
@@ -13,6 +14,9 @@ import { initCommandPalette } from './command-palette.js';
 import { buildReport, reportHtml, reportPdf, downloadText } from './report.js';
 import { clearIssue } from './ws.js';
 
+/** @typedef {import('./context-types.js').WorkspaceContext} WorkspaceContext */
+
+/** @param {WorkspaceContext} ctx */
 export function initWorkspace(ctx) {
   ws.ctx = ctx;
   document.querySelector('.app')?.classList.add('mode-design');
@@ -38,7 +42,7 @@ export function initWorkspace(ctx) {
       ctx.showToast('Compliance report (HTML) downloaded', 'fa-circle-check');
     },
     downloadReportPdf() {
-      const lib = window.jspdf?.jsPDF;
+      const lib = (/** @type {any} */ (window)).jspdf?.jsPDF;
       if (typeof lib !== 'function') { ctx.showToast('PDF library unavailable — try the HTML report', 'fa-triangle-exclamation'); return; }
       reportPdf(buildReport(ctx), lib).save(`zkr-${slug()}-compliance-report.pdf`);
       ctx.showToast('Compliance report (PDF) downloaded', 'fa-circle-check');

@@ -5,9 +5,8 @@
 // Despite the filename this is workspace state, not a WebSocket client.
 // @ts-check
 
-/** @typedef {{ aId?: string | number, bId?: string | number, id?: string | number, wall?: string }} IssueRecord */
-/** @typedef {{ analysis?: { pairs: IssueRecord[], walls: IssueRecord[] } }} AnalysisState */
-/** @typedef {{ state?: AnalysisState, deselectActiveItem?: () => void, [key: string]: unknown }} WorkspaceContext */
+/** @typedef {import('./context-types.js').IssueRecord} IssueRecord */
+/** @typedef {import('./context-types.js').WorkspaceContext} WorkspaceContext */
 /** @typedef {{ ctx: WorkspaceContext | null, mode: 'design' | 'inspect' | 'present', overlay: boolean, issue: null, issueKey?: string | null }} WorkspaceState */
 
 /** @type {WorkspaceState} */

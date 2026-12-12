@@ -8,8 +8,8 @@
 import { bus } from './bus.js';
 import { ws, esc, money, signedMoney } from './ws.js';
 
-/** @typedef {{ id: string, name: string, price: number }} CostItem */
-/** @typedef {{ items: Map<string, { name: string, price: number }>, subtotal: number, total: number }} CostSnapshot */
+/** @typedef {{ id: string | number, name: string, price: number }} CostItem */
+/** @typedef {{ items: Map<string | number, { name: string, price: number }>, subtotal: number, total: number }} CostSnapshot */
 /** @typedef {{ delta: number, why: string }} CostChange */
 /** @typedef {{
  *   state: { placedItems: CostItem[] },

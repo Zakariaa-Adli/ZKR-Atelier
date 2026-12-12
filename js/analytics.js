@@ -3,6 +3,7 @@
 // from app.js. DOM lookups, RAF, translations, state and the existing scene
 // highlight callback are injected through ctx — no globals, no app.js import,
 // no module-level DOM access and no new event listeners at module load.
+/** @param {import('./context-types.js').WorkspaceContext} ctx */
 export function createAnalytics(ctx) {
   const {
     getState,

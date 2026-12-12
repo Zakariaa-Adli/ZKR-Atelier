@@ -11,6 +11,7 @@ import { activeFloorItems } from './floors.js';
 const MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 const MOD = MAC ? '⌘' : 'Ctrl';
 
+/** @param {import('./context-types.js').WorkspaceContext} ctx */
 export function initCommandPalette(ctx, actions) {
   const { state } = ctx;
   let root, input, list, empty, open = false, results = [], active = 0, lastFocus = null;

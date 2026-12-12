@@ -19,6 +19,7 @@ const SEV_COLOR = { ok: 0x4C8B5A, warning: 0xD6A94A, critical: 0xC43A3A, collisi
 const FILL_OPACITY = { ok: 0.14, warning: 0.30, critical: 0.36, collision: 0.42 };
 const MAX_DIM_LABELS = 40;
 
+/** @param {import('./context-types.js').WorkspaceContext} ctx */
 export function initSpatialOverlay(ctx) {
   const { scene, camera, renderer, state, outlinePass } = ctx;
   const group = new THREE.Group(); group.name = 'spatial-overlay'; scene.add(group);

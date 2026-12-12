@@ -22,6 +22,7 @@ export function statusOf(dist) {
   return 'violation';
 }
 
+/** @param {import('./context-types.js').WorkspaceContext} ctx */
 export function createMeasureTool(ctx) {
   const { scene, camera, renderer, container, state, showToast, t } = ctx;
   const group = new THREE.Group(); group.name = 'measurements'; scene.add(group);

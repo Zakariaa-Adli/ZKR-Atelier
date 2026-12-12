@@ -18,6 +18,7 @@ import { activeFloorItems } from './floors.js';
 const $ = (id) => document.getElementById(id);
 const MODE_LABEL = { design: 'Design', inspect: 'Inspection', present: 'Presentation' };
 
+/** @param {import('./context-types.js').WorkspaceContext} ctx */
 export function initModes(ctx) {
   const { state } = ctx;
   const app = document.querySelector('.app');
