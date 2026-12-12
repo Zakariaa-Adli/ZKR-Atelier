@@ -5351,6 +5351,14 @@ const workspaceFrame = initWorkspace({
 ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
+// Render one frame before the loop starts so every resource that the renderer
+// creates on first use (post-processing passes build full-screen quads) exists
+// from the start. Without this, renderer.info keeps changing during the first
+// frames and any reading of it depends on machine speed.
+if (!webglContextLost) {
+  outlinePass.enabled = outlinePass.selectedObjects.length > 0;
+  if (state.postFX) composer.render(); else renderer.render(scene, camera);
+}
 // Test/inspection hook — only when the page is opened with ?debug
 if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, outlinePass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, pointInHeroAtelier, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, primaryArterials: PRIMARY_ARTERIAL_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, heroAtelier: HERO_ATELIER, heroCanopy: HERO_CANOPY, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions, analyzeEgress, defaultRoomExits, setActiveFloor, addFloor, removeTopFloor, get egressGroup() { return egressGroup; } };
 const urlParams = new URLSearchParams(location.search);

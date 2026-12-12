@@ -451,3 +451,12 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Verification:** a slow-timing probe that lets the debounced save land before undo, then reloads immediately with no wait, now returns the same egress distance before and after reload; `tests/browser/egress.test.js` overlay test 1/1; `tests/browser/app.test.js` reload test 1/1; `npm run check:syntax` 92/92; `npm run check:types` exit 0; `npm run test:unit` 118/118; `git diff --check` exit 0.
 - **Files:** `js/app.js`, `AI_WORK_LOG.md`.
 - **Next action:** push and confirm the remote CI run.
+
+## 2026-12-12 - Entry 26: CI follow-up - one warm-up frame before the render loop
+
+- **Evidence:** push run `49001264829` (`cd8de64`) passed the reload assertion and then failed the last check of the same `egress.test.js` case: `renderer.info.memory.geometries` was 318 after the toggle loop but 315 before it (a 3-geometry difference, not an egress leak).
+- **Root cause:** the renderer creates some resources on first use, so `renderer.info` still changes during the first frames after load. A probe with `requestAnimationFrame` buffered read **0 geometries** right after `window.__zkr` was assigned and **397** after the first frames. A slow CI runner sampled the baseline mid-initialisation, so later frames raised the count and the equality check failed. Toggling the overlay is balanced: 311 before and after, on every sample, once the first frame has run.
+- **Fix:** `js/app.js` renders one frame (`composer.render()` when post-FX is on, else `renderer.render()`) before the render loop starts, so the renderer resource set is complete before the debug hook is exposed. The overlay still disposes its geometry and material on every hide.
+- **Verification:** with `requestAnimationFrame` buffered, the post-reload count is now 311 at the hook, after settling, after 8 toggles and after a further second; `tests/browser/egress.test.js` overlay test 1/1; `npm run check:syntax` 92/92; `npm run check:types` exit 0; `npm run test:unit` 118/118.
+- **Files:** `js/app.js`, `AI_WORK_LOG.md`.
+- **Next action:** push and confirm the remote CI run.
