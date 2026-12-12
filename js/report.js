@@ -18,12 +18,12 @@
 /** @typedef {{ subtotal: number, delivery: number, contingency: number, total: number }} CostBreakdown */
 /** @typedef {{ name: string, count: number, price: number, total: number }} CostRow */
 /** @typedef {{ status: string, maxDistance: number | null, reachableCount: number, originsAnalyzed: number, unreachableIds: string[], blockedExits: string[], assumptions: { resolution: number, minPassageWidth: number } }} ReportEgress */
-/** @typedef {{ template: string, placedItems: PlacedItem[], analysis: ReportAnalysis, maxCapacity: number, roomArea: number, projectScore: number, spaceEfficiencyPct: number, brandColor: string, egress?: ReportEgress | null }} ReportState */
+/** @typedef {{ template: string, placedItems: PlacedItem[], analysis: ReportAnalysis, maxCapacity: number, roomArea: number, projectScore: number, spaceEfficiencyPct: number, brandColor: string, activeFloor?: number, floorCount?: number, egress?: ReportEgress | null }} ReportState */
 /** @typedef {{ state: ReportState, ITEM_CATALOG: Record<string, { name: string, cat?: string, seats?: number, price?: number }>, TEMPLATES: Record<string, { label: string, category: string, area: number }>, ROOM_W: number, ROOM_D: number, ROOM_H: number, computeCostBreakdown: (subtotal: number) => CostBreakdown, measure: { list: () => MeasurementRecord[] }, getProjectName: () => string, getExportRef: () => string, FURNITURE_CATEGORIES: Array<{ key: string, label: string }> }} ReportContext */
 /** @typedef {{ n: number, severity: Severity, clearance: number, point: Point2, a: string | undefined, b: string }} ReportIssue */
 /** @typedef {{ n: string, dist: number, status: 'compliant' | 'tight' | 'violation', a: Point2, b: Point2 }} ReportMeasurement */
 /** @typedef {{ id: string | number, floor: boolean, sev: Severity, poly: Point2[], circle: { cx: number, cz: number, r: number } | null }} ReportShape */
-/** @typedef {{ project: string, template: string, category: string, date: Date, ref: string, brand: string, room: { width: number, depth: number, ceiling: number, area: number, areaFt2: number }, counts: { objects: number, seats: number, maxCapacity: number, byType: CostRow[] }, status: { overCap: boolean, accessible: boolean, score: number, efficiency: number, tightest: number, evaluated: number }, egress: ReportEgress | null, tally: { collision: number, critical: number, warning: number }, issues: ReportIssue[], measurements: ReportMeasurement[], shapes: ReportShape[], cost: CostBreakdown & { deliveryRate: number, contingencyRate: number }, schedule: Array<{ name: string | undefined, category: string, x: number, z: number, rot: number, w: number | undefined, d: number | undefined, price: number }>, basis: string[] }} Report */
+/** @typedef {{ project: string, template: string, category: string, date: Date, ref: string, brand: string, floor: { index: number, count: number, label: string }, room: { width: number, depth: number, ceiling: number, area: number, areaFt2: number }, counts: { objects: number, seats: number, maxCapacity: number, byType: CostRow[] }, status: { overCap: boolean, accessible: boolean, score: number, efficiency: number, tightest: number, evaluated: number }, egress: ReportEgress | null, tally: { collision: number, critical: number, warning: number }, issues: ReportIssue[], measurements: ReportMeasurement[], shapes: ReportShape[], cost: CostBreakdown & { deliveryRate: number, contingencyRate: number }, schedule: Array<{ name: string | undefined, category: string, x: number, z: number, rot: number, w: number | undefined, d: number | undefined, price: number }>, basis: string[] }} Report */
 /** @typedef {{ h: string, w: number, align?: 'r' }} PdfCol */
 /** @typedef {string | { t: string, rgb?: [number, number, number] }} PdfCell */
 /** @typedef {{ total?: [string, string] }} PdfTableOptions */
@@ -32,6 +32,7 @@
 
 import { footprintOf, footprintPolygon, NON_FLOOR_TYPES, ANALYSIS_BASIS, SEVERITY_LABEL, MIN_ACCESSIBLE_CLEARANCE } from './spatial-analysis.js';
 import { EGRESS_BASIS } from './egress.js';
+import { activeFloorItems, floorOf } from './floors.js';
 import { esc } from './ws.js';
 
 /** @type {Record<Severity, [number, number, number]>} */
@@ -46,8 +47,13 @@ export function buildReport(ctx) {
   const { state, ITEM_CATALOG, TEMPLATES } = ctx;
   const tpl = TEMPLATES[state.template];
   const room = { width: ctx.ROOM_W, depth: ctx.ROOM_D, ceiling: ctx.ROOM_H };
-  const items = state.placedItems;
+  // The compliance report describes the floor being edited: items, seats,
+  // issues, schedule and cost all come from that floor, and state.analysis /
+  // state.egress / measure.list() were already scoped to it by updateStats.
+  const items = activeFloorItems(state);
   const a = state.analysis;
+  const floorIndex = Number.isInteger(state.activeFloor) ? state.activeFloor : 0;
+  const floorCount = Number.isInteger(state.floorCount) ? state.floorCount : 1;
 
   // unique, stable labels ("Dining Chair 3")
   const seen = {}, totals = {};
@@ -80,6 +86,8 @@ export function buildReport(ctx) {
   return {
     project: ctx.getProjectName(), template: tpl.label, category: tpl.category,
     date: new Date(), ref: ctx.getExportRef(), brand: state.brandColor,
+    // Which floor this report documents (single-floor reports read "Floor 1/1").
+    floor: { index: floorIndex, count: floorCount, label: floorCount > 1 ? `Floor ${floorIndex + 1} of ${floorCount}` : 'Floor 1' },
     room: { ...room, area: state.roomArea, areaFt2: tpl.area },
     counts: { objects: items.length, seats, maxCapacity: state.maxCapacity, byType },
     status: { overCap, accessible: a.accessible, score: state.projectScore, efficiency: state.spaceEfficiencyPct, tightest: a.tightest, evaluated: a.evaluated },
@@ -175,7 +183,7 @@ ul.basis{margin:0;padding-left:18px;color:var(--mute);font-size:12px}ul.basis li
 @media print{body{background:#fff}.sheet{margin:0;box-shadow:none;max-width:none;padding:0}h2{break-after:avoid}table,.plan{break-inside:avoid}}
 @page{size:A4;margin:16mm}
 </style></head><body><div class="sheet">
-<header><div><div class="eyebrow">ZKR Atelier · Compliance report</div><h1>${esc(r.project)}</h1><div class="eyebrow">${esc(r.template)} · ${esc(r.category)}</div></div>
+<header><div><div class="eyebrow">ZKR Atelier · Compliance report</div><h1>${esc(r.project)}</h1><div class="eyebrow">${esc(r.template)} · ${esc(r.category)} · ${esc(r.floor.label)}</div></div>
 <div class="meta">${esc(dateLong(r.date))}<br>REF ${esc(r.ref)}<br>Generated ${esc(r.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}</div></header>
 <div class="verdict">${esc(verdict(r))}</div>
 <div class="tiles">
@@ -272,7 +280,7 @@ export function reportPdf(r, jsPDF) {
   pdf.setFont('courier', 'bold'); pdf.setFontSize(8); pdf.setTextColor(...mute); T('ZKR ATELIER · COMPLIANCE REPORT', M, y);
   pdf.setFont('courier', 'normal'); T(dateLong(r.date), PW - M, y, { align: 'right' }); y += 8;
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(21); pdf.setTextColor(...ink); T(r.project, M, y); y += 6;
-  pdf.setFont('courier', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(...mute); T(`${r.template} · ${r.category}    REF ${r.ref}`, M, y); y += 7;
+  pdf.setFont('courier', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(...mute); T(`${r.template} · ${r.category} · ${r.floor.label}    REF ${r.ref}`, M, y); y += 7;
   const bad = r.tally.collision || !r.status.accessible;
   pdf.setFillColor(244, 240, 231); pdf.rect(M, y - 4.5, CW, 9, 'F'); pdf.setFillColor(...(bad ? SEV_RGB.critical : r.tally.warning ? SEV_RGB.warning : SEV_RGB.ok)); pdf.rect(M, y - 4.5, 1.4, 9, 'F');
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(...ink); T(verdict(r), M + 4, y + 1.2); y += 11;

@@ -6,12 +6,13 @@
 // @ts-check
 
 import { DEFAULT_BRAND_COLOR } from './brand.js';
+import { MAX_FLOORS } from './floors.js';
 
 /** @typedef {{ x: number, z: number }} Point2 */
 /** @typedef {{ width: number, depth: number, height: number }} RoomDims */
-/** @typedef {{ id: string, type: string, x: number, z: number, rotation: number, dims?: { w: number, d: number } }} ProjectItem */
-/** @typedef {{ a: Point2, b: Point2 }} Measurement */
-/** @typedef {{ name: string, template: string, brandColor: string, language: string, room: RoomDims, settings: { fireSafety: boolean, cityTime: number, lightPreset: string, timeAuto: boolean } }} ProjectMeta */
+/** @typedef {{ id: string, type: string, x: number, z: number, rotation: number, floor?: number, dims?: { w: number, d: number } }} ProjectItem */
+/** @typedef {{ a: Point2, b: Point2, floor?: number }} Measurement */
+/** @typedef {{ name: string, template: string, brandColor: string, language: string, room: RoomDims, floorCount: number, settings: { fireSafety: boolean, cityTime: number, lightPreset: string, timeAuto: boolean } }} ProjectMeta */
 /** @typedef {{ format: string, version: number, project: ProjectMeta, items: ProjectItem[], measurements: Measurement[] }} ProjectDocument */
 /** @typedef {{ ok: true, version: number }} EnvelopeSuccess */
 /** @typedef {{ ok: false, error: string }} ValidationFailure */
@@ -19,10 +20,10 @@ import { DEFAULT_BRAND_COLOR } from './brand.js';
 /** @typedef {ValidationSuccess | ValidationFailure} ValidationResult */
 /** @typedef {{ room?: RoomDims, templates?: Record<string, unknown>, catalog?: Record<string, unknown>, languages?: Record<string, unknown>, lightPresets?: string[] }} ValidationOptions */
 /** @typedef {(doc: ProjectDocument) => ProjectDocument} MigrationFn */
-/** @typedef {{ project?: Partial<ProjectMeta>, items?: Array<{ id: string | number, type: string, x: number, z: number, rotation: number, dims?: { w: number, d: number } }>, measurements?: Measurement[] }} ProjectSnapshot */
+/** @typedef {{ project?: Partial<ProjectMeta>, items?: Array<{ id: string | number, type: string, x: number, z: number, rotation: number, floor?: number, dims?: { w: number, d: number } }>, measurements?: Measurement[] }} ProjectSnapshot */
 
 export const FORMAT_ID = 'zkr-atelier-project';
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 export const LIMITS = Object.freeze({
   MAX_FILE_BYTES: 2 * 1024 * 1024,
@@ -33,14 +34,27 @@ export const LIMITS = Object.freeze({
   MAX_ROTATION: 10000,
 });
 
-// Version N → migration to version N+1. There are no historical exported
-// formats yet, so the map is intentionally empty. To add schema version N+1:
+// Version N → migration to version N+1. Schema 1 is the pre-floor format
+// (flat single-room item list); schema 2 adds project.floorCount and a
+// per-item/per-measurement `floor`, so every v1 document migrates to the
+// implicit single floor. To add schema version N+2:
 //   1. bump CURRENT_SCHEMA_VERSION;
-//   2. add a pure `N: (doc) => ({ ...doc, version: N + 1, ... })` entry here;
+//   2. add a pure `N + 1: (doc) => ({ ...doc, version: N + 2, ... })` entry here;
 //   3. add validation for the new shape in validateProjectDocument;
 //   4. add migration + round-trip unit tests.
 /** @type {Record<number, MigrationFn>} */
-export const MIGRATIONS = Object.freeze({});
+export const MIGRATIONS = Object.freeze({
+  // v1 → v2: floors. Existing files describe exactly one floor, so the
+  // migration only ever writes floorCount 1 / floor 0 — a v1 file and its
+  // migrated form describe the identical scene.
+  1: (doc) => ({
+    ...doc,
+    version: 2,
+    project: { ...(doc.project || {}), floorCount: 1 },
+    items: Array.isArray(doc.items) ? doc.items.map((item) => ({ ...item, floor: 0 })) : doc.items,
+    measurements: Array.isArray(doc.measurements) ? doc.measurements.map((m) => ({ ...m, floor: 0 })) : doc.measurements,
+  }),
+});
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -64,6 +78,9 @@ export function createProjectDocument(snapshot) {
   const project = snapshot.project || {};
   const items = Array.isArray(snapshot.items) ? snapshot.items : [];
   const measurements = Array.isArray(snapshot.measurements) ? snapshot.measurements : [];
+  const floorCount = Number.isInteger(project.floorCount)
+    ? Math.min(MAX_FLOORS, Math.max(1, /** @type {number} */ (project.floorCount)))
+    : 1;
   return {
     format: FORMAT_ID,
     version: CURRENT_SCHEMA_VERSION,
@@ -77,6 +94,7 @@ export function createProjectDocument(snapshot) {
         depth: project.room?.depth,
         height: project.room?.height,
       },
+      floorCount,
       settings: {
         fireSafety: !!project.settings?.fireSafety,
         cityTime: project.settings?.cityTime,
@@ -90,6 +108,9 @@ export function createProjectDocument(snapshot) {
       x: it.x,
       z: it.z,
       rotation: it.rotation,
+      // Missing/non-integer floor means the implicit single floor (0), which
+      // is what every pre-floor snapshot and legacy session contains.
+      floor: Number.isInteger(it.floor) ? Math.min(floorCount - 1, Math.max(0, /** @type {number} */ (it.floor))) : 0,
       // Informational only: reconstruction always uses the catalog's fixed
       // footprint, so an imported file cannot inject arbitrary geometry.
       dims: it.dims ? { w: it.dims.w, d: it.dims.d } : undefined,
@@ -97,6 +118,7 @@ export function createProjectDocument(snapshot) {
     measurements: measurements.map(m => ({
       a: { x: m?.a?.x, z: m?.a?.z },
       b: { x: m?.b?.x, z: m?.b?.z },
+      floor: Number.isInteger(m?.floor) ? Math.min(floorCount - 1, Math.max(0, /** @type {number} */ (m.floor))) : 0,
     })),
   };
 }
@@ -154,6 +176,12 @@ export function validateProjectDocument(input, options = {}) {
     || Math.abs(p.room.height - room.height) > 1e-6) {
     return fail('Unsupported room dimensions.');
   }
+  if (!Number.isInteger(p.floorCount)
+    || /** @type {number} */ (p.floorCount) < 1
+    || /** @type {number} */ (p.floorCount) > MAX_FLOORS) {
+    return fail(`Project floor count must be between 1 and ${MAX_FLOORS}.`);
+  }
+  const floorCount = /** @type {number} */ (p.floorCount);
   const s = p.settings;
   if (!isObject(s) || typeof s.fireSafety !== 'boolean') return fail('Project settings are missing or invalid.');
   if (!within(s.cityTime, 0, 24)) return fail('Time of day must be between 0 and 24.');
@@ -175,13 +203,17 @@ export function validateProjectDocument(input, options = {}) {
       return fail('Furniture position is outside the room.');
     }
     if (!finite(raw.rotation) || Math.abs(raw.rotation) > LIMITS.MAX_ROTATION) return fail('Invalid furniture rotation.');
+    // `floor` is optional (every pre-floor file omits it → floor 0); when
+    // present it must name a floor this document actually declares.
+    const floor = raw.floor === undefined ? 0 : /** @type {number} */ (raw.floor);
+    if (!Number.isInteger(floor) || floor < 0 || floor >= floorCount) return fail('Furniture item is on an unknown floor.');
     const dims = raw.dims === undefined ? undefined : {
       w: within(/** @type {{ w: number, d: number }} */ (raw.dims)?.w, 0, room.width * 2) ? /** @type {{ w: number, d: number }} */ (raw.dims).w : null,
       d: within(/** @type {{ w: number, d: number }} */ (raw.dims)?.d, 0, room.depth * 2) ? /** @type {{ w: number, d: number }} */ (raw.dims).d : null,
     };
     if (dims && (dims.w === null || dims.d === null)) return fail('Invalid furniture dimensions.');
     items.push({
-      id: String(id), type: String(raw.type), x: raw.x, z: raw.z, rotation: raw.rotation,
+      id: String(id), type: String(raw.type), x: raw.x, z: raw.z, rotation: raw.rotation, floor,
       ...(dims ? { dims } : {}),
     });
   }
@@ -190,12 +222,18 @@ export function validateProjectDocument(input, options = {}) {
   const rawMeasurements = /** @type {unknown[]} */ (input.measurements || []);
   if (rawMeasurements.length > LIMITS.MAX_MEASUREMENTS) return fail(`Too many measurements (limit ${LIMITS.MAX_MEASUREMENTS}).`);
   const measurements = rawMeasurements.map(m => {
+    const floor = m && isObject(m) && m.floor !== undefined ? /** @type {number} */ (m.floor) : 0;
     if (!isObject(m) || !isObject(m.a) || !isObject(m.b)
       || !within(m.a.x, -room.width / 2, room.width / 2) || !within(m.a.z, -room.depth / 2, room.depth / 2)
-      || !within(m.b.x, -room.width / 2, room.width / 2) || !within(m.b.z, -room.depth / 2, room.depth / 2)) {
+      || !within(m.b.x, -room.width / 2, room.width / 2) || !within(m.b.z, -room.depth / 2, room.depth / 2)
+      || !Number.isInteger(floor) || floor < 0 || floor >= floorCount) {
       return null;
     }
-    return { a: { x: /** @type {number} */ (m.a.x), z: /** @type {number} */ (m.a.z) }, b: { x: /** @type {number} */ (m.b.x), z: /** @type {number} */ (m.b.z) } };
+    return {
+      a: { x: /** @type {number} */ (m.a.x), z: /** @type {number} */ (m.a.z) },
+      b: { x: /** @type {number} */ (m.b.x), z: /** @type {number} */ (m.b.z) },
+      floor: /** @type {number} */ (floor),
+    };
   });
   if (measurements.includes(null)) return fail('Invalid measurement point.');
 
@@ -205,6 +243,7 @@ export function validateProjectDocument(input, options = {}) {
     project: {
       name: p.name, template: p.template, brandColor: p.brandColor, language: p.language,
       room: { width: p.room.width, depth: p.room.depth, height: p.room.height },
+      floorCount,
       settings: {
         fireSafety: s.fireSafety, cityTime: s.cityTime,
         lightPreset: s.lightPreset, timeAuto: s.timeAuto,

@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { bus } from './bus.js';
 import { MIN_ACCESSIBLE_CLEARANCE, CRITICAL_FACTOR, snapPoint } from './spatial-analysis.js';
+import { activeFloorItems, floorOf } from './floors.js';
 
 const COLORS = { compliant: 0x4C8B5A, tight: 0xD6A94A, violation: 0xC43A3A };
 const NEUTRAL = 0x17B6C4;
@@ -89,22 +90,39 @@ export function createMeasureTool(ctx) {
   }
 
   // ---- commit / remove ----
-  function commit(a, b) {
+  function commit(a, b, floor) {
     const dist = Math.hypot(b.x - a.x, b.z - a.z);
     if (dist < 0.02) return;
     const status = statusOf(dist);
     const mesh = segmentMesh(a, b, COLORS[status]); group.add(mesh);
     const label = makeLabel(labelHtml(dist, status), 'measure-label--' + status);
     label._pt = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-    items.push({ id: 'm' + (++seq), a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, dist, status, mesh, label });
+    // New measurements belong to the floor being edited; restores pass their
+    // stored floor. Clamped so no path can create an out-of-range value.
+    const mFloor = Math.min((state.floorCount || 1) - 1, Math.max(0,
+      Number.isInteger(floor) ? floor : (Number.isInteger(state.activeFloor) ? state.activeFloor : 0)));
+    const item = { id: 'm' + (++seq), a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, dist, status, floor: mFloor, mesh, label };
+    items.push(item);
+    applyFloorVisibility(item);
     changed();
   }
   function changed() { ctx.flashSaveStatus?.(); bus.emit('measure', {}); }
 
+  // A measurement is only rendered while its floor is the one being edited.
+  function applyFloorVisibility(item) {
+    const show = floorOf(item) === (Number.isInteger(state.activeFloor) ? state.activeFloor : 0)
+      && state.cityScale === 'interior';
+    item.mesh.visible = show;
+    if (item.label) item.label.style.display = show ? '' : 'none';
+  }
+  // Re-scope every measurement after a floor or view change.
+  function syncFloor() { items.forEach(applyFloorVisibility); }
+
   function snap(e) {
     const hit = ctx.getMouseIntersection(e);
     if (!hit) return null;
-    return snapPoint(state.placedItems, { width: ctx.ROOM_W, depth: ctx.ROOM_D }, hit.point.x, hit.point.z, 0.22);
+    // Snap only to furniture on the floor being edited.
+    return snapPoint(activeFloorItems(state), { width: ctx.ROOM_W, depth: ctx.ROOM_D }, hit.point.x, hit.point.z, 0.22);
   }
 
   const api = {
@@ -139,34 +157,46 @@ export function createMeasureTool(ctx) {
     // Esc: cancel a pending start first; returns true if it did something
     cancelPending() { if (!active || !start) return false; start = null; updatePreview(); bus.emit('measure', {}); return true; },
     pending() { return !!start; },
-    list() { return items.map(({ id, dist, status, a, b }) => ({ id, dist, status, a, b })); },
+    // The inspector manages the floor being edited; other floors' dimensions
+    // are hidden until you switch to them.
+    list() { return items.filter(m => floorOf(m) === (Number.isInteger(state.activeFloor) ? state.activeFloor : 0)).map(({ id, dist, status, a, b }) => ({ id, dist, status, a, b })); },
     remove(id) {
       const i = items.findIndex(m => m.id === id); if (i < 0) return;
       dispose(items[i].mesh); items[i].label.remove(); items.splice(i, 1); changed();
     },
     clear() {
-      if (!items.length) return;
-      items.forEach(m => { dispose(m.mesh); m.label.remove(); }); items.length = 0; changed();
+      const floor = Number.isInteger(state.activeFloor) ? state.activeFloor : 0;
+      const victims = items.filter(m => floorOf(m) === floor);
+      if (!victims.length) return;
+      victims.forEach(m => { dispose(m.mesh); m.label.remove(); });
+      for (let i = items.length - 1; i >= 0; i--) if (floorOf(items[i]) === floor) items.splice(i, 1);
+      changed();
       showToast('Measurements cleared', 'fa-eraser');
     },
-    serialize() { return items.map(({ a, b }) => ({ a, b })); },
+    serialize() { return items.map(({ a, b, floor }) => ({ a, b, floor: floorOf({ floor }) })); },
     restore(arr) {
       items.forEach(m => { dispose(m.mesh); m.label.remove(); }); items.length = 0;
-      (Array.isArray(arr) ? arr : []).forEach(m => { if (m?.a && m?.b && [m.a.x, m.a.z, m.b.x, m.b.z].every(Number.isFinite)) commit(m.a, m.b); });
+      (Array.isArray(arr) ? arr : []).forEach(m => { if (m?.a && m?.b && [m.a.x, m.a.z, m.b.x, m.b.z].every(Number.isFinite)) commit(m.a, m.b, m.floor); });
+      syncFloor();
     },
-    setVisible(v) { group.visible = v; layer.style.display = v ? '' : 'none'; },
+    // Re-render visibility after a floor or interior/city view change.
+    syncFloor,
+    setVisible(v) { group.visible = v; layer.style.display = v ? '' : 'none'; if (v) syncFloor(); },
     // per-frame: keep DOM labels glued to their 3D midpoints
     frame() {
       if (!group.visible) return;
       const rect = renderer.domElement.getBoundingClientRect();
-      const place = (el) => {
+      const floor = Number.isInteger(state.activeFloor) ? state.activeFloor : 0;
+      const place = (el, mFloor) => {
         if (!el?._pt) return;
+        // Labels belong to their floor: hide them the moment you leave it.
+        if (mFloor !== undefined && mFloor !== floor) { el.style.display = 'none'; return; }
         tmp.set(el._pt.x, 0.3, el._pt.z).project(camera);
         el.style.display = tmp.z < 1 && state.cityScale === 'interior' ? 'flex' : 'none';
         el.style.left = rect.left + (tmp.x * 0.5 + 0.5) * rect.width + 'px';
         el.style.top = rect.top + (-tmp.y * 0.5 + 0.5) * rect.height + 'px';
       };
-      items.forEach(m => place(m.label)); place(previewLabel);
+      items.forEach(m => place(m.label, floorOf(m))); place(previewLabel);
     },
   };
 

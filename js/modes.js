@@ -13,6 +13,7 @@
 // overlays, keep the canvas sized).
 import { bus } from './bus.js';
 import { ws, money, clearIssue } from './ws.js';
+import { activeFloorItems } from './floors.js';
 
 const $ = (id) => document.getElementById(id);
 const MODE_LABEL = { design: 'Design', inspect: 'Inspection', present: 'Presentation' };
@@ -71,8 +72,12 @@ export function initModes(ctx) {
   // ---- presentation bar + summary ----
   function renderSummary() {
     const el = $('presentSummary'); if (!el) return;
-    const seats = state.placedItems.reduce((s, i) => s + i.seats, 0);
-    const subtotal = state.placedItems.reduce((s, i) => s + i.price, 0);
+    // The presentation shows the floor being edited (other floors are hidden
+    // in the scene), so every figure here — objects, seats, issues and the
+    // cost of what the audience can actually see — describes that floor.
+    const floorItems = activeFloorItems(state);
+    const seats = floorItems.reduce((s, i) => s + i.seats, 0);
+    const subtotal = floorItems.reduce((s, i) => s + i.price, 0);
     const total = ctx.computeCostBreakdown(subtotal).total;
     const a = state.analysis;
     const issues = a ? a.counts.collision + a.counts.critical + a.counts.warning : 0;
@@ -98,7 +103,7 @@ export function initModes(ctx) {
       grid.appendChild(span);
     };
     stat('Floor area', `${state.roomArea} m²`);
-    stat('Objects', String(state.placedItems.length));
+    stat('Objects', String(floorItems.length));
     stat('Seats', `${seats} / ${state.maxCapacity}`);
     stat('Est. cost', money(total));
 

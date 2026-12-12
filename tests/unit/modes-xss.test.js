@@ -77,4 +77,38 @@ test('script-like string is inert', () => {
   assert.equal(globalThis.window.__xss, undefined);
 });
 
+test('presentation summary counts objects on the active floor only', () => {
+  // modes.js captures the state object at init, so mutate it in place.
+  const original = {
+    floorCount: ctx.state.floorCount,
+    activeFloor: ctx.state.activeFloor,
+    placedItems: ctx.state.placedItems,
+  };
+  try {
+    ctx.state.floorCount = 2;
+    ctx.state.activeFloor = 1;
+    ctx.state.placedItems = [
+      { id: 'ground-1', floor: 0, seats: 2, price: 100 },
+      { id: 'ground-2', floor: 0, seats: 2, price: 100 },
+      { id: 'upper-1', floor: 1, seats: 4, price: 250 },
+    ];
+    projectName.textContent = 'Two Floors';
+    api.renderSummary();
+    const grid = summary.children[2];
+    assert.equal(grid.children[1].children[0].textContent, '1', 'Objects counts only the active floor');
+    assert.equal(grid.children[2].children[0].textContent, '4 / 40', 'Seats counts only the active floor');
+    assert.equal(grid.children[3].children[0].textContent, '$250', 'Est. cost follows the visible floor');
+
+    ctx.state.activeFloor = 0;
+    api.renderSummary();
+    assert.equal(summary.children[2].children[1].children[0].textContent, '2');
+    assert.equal(summary.children[2].children[2].children[0].textContent, '4 / 40');
+    assert.equal(summary.children[2].children[3].children[0].textContent, '$200');
+  } finally {
+    ctx.state.floorCount = original.floorCount;
+    ctx.state.activeFloor = original.activeFloor;
+    ctx.state.placedItems = original.placedItems;
+  }
+});
+
 test.after(() => resetFakeDom());

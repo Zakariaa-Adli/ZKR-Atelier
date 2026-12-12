@@ -28,6 +28,7 @@ import { createProjectIO } from './project-io.js';
 import { createAnalytics } from './analytics.js';
 import { createExport } from './export.js';
 import { DEFAULT_BRAND_COLOR } from './brand.js';
+import { MAX_FLOORS, activeFloorItems, floorOf } from './floors.js';
 
 // ========== DOM QUERY CACHE ==========
 // Caches frequently queried DOM elements so user interaction and update loops
@@ -192,6 +193,7 @@ const I18N = {
     'insight.empty': 'Add furniture to see live layout suggestions.',
     'lang.comingSoon': 'Coming soon',
     'measure.compliant': 'Accessible clearance', 'measure.tight': 'Tight — below recommended', 'measure.violation': 'Too narrow — non-compliant',
+    'floor.readout': 'Floor {n}/{count}',
   },
   fr: {
     'nav.project': 'Projet', 'nav.template': 'Modèle',
@@ -214,6 +216,7 @@ const I18N = {
     'insight.empty': 'Ajoutez du mobilier pour voir des suggestions en direct.',
     'lang.comingSoon': 'Bientôt disponible',
     'measure.compliant': 'Dégagement accessible', 'measure.tight': 'Insuffisant — sous la recommandation', 'measure.violation': 'Trop étroit — non conforme',
+    'floor.readout': 'Étage {n}/{count}',
   },
   ar: {
     'nav.project': 'المشروع', 'nav.template': 'القالب',
@@ -236,6 +239,7 @@ const I18N = {
     'insight.empty': 'أضف أثاثًا لرؤية اقتراحات فورية للتخطيط.',
     'lang.comingSoon': 'قريبًا',
     'measure.compliant': 'تباعد ملائم لإمكانية الوصول', 'measure.tight': 'ضيق — أقل من الموصى به', 'measure.violation': 'ضيق جدًا — غير مطابق',
+    'floor.readout': 'الطابق {n}/{count}',
   },
 };
 function t(key) {
@@ -283,6 +287,11 @@ const state = {
   template: 'cafe',
   brandColor: DEFAULT_BRAND_COLOR,
   fireSafety: false,
+  // P4-3 floors: floorCount = how many floors the project has (≥1),
+  // activeFloor = 0-based index currently being edited. Legacy sessions and
+  // pre-floor project files restore as a single floor.
+  floorCount: 1,
+  activeFloor: 0,
   selectedItem: null,      // catalog key currently armed for placement
   activeItem: null,        // placed item currently selected (for rotate/delete)
   placedItems: [],
@@ -2506,12 +2515,15 @@ function getPlacedIntersection(e) {
   mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(mouse, camera);
-  const meshes = state.placedItems.map(i => i.mesh);
+  // Only the active floor is pickable: items on other floors are hidden and
+  // must never be selected through the raycaster.
+  const floorItems = activeFloorItems(state);
+  const meshes = floorItems.map(i => i.mesh);
   const hits = raycaster.intersectObjects(meshes, true);
   if (!hits.length) return null;
   let obj = hits[0].object;
-  while (obj.parent && !state.placedItems.find(i => i.mesh === obj)) obj = obj.parent;
-  return state.placedItems.find(i => i.mesh === obj) || null;
+  while (obj.parent && !floorItems.find(i => i.mesh === obj)) obj = obj.parent;
+  return floorItems.find(i => i.mesh === obj) || null;
 }
 
 function setCityRayFromEvent(e) {
@@ -2757,7 +2769,13 @@ function findCollidingItem(x, z, radius, excludeId, self) {
   const cand = self && self.dims
     ? footprintOf({ type: self.type, dims: self.dims, rotation: self.rotation || 0, position: { x, z } })
     : { kind: 'circle', cx: x, cz: z, r: radius };
+  // Overlap is a same-floor property: furniture on another floor can never
+  // collide with the spot being tested. Every caller here works on the floor
+  // being edited (ghost preview, drag/rotate validation, interactive place);
+  // restores bypass this check entirely via exactPlacement.
+  const floor = state.activeFloor;
   for (const p of state.placedItems) {
+    if (floorOf(p) !== floor) continue;
     if (excludeId != null && p.id === excludeId) continue;
     if (NON_FLOOR_TYPES.has(p.type)) continue;
     const fp = footprintOf(p);
@@ -2911,7 +2929,10 @@ function setItemRotationRad(item, rad) {
 function duplicateActiveItem() {
   // Match rotateSelected(): fall back to the most recently placed piece so the
   // shortcut still works right after placing, before anything is selected.
-  const src = state.activeItem || state.placedItems[state.placedItems.length - 1];
+  // The fallback only considers the floor being edited — duplicating a hidden
+  // piece from another floor would be inexplicable to the user.
+  const floorItems = activeFloorItems(state);
+  const src = state.activeItem || floorItems[floorItems.length - 1];
   if (!src) { showToast('Select an item to duplicate', 'fa-clone'); return null; }
   const item = placeItem(src.type, new THREE.Vector3(src.position.x + 0.7, 0, src.position.z + 0.7), src.rotation);
   if (item) { setActiveItem(item); showToast(`${item.name} duplicated`, 'fa-clone'); }
@@ -3000,14 +3021,21 @@ function placeItem(type, position, rotY = 0, opts = {}) {
     })();
   }
   
+  // Floor comes from the caller for restores/undo, otherwise the floor being
+  // edited. Clamped defensively so no path can create an out-of-range item.
+  const floor = Math.min(state.floorCount - 1, Math.max(0,
+    Number.isInteger(opts.floor) ? /** @type {number} */ (opts.floor) : state.activeFloor));
   const placed = {
     id: opts.id || (Date.now() + Math.random()),
-    type, position: { x, z }, rotation: rotY, mesh,
+    type, position: { x, z }, rotation: rotY, mesh, floor,
     name: item.name, price: item.price, seats: item.seats,
     footprintRadius: radius, dims,
   };
   state.placedItems.push(placed);
   scene.add(mesh);
+  // Restores and bulk undo can re-place items for several floors in one
+  // batch — only the active floor's items are visible.
+  mesh.visible = floor === state.activeFloor;
   updateStats();
 
   if (!suppressHistory) pushHistory({ action: 'add', item: snapshotItem(placed) });
@@ -3019,7 +3047,7 @@ function placeItemAt(type, x, z, rotY = 0) {
 }
 
 function snapshotItem(placed) {
-  return { id: placed.id, type: placed.type, x: placed.position.x, z: placed.position.z, rotation: placed.rotation };
+  return { id: placed.id, type: placed.type, x: placed.position.x, z: placed.position.z, rotation: placed.rotation, floor: floorOf(placed) };
 }
 
 function disposePlacedMesh(mesh) {
@@ -3059,6 +3087,87 @@ function clearAll(opts = {}) {
   deselectActiveItem();
   updateStats();
   if (!opts.silent) showToast('All items cleared', 'fa-trash');
+}
+
+// ========== FLOORS (P4-3) ==========
+// One room shell, one plan at a time: the active floor decides which items
+// are visible, pickable and analyzed; money totals stay project-wide.
+// Floor add/remove is deliberately not part of undo history — removal is
+// only allowed on an empty upper floor, so no data can ever be lost by it.
+function updateItemVisibility() {
+  const showInterior = state.cityScale === 'interior';
+  state.placedItems.forEach(item => { item.mesh.visible = showInterior && item.floor === state.activeFloor; });
+}
+
+function updateFloorControls() {
+  const readout = document.getElementById('floorReadout');
+  if (readout) readout.textContent = t('floor.readout')
+    .replace('{n}', String(state.activeFloor + 1))
+    .replace('{count}', String(state.floorCount));
+  const prev = document.getElementById('floorPrevBtn');
+  const next = document.getElementById('floorNextBtn');
+  const add = document.getElementById('floorAddBtn');
+  if (prev) prev.disabled = state.activeFloor <= 0;
+  if (next) next.disabled = state.activeFloor >= state.floorCount - 1;
+  if (add) add.disabled = state.floorCount >= MAX_FLOORS;
+}
+
+/**
+ * Switch the floor being edited. Re-scopes visibility, selection, measurement
+ * rendering and every live analysis to the new floor.
+ * @param {number} n @param {{ silent?: boolean }} [opts]
+ * @returns {number} the floor now active
+ */
+function setActiveFloor(n, opts = {}) {
+  const next = Math.min(state.floorCount - 1, Math.max(0, Math.floor(Number(n)) || 0));
+  if (next === state.activeFloor) { updateFloorControls(); return state.activeFloor; }
+  state.activeFloor = next;
+  // An item selected on the previous floor is no longer visible or pickable.
+  if (state.activeItem && floorOf(state.activeItem) !== next) deselectActiveItem();
+  updateItemVisibility();
+  ws.ctx?.measure?.syncFloor?.();
+  updateStats();
+  updateFloorControls();
+  flashSaveStatus();
+  if (!opts.silent) showToast(`Floor ${next + 1} of ${state.floorCount}`, 'fa-layer-group');
+  bus.emit('floor', { floor: next, count: state.floorCount });
+  return next;
+}
+
+/** Add an empty floor above the current one and start editing it. @returns {number|null} */
+function addFloor() {
+  if (state.floorCount >= MAX_FLOORS) {
+    showToast(`Projects are limited to ${MAX_FLOORS} floors`, 'fa-ban');
+    return null;
+  }
+  state.floorCount += 1;
+  setActiveFloor(state.floorCount - 1, { silent: true });
+  updateFloorControls();
+  flashSaveStatus();
+  showToast(`Floor ${state.floorCount} added`, 'fa-layer-group');
+  return state.activeFloor;
+}
+
+/** Remove the uppermost floor. Only allowed when it holds no furniture or measurements. @returns {boolean} */
+function removeTopFloor() {
+  if (state.floorCount <= 1) {
+    showToast('This project only has one floor', 'fa-ban');
+    return false;
+  }
+  const top = state.floorCount - 1;
+  const hasItems = state.placedItems.some(i => floorOf(i) === top);
+  const hasMeasurements = (ws.ctx?.measure?.serialize?.() || []).some(m => floorOf(m) === top);
+  if (hasItems || hasMeasurements) {
+    showToast(`Floor ${top + 1} still has ${hasItems ? 'furniture' : 'measurements'} — clear it first`, 'fa-ban');
+    return false;
+  }
+  state.floorCount -= 1;
+  if (state.activeFloor >= state.floorCount) setActiveFloor(state.floorCount - 1, { silent: true });
+  updateFloorControls();
+  updateStats();
+  flashSaveStatus();
+  showToast(`Floor ${top + 1} removed`, 'fa-layer-group');
+  return true;
 }
 
 // ========== SELECTION (for rotate / delete of existing items) ==========
@@ -3142,6 +3251,16 @@ function applyItemPosition(id, pos) {
   bus.emit('itemchange', { item: placed });
 }
 
+// The floor an undo/redo entry touches — used to follow the change across
+// floors so the result is always visible instead of silently applied to a
+// hidden floor. `undefined` means "stay on the current floor".
+function floorForEntry(entry) {
+  if (entry.action === 'add' || entry.action === 'remove') return floorOf(entry.item);
+  if (entry.action === 'bulkRemove') return entry.items?.length ? floorOf(entry.items[0]) : undefined;
+  const placed = state.placedItems.find(i => i.id === entry.id);
+  return placed ? floorOf(placed) : undefined;
+}
+
 function undo() {
   const entry = undoStack.pop();
   if (!entry) return;
@@ -3150,14 +3269,16 @@ function undo() {
     const placed = state.placedItems.find(i => i.id === entry.item.id);
     if (placed) removePlacedItem(placed, { skipHistory: true });
   } else if (entry.action === 'remove') {
-    placeItem(entry.item.type, new THREE.Vector3(entry.item.x, 0, entry.item.z), entry.item.rotation, { skipAnim: true, id: entry.item.id, exactPlacement: true });
+    placeItem(entry.item.type, new THREE.Vector3(entry.item.x, 0, entry.item.z), entry.item.rotation, { skipAnim: true, id: entry.item.id, exactPlacement: true, floor: floorOf(entry.item) });
   } else if (entry.action === 'bulkRemove') {
-    entry.items.forEach(it => placeItem(it.type, new THREE.Vector3(it.x, 0, it.z), it.rotation, { skipAnim: true, id: it.id, exactPlacement: true }));
+    entry.items.forEach(it => placeItem(it.type, new THREE.Vector3(it.x, 0, it.z), it.rotation, { skipAnim: true, id: it.id, exactPlacement: true, floor: floorOf(it) }));
   } else if (entry.action === 'rotate') {
     applyItemRotation(entry.id, entry.from);
   } else if (entry.action === 'move') {
     applyItemPosition(entry.id, entry.from);
   }
+  const entryFloor = floorForEntry(entry);
+  if (entryFloor !== undefined && entryFloor !== state.activeFloor) setActiveFloor(entryFloor, { silent: true });
   suppressHistory = false;
   redoStack.push(entry);
   updateHistoryButtons();
@@ -3168,7 +3289,7 @@ function redo() {
   if (!entry) return;
   suppressHistory = true;
   if (entry.action === 'add') {
-    placeItem(entry.item.type, new THREE.Vector3(entry.item.x, 0, entry.item.z), entry.item.rotation, { skipAnim: true, id: entry.item.id, exactPlacement: true });
+    placeItem(entry.item.type, new THREE.Vector3(entry.item.x, 0, entry.item.z), entry.item.rotation, { skipAnim: true, id: entry.item.id, exactPlacement: true, floor: floorOf(entry.item) });
   } else if (entry.action === 'remove') {
     const placed = state.placedItems.find(i => i.id === entry.item.id);
     if (placed) removePlacedItem(placed, { skipHistory: true });
@@ -3182,6 +3303,8 @@ function redo() {
   } else if (entry.action === 'move') {
     applyItemPosition(entry.id, entry.to);
   }
+  const entryFloor = floorForEntry(entry);
+  if (entryFloor !== undefined && entryFloor !== state.activeFloor) setActiveFloor(entryFloor, { silent: true });
   suppressHistory = false;
   undoStack.push(entry);
   updateHistoryButtons();
@@ -3404,6 +3527,11 @@ function loadTemplate(name) {
   clearAll({ skipHistory: true, silent: true });
   undoStack.length = 0; redoStack.length = 0; updateHistoryButtons();
   state.template = name;
+  // A template swap starts a fresh single-floor scenario; the session/project
+  // restore paths re-apply their own floorCount right after this.
+  state.floorCount = 1;
+  state.activeFloor = 0;
+  updateFloorControls();
   // Room geometry is the source of truth for physical floor area. Template
   // `area` is scenario metadata in ft² (used for shell costing and display),
   // not the size of the 3D room, which is fixed at ROOM_W × ROOM_D.
@@ -3437,7 +3565,11 @@ function catalogInfo(type) {
   return c ? { seats: c.seats, cat: c.cat } : {};
 }
 function updateStats() {
-  const seats = state.placedItems.reduce((s, i) => s + i.seats, 0);
+  // Occupancy/clearance/egress figures describe the floor being edited, so
+  // furniture on other floors can never contaminate this plan's analysis.
+  // Money totals (liveTotal, cost panel, export sheet) stay project-wide.
+  const floorItems = activeFloorItems(state);
+  const seats = floorItems.reduce((s, i) => s + i.seats, 0);
   const total = state.placedItems.reduce((s, i) => s + i.price, 0);
   const pct = Math.min(100, Math.round((seats / state.maxCapacity) * 100));
   const density = seats / state.roomArea;
@@ -3445,7 +3577,7 @@ function updateStats() {
   animateNumber('capacityCount', seats);
   animateNumber('seatsStat', seats);
   document.getElementById('capacityMax').textContent = state.maxCapacity;
-  document.getElementById('itemCount').textContent = `${state.placedItems.length} item${state.placedItems.length !== 1 ? 's' : ''}`;
+  document.getElementById('itemCount').textContent = `${floorItems.length} item${floorItems.length !== 1 ? 's' : ''}`;
   document.getElementById('occPercent').textContent = pct;
   document.getElementById('occFill').style.width = pct + '%';
   document.getElementById('capacityBar').style.width = pct + '%';
@@ -3453,12 +3585,12 @@ function updateStats() {
   document.getElementById('densityStat').textContent = density.toFixed(2);
   document.getElementById('perSeatStat').textContent = seats > 0 ? (state.roomArea / seats).toFixed(1) + ' m²' : '—';
   document.getElementById('liveTotal').textContent = '$' + total.toLocaleString();
-  document.getElementById('placedCount').textContent = state.placedItems.length;
+  document.getElementById('placedCount').textContent = floorItems.length;
   
   const overCapacity = seats > state.maxCapacity;
   const roomDims = { width: ROOM_W, depth: ROOM_D };
   const egressExits = defaultRoomExits(roomDims);
-  const egress = analyzeEgress(state.placedItems, roomDims, egressExits, { info: catalogInfo });
+  const egress = analyzeEgress(floorItems, roomDims, egressExits, { info: catalogInfo });
   state.egress = egress;
 
   const egressLabelKey = egress.status === 'clear'
@@ -3531,7 +3663,7 @@ function updateStats() {
   // result drives this card, the Design-Intelligence tips, the 3D compliance
   // overlay + collision markers, the inspector and the exported report, so
   // they can never disagree. Thresholds are the app's existing ones. ----
-  const analysis = analyzeLayout(state.placedItems, { width: ROOM_W, depth: ROOM_D }, catalogInfo);
+  const analysis = analyzeLayout(floorItems, { width: ROOM_W, depth: ROOM_D }, catalogInfo);
   state.analysis = analysis;
   const tightestClearance = analysis.tightest;
   const tightestClearanceIds = analysis.tightestIds; // the specific placed item(s) responsible — lets the insight card highlight them in-scene, not just report a number
@@ -3552,7 +3684,7 @@ function updateStats() {
   // though it's a simplification (circular footprints, no overlap
   // subtraction), so it reads as a useful proxy rather than a survey-grade
   // figure. ----
-  const occupiedArea = state.placedItems.reduce((s, i) => s + Math.PI * i.footprintRadius * i.footprintRadius, 0);
+  const occupiedArea = floorItems.reduce((s, i) => s + Math.PI * i.footprintRadius * i.footprintRadius, 0);
   const spaceEfficiencyPct = state.roomArea > 0 ? Math.min(100, Math.round((occupiedArea / state.roomArea) * 100 * 3.1)) : 0;
   // (×3.1 empirically maps "circles-only footprint" coverage into the
   // ~35-75% band a real furnished floor plan actually reads as "efficient",
@@ -3623,6 +3755,9 @@ function updateStats() {
 // access, RAF and the existing scene-highlight callback are injected explicitly.
 const analytics = createAnalytics({
   getState: () => state,
+  // Layout insights and the placed list describe the floor being edited;
+  // cost math (updateCostPanel) keeps the project-wide getState above.
+  getFloorState: () => ({ ...state, placedItems: activeFloorItems(state) }),
   getCatalog: () => ITEM_CATALOG,
   t,
   highlightPlacedItems: (ids) => highlightPlacedItems(ids),
@@ -3929,7 +4064,9 @@ function showEgressPaths(opts = {}) {
 
   const roomDims = { width: ROOM_W, depth: ROOM_D };
   const exits = defaultRoomExits(roomDims);
-  const egress = state.egress || analyzeEgress(state.placedItems, roomDims, exits, { info: catalogInfo });
+  // state.egress is computed per floor by updateStats; the fallback below
+  // mirrors that so paths can never be drawn from another floor's furniture.
+  const egress = state.egress || analyzeEgress(activeFloorItems(state), roomDims, exits, { info: catalogInfo });
   state.egress = egress;
 
   const routeColor = egress.status === 'clear' ? state.brandColor : (egress.status === 'warning' ? 0xD6A94A : 0xC43A3A);
@@ -4111,7 +4248,7 @@ function setCityScale(scale) {
   state.cityBuildMode = false;
   const showInterior = scale === 'interior';
   roomGroup.visible = showInterior;
-  state.placedItems.forEach(item => { item.mesh.visible = showInterior; });
+  updateItemVisibility();
   if (ghostItem) ghostItem.visible = showInterior;
   if (selectionRing) selectionRing.visible = showInterior && !!state.activeItem;
   outlinePass.selectedObjects = (showInterior && state.activeItem) ? [state.activeItem.mesh] : [];
@@ -4137,7 +4274,7 @@ function focusDistrict(id) {
   if (!district) return;
   state.cityScale = 'district';
   roomGroup.visible = false;
-  state.placedItems.forEach(item => { item.mesh.visible = false; });
+  updateItemVisibility();
   if (ghostItem) ghostItem.visible = false;
   if (selectionRing) selectionRing.visible = false;
   outlinePass.selectedObjects = [];
@@ -4171,7 +4308,7 @@ document.querySelectorAll('#viewToggle button').forEach(btn => {
     state.cityScale = 'interior';
     state.cityBuildMode = false;
     roomGroup.visible = true;
-    state.placedItems.forEach(item => { item.mesh.visible = true; });
+    updateItemVisibility();
     if (egressGroup) egressGroup.visible = true;
     scene.fog.near = 26; scene.fog.far = 82;
     document.getElementById('viewportReadout').innerHTML = '<b>CAM</b> · PLAN / TOP';
@@ -4287,6 +4424,11 @@ document.getElementById('zoomOut').addEventListener('click', () => dollyCamera(1
 document.getElementById('resetView').addEventListener('click', () => setCityScale('interior'));
 document.getElementById('rotateLeft').addEventListener('click', () => rotateSelected(-Math.PI/4));
 document.getElementById('rotateRight').addEventListener('click', () => rotateSelected(Math.PI/4));
+
+// ---------- Floors (P4-3) ----------
+document.getElementById('floorPrevBtn')?.addEventListener('click', () => setActiveFloor(state.activeFloor - 1));
+document.getElementById('floorNextBtn')?.addEventListener('click', () => setActiveFloor(state.activeFloor + 1));
+document.getElementById('floorAddBtn')?.addEventListener('click', () => addFloor());
 
 // ---------- Icon rail ----------
 document.getElementById('gridToggleBtn')?.addEventListener('click', () => toggleGrid());
@@ -4532,7 +4674,10 @@ container.addEventListener('dblclick', (e) => {
 });
 
 function rotateSelected(angle) {
-  const item = state.activeItem || state.placedItems[state.placedItems.length - 1];
+  // Fall back to the newest piece on the floor being edited — never rotate a
+  // hidden item that belongs to another floor.
+  const floorItems = activeFloorItems(state);
+  const item = state.activeItem || floorItems[floorItems.length - 1];
   if (!item) return;
   const nextRotation = item.rotation + angle;
   const check = rotationValidation(item, nextRotation);
@@ -4815,6 +4960,8 @@ function saveProjectToStorage() {
       template: state.template,
       brandColor: state.brandColor,
       lang: state.lang,
+      floorCount: state.floorCount,
+      activeFloor: state.activeFloor,
       items: state.placedItems.map(snapshotItem),
       measurements: ws.ctx?.measure.serialize() || state.pendingMeasurements || [],
     };
@@ -4832,7 +4979,7 @@ function sanitizeStoredNumber(value, min = -Infinity, max = Infinity) {
   const n = Number(value);
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
-function sanitizeStoredItems(items) {
+function sanitizeStoredItems(items, floorCount = 1) {
   if (!Array.isArray(items)) return [];
   const seen = new Set();
   const out = [];
@@ -4842,10 +4989,18 @@ function sanitizeStoredItems(items) {
     const z = sanitizeStoredNumber(it.z, -ROOM_D / 2, ROOM_D / 2);
     const rotation = sanitizeStoredNumber(it.rotation);
     if (x === null || z === null || rotation === null) continue;
+    // Pre-floor sessions have no `floor` field → floor 0. A floor outside
+    // the stored floorCount makes the record invalid, like a bad position.
+    let floor = 0;
+    if (it.floor !== undefined) {
+      const stored = sanitizeStoredNumber(it.floor, 0, floorCount - 1);
+      if (stored === null || !Number.isInteger(stored)) continue;
+      floor = stored;
+    }
     const id = (typeof it.id === 'string' || typeof it.id === 'number') ? it.id : (Date.now() + Math.random());
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, type: it.type, x, z, rotation });
+    out.push({ id, type: it.type, x, z, rotation, floor });
   }
   return out;
 }
@@ -4863,15 +5018,25 @@ function loadProjectFromStorage() {
   if (!data || typeof data !== 'object' || typeof data.template !== 'string' || !TEMPLATES[data.template]) return false;
   loadTemplate(data.template);       // rebuilds correct walls/shell/signage for that template
   clearAll({ skipHistory: true, silent: true }); // then remove its default curated furniture set
-  const storedItems = sanitizeStoredItems(data.items);
+  // Floor structure must exist before items are placed so each one lands on
+  // its stored floor. Pre-floor sessions simply restore as one floor.
+  const storedFloorCount = Number.isInteger(data.floorCount) ? Math.min(MAX_FLOORS, Math.max(1, data.floorCount)) : 1;
+  state.floorCount = storedFloorCount;
+  state.activeFloor = 0;
+  updateFloorControls();
+  const storedItems = sanitizeStoredItems(data.items, storedFloorCount);
   if (Array.isArray(data.items) && storedItems.length !== data.items.length) {
     console.warn('ZKR Atelier: skipped invalid saved items', data.items.length - storedItems.length);
   }
   suppressHistory = true;
   storedItems.forEach(it => {
-    placeItem(it.type, { x: it.x, z: it.z }, it.rotation, { id: it.id, skipAnim: true, exactPlacement: true });
+    placeItem(it.type, { x: it.x, z: it.z }, it.rotation, { id: it.id, skipAnim: true, exactPlacement: true, floor: it.floor });
   });
   suppressHistory = false;
+  const storedActiveFloor = sanitizeStoredNumber(data.activeFloor, 0, storedFloorCount - 1);
+  state.activeFloor = storedActiveFloor !== null && Number.isInteger(storedActiveFloor) ? storedActiveFloor : 0;
+  updateItemVisibility();
+  updateFloorControls();
   const nameEl = projectNameEl;
   if (nameEl) {
     nameEl.textContent = (typeof data.projectName === 'string' && data.projectName.trim())
@@ -4899,13 +5064,21 @@ function applyProjectDocument(doc) {
   const p = doc.project;
   loadTemplate(p.template);                 // clears the room, history and template UI
   clearAll({ skipHistory: true, silent: true });
+  // Floor structure comes from the validated document (schema ≥2 always
+  // carries floorCount; the v1→v2 migration supplies it for older files).
+  state.floorCount = Number.isInteger(p.floorCount) ? Math.min(MAX_FLOORS, Math.max(1, p.floorCount)) : 1;
+  state.activeFloor = 0;
+  updateFloorControls();
   suppressHistory = true;
   doc.items.forEach(it => {
     placeItem(it.type, { x: it.x, z: it.z }, it.rotation, {
       id: it.id, skipAnim: true, exactPlacement: true,
+      floor: Number.isInteger(it.floor) ? it.floor : 0,
     });
   });
   suppressHistory = false;
+  state.activeFloor = 0;
+  updateItemVisibility();
 
   if (projectNameEl) projectNameEl.textContent = p.name;
   const colorInput = document.getElementById('brandColor');
@@ -5043,6 +5216,9 @@ const exportCanvas = document.getElementById('exportCanvas');
 const exportCtx = exportCanvas.getContext('2d');
 const exportTool = createExport({
   getState: () => state,
+  // The layout sheet documents the floor being edited (plan + schedule must
+  // match); the quote PDF is a project-wide money document and keeps getState.
+  getFloorItems: () => activeFloorItems(state),
   getTemplates: () => TEMPLATES,
   getCatalog: () => ITEM_CATALOG,
   getElement: (id) => document.getElementById(id),
@@ -5145,6 +5321,7 @@ const workspaceFrame = initWorkspace({
   setItemPositionChecked, setItemRotationRad, rotateSelected, duplicateActiveItem, removePlacedItem,
   undo, redo, historyState: () => ({ undo: undoStack.length, redo: redoStack.length }),
   setCityScale, transitionToView, setQuality, setPostFX, get qualityTiers() { return Object.keys(QUALITY_TIERS); }, toggleGrid, toggleSnap, get snapEnabled() { return snapEnabled; }, toggleFireSafety, toggleCostPanel, enterFirstPerson, exitFirstPerson,
+  setActiveFloor, addFloor, removeTopFloor, MAX_FLOORS,
   openExportModal, openHelpModal, clearIssue, saveProjectFile, loadProjectFile: requestProjectFile,
   closeDrawers: () => { setPanelOpen(leftPanelEl, leftPanelToggle, false); setPanelOpen(rightPanelEl, rightPanelToggle, false); },
   getProjectName: () => projectNameEl.textContent.trim() || 'Untitled Project',
@@ -5154,7 +5331,7 @@ ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
 bus.emit('baseline');
 // Test/inspection hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, outlinePass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, pointInHeroAtelier, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, primaryArterials: PRIMARY_ARTERIAL_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, heroAtelier: HERO_ATELIER, heroCanopy: HERO_CANOPY, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions, analyzeEgress, defaultRoomExits, get egressGroup() { return egressGroup; } };
+if (new URLSearchParams(location.search).has('debug')) window.__zkr = { THREE, scene, camera, renderer, controls, state, ws, ITEM_CATALOG, TEMPLATES, loadTemplate, placeItem, placeItemAt, selectItem, ROOM_W, ROOM_D, bus, smaaPass, gtaoPass, ssaoPass, outlinePass, assets, cityVisuals: getCityVisualsStats(), cityAgents, cityAgentRoutes: ROUTES, cityAgentCounts: AGENT_COUNTS, pointInParcel, pointInHeroAtelier, routeIntersectsParcel, routeIntersectsAtelierWithFootprint, roadsIntersectProtectedZone, vehicleRouteOnRoads, cityRoads: CITY_ROADS, primaryArterials: PRIMARY_ARTERIAL_ROADS, bypassRoads: ATELIER_BYPASS_ROADS, heroAtelier: HERO_ATELIER, heroCanopy: HERO_CANOPY, atelierBuilding: ATELIER_BUILDING, atelierWalk: ATELIER_WALK, vehicleDims: { width: 1.1, length: 2.6 }, openWelcome, closeWelcome: dismissWelcome, hasSeenWelcome, toggleSnap, resolvePlacement, get snapEnabled() { return snapEnabled; }, get ghostSpot() { return ghostSpot; }, get ghostInvalid() { return ghostInvalid; }, saveProjectFile, loadProjectFile: requestProjectFile, importProjectDocumentFile, captureProjectDocument, projectSchemaOptions, analyzeEgress, defaultRoomExits, setActiveFloor, addFloor, removeTopFloor, get egressGroup() { return egressGroup; } };
 const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {

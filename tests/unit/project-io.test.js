@@ -46,25 +46,29 @@ const file = (text, { size, fail, reads } = {}) => ({
   text: async () => { reads?.push(text); if (fail) throw new Error('read failed'); return text; },
 });
 
-test('capture produces a serializable schema-v1 document with exact positions and rotations', () => {
+test('capture produces a serializable schema-v2 document with exact positions, rotations and floors', () => {
   const h = makeIO();
   const doc = h.io.captureProjectDocument();
   assert.equal(doc.format, 'zkr-atelier-project');
-  assert.equal(doc.version, 1);
+  assert.equal(doc.version, 2);
   assert.equal(doc.project.name, 'Café Concept');
   assert.equal(doc.project.template, 'cafe');
   assert.equal(doc.project.brandColor, '#C85A32', 'capture must use the live state brand color');
   assert.equal(doc.project.settings.cityTime, 10.5, 'live time must serialize as canonical 10.5');
+  assert.equal(doc.project.floorCount, 1, 'a project without floors captures as a single floor');
   const placements = (items) => items.map(({ id, type, x, z, rotation }) => ({ id, type, x, z, rotation }));
   assert.deepEqual(placements(doc.items), [
     { id: 'a1', type: 'chair', x: 1.25, z: -4.6, rotation: Math.PI / 4 },
     { id: 'a2', type: 'rect_table', x: -2, z: 1.5, rotation: 0 },
   ]);
+  assert.deepEqual(doc.items.map(i => i.floor), [0, 0], 'legacy items capture onto the single implicit floor');
   const text = serializeProjectDocument(doc);
   assert.equal(serializeProjectDocument(h.io.captureProjectDocument()), text);
   const parsed = parseProjectFile(text, h.io.projectSchemaOptions());
   assert.equal(parsed.ok, true, parsed.error);
   assert.deepEqual(placements(parsed.doc.items), placements(doc.items));
+  assert.deepEqual(parsed.doc.items.map(i => i.floor), [0, 0], 'floors survive a serialize → parse round trip');
+  assert.equal(parsed.doc.project.floorCount, 1);
   assert.deepEqual(h.io.projectSchemaOptions().room, { width: 12, depth: 10, height: 3.4 });
 });
 
@@ -74,8 +78,8 @@ test('saveProjectFile downloads deterministic JSON and reports status', () => {
   assert.equal(h.downloads.length, 1);
   assert.match(h.downloads[0].name, /^zkr-.+\.json$/);
   assert.equal(h.downloads[0].type, 'application/json;charset=utf-8');
-  assert.equal(JSON.parse(h.downloads[0].text).version, 1);
-  assert.match(h.status.textContent, /Saved schema 1 project \(2 items\)/);
+  assert.equal(JSON.parse(h.downloads[0].text).version, 2);
+  assert.match(h.status.textContent, /Saved schema 2 project \(2 items\)/);
   assert.ok(h.toasts.some(t => /Project saved as JSON file/.test(t.message)));
 });
 
@@ -85,8 +89,8 @@ test('valid import applies exact furniture positions and rotations, then clears 
   doc.project.name = 'Imported Concept';
   doc.project.brandColor = '#C85A32';
   doc.items = [
-    { id: 'import-chair', type: 'chair', x: -5.9, z: 4.9, rotation: Math.PI / 2 },
-    { id: 'import-table', type: 'rect_table', x: 1.25, z: -4.6, rotation: 0 },
+    { id: 'import-chair', type: 'chair', x: -5.9, z: 4.9, rotation: Math.PI / 2, floor: 0 },
+    { id: 'import-table', type: 'rect_table', x: 1.25, z: -4.6, rotation: 0, floor: 0 },
   ];
   const ok = await h.io.importProjectDocumentFile(file(serializeProjectDocument(doc)));
   assert.equal(ok, true);
@@ -95,7 +99,7 @@ test('valid import applies exact furniture positions and rotations, then clears 
   assert.equal(h.applied[0].project.name, 'Imported Concept');
   assert.equal(h.applied[0].project.brandColor, '#C85A32', 'import must not rewrite a stored brand color');
   assert.equal(h.input.value, '');
-  assert.match(h.status.textContent, /Loaded schema 1 project \(2 items\)/);
+  assert.match(h.status.textContent, /Loaded schema 2 project \(2 items\)/);
   assert.equal(h.confirms.length, 1);
 });
 

@@ -5,6 +5,7 @@ import {
   createProjectDocument, serializeProjectDocument, validateProjectDocument,
   migrateProjectDocument, parseProjectFile, applyMigrationChain,
 } from '../../js/project-file.js';
+import { MAX_FLOORS } from '../../js/floors.js';
 import { DEFAULT_BRAND_COLOR } from '../../js/brand.js';
 
 const OPTIONS = {
@@ -154,4 +155,79 @@ test('serialize → validate → reserialize round trips without drift', () => {
   assert.equal(second, first);
   const third = serializeProjectDocument(parseProjectFile(second, OPTIONS).doc);
   assert.equal(third, second);
+});
+
+// ---------- P4-3 floors (schema v2) ----------
+
+/** A genuine pre-floor (schema 1) document: no floorCount, no per-item floors. */
+const legacyV1Doc = () => {
+  const doc = validDoc();
+  doc.version = 1;
+  delete doc.project.floorCount;
+  doc.items.forEach(i => delete i.floor);
+  doc.measurements.forEach(m => delete m.floor);
+  return doc;
+};
+
+test('schema 1 documents migrate to schema 2 with a single implicit floor', () => {
+  const migrated = migrateProjectDocument(legacyV1Doc(), OPTIONS);
+  assert.equal(migrated.ok, true, migrated.error);
+  assert.equal(migrated.doc.version, 2);
+  assert.equal(migrated.doc.project.floorCount, 1);
+  assert.deepEqual(migrated.doc.items.map(i => i.floor), [0, 0]);
+  assert.deepEqual(migrated.doc.measurements.map(m => m.floor), [0]);
+  // Migration must not move, drop or invent furniture — only tag it.
+  const placements = (items) => items.map(({ id, type, x, z, rotation }) => ({ id, type, x, z, rotation }));
+  assert.deepEqual(placements(migrated.doc.items), placements(validDoc().items));
+});
+
+test('multi-floor documents round trip through serialize → parse', () => {
+  const doc = createProjectDocument({
+    project: { ...snapshot().project, floorCount: 3 },
+    items: [
+      { id: 'f0', type: 'chair', x: 1, z: 1, rotation: 0, floor: 0 },
+      { id: 'f2', type: 'chair', x: -1, z: -1, rotation: 0, floor: 2 },
+    ],
+    measurements: [{ a: { x: 0, z: 0 }, b: { x: 1, z: 1 }, floor: 2 }],
+  });
+  assert.equal(doc.project.floorCount, 3);
+  assert.deepEqual(doc.items.map(i => i.floor), [0, 2]);
+  assert.deepEqual(doc.measurements.map(m => m.floor), [2]);
+
+  const parsed = parseProjectFile(serializeProjectDocument(doc), OPTIONS);
+  assert.equal(parsed.ok, true, parsed.error);
+  assert.equal(parsed.doc.project.floorCount, 3);
+  assert.deepEqual(parsed.doc.items.map(i => i.floor), [0, 2], 'item floors survive a round trip');
+  assert.deepEqual(parsed.doc.measurements.map(m => m.floor), [2], 'measurement floors survive a round trip');
+});
+
+test('validation rejects unknown floors and out-of-range floor counts', () => {
+  const zero = validDoc(); zero.project.floorCount = 0;
+  assert.match(validateProjectDocument(zero, OPTIONS).error, /floor count/i);
+  const fractional = validDoc(); fractional.project.floorCount = 1.5;
+  assert.match(validateProjectDocument(fractional, OPTIONS).error, /floor count/i);
+  const tooMany = validDoc(); tooMany.project.floorCount = MAX_FLOORS + 1;
+  assert.match(validateProjectDocument(tooMany, OPTIONS).error, /floor count/i);
+
+  const itemAboveCount = validDoc(); itemAboveCount.project.floorCount = 2; itemAboveCount.items[1].floor = 5;
+  assert.match(validateProjectDocument(itemAboveCount, OPTIONS).error, /unknown floor/i);
+  const negativeItemFloor = validDoc(); negativeItemFloor.items[0].floor = -1;
+  assert.match(validateProjectDocument(negativeItemFloor, OPTIONS).error, /unknown floor/i);
+
+  const measurementFloor = validDoc(); measurementFloor.project.floorCount = 2; measurementFloor.measurements[0].floor = 3;
+  assert.match(validateProjectDocument(measurementFloor, OPTIONS).error, /measurement/i);
+});
+
+test('createProjectDocument clamps floorCount and floors into the supported range', () => {
+  const over = createProjectDocument({
+    project: { ...snapshot().project, floorCount: 99 },
+    items: [{ id: 'x', type: 'chair', x: 0, z: 0, rotation: 0, floor: 12 }],
+    measurements: [{ a: { x: 0, z: 0 }, b: { x: 1, z: 1 }, floor: 40 }],
+  });
+  assert.equal(over.project.floorCount, MAX_FLOORS);
+  assert.equal(over.items[0].floor, MAX_FLOORS - 1);
+  assert.equal(over.measurements[0].floor, MAX_FLOORS - 1);
+
+  const under = createProjectDocument({ project: { ...snapshot().project, floorCount: -3 }, items: [], measurements: [] });
+  assert.equal(under.project.floorCount, 1);
 });

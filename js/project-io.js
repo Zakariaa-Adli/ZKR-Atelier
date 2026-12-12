@@ -45,6 +45,7 @@ export function createProjectIO(ctx) {
         brandColor: state.brandColor,
         language: state.lang,
         room: getRoom(),
+        floorCount: Number.isInteger(state.floorCount) ? state.floorCount : 1,
         settings: {
           // Live time auto-advances every frame; its instantaneous phase is UI
           // state, not project data. Persist the canonical live start time so
@@ -59,6 +60,7 @@ export function createProjectIO(ctx) {
       // repeated save → load → save cycles byte-stable.
       items: state.placedItems.map(i => ({
         id: i.id, type: i.type, x: i.position.x, z: i.position.z, rotation: i.rotation,
+        floor: Number.isInteger(i.floor) ? i.floor : 0,
       })),
       measurements: getMeasurements(),
     });

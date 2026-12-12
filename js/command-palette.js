@@ -6,6 +6,7 @@
 // with nothing selected, or any edit outside Design mode) are not listed —
 // nothing here is a dead button.
 import { ws } from './ws.js';
+import { activeFloorItems } from './floors.js';
 
 const MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 const MOD = MAC ? '⌘' : 'Ctrl';
@@ -54,6 +55,14 @@ export function initCommandPalette(ctx, actions) {
     add({ group: 'View', title: 'City overview', icon: 'fa-city', run: () => ctx.setCityScale('city') });
     add({ group: 'View', title: state.firstPerson ? 'Exit walkthrough' : 'First-person walkthrough', icon: 'fa-person-walking', kw: 'wasd', run: () => (state.firstPerson ? ctx.exitFirstPerson() : ctx.enterFirstPerson()) });
 
+    // Floors (P4-3): navigate the plan one floor at a time. Commands are
+    // rebuilt per open, so labels and enablement always track floorCount.
+    add({ group: 'Floors', title: `Go to floor ${state.activeFloor + 1} of ${state.floorCount}`, icon: 'fa-layer-group', kw: 'level story up down switch', enabled: true, run: () => ctx.setActiveFloor(state.activeFloor) });
+    add({ group: 'Floors', title: 'Previous floor', icon: 'fa-chevron-down', kw: 'down below', enabled: state.activeFloor > 0, run: () => ctx.setActiveFloor(state.activeFloor - 1) });
+    add({ group: 'Floors', title: 'Next floor', icon: 'fa-chevron-up', kw: 'up above', enabled: state.activeFloor < state.floorCount - 1, run: () => ctx.setActiveFloor(state.activeFloor + 1) });
+    add({ group: 'Floors', title: 'Add floor above', icon: 'fa-plus', kw: 'new story level create', enabled: state.floorCount < (ctx.MAX_FLOORS || 4), run: () => ctx.addFloor() });
+    add({ group: 'Floors', title: 'Remove top floor (only when empty)', icon: 'fa-minus', kw: 'delete story level', enabled: state.floorCount > 1, run: () => ctx.removeTopFloor() });
+
     // Rendering controls: same setQuality/setPostFX actions as the desktop
     // rail, reachable at narrow viewports without a second settings system.
     (ctx.qualityTiers || []).forEach((tier) => {
@@ -85,12 +94,15 @@ export function initCommandPalette(ctx, actions) {
       add({ group: 'Add furniture', title: `Add ${it.name}`, icon: it.icon, meta: it.price ? '$' + it.price : 'included', kw: `${cat} place furniture ${it.seats ? 'seat' : ''}`, onlyWhenSearching: true,
         run: () => { if (ws.mode !== 'design') actions.setMode('design'); if (state.selectedItem !== key) ctx.selectItem(key); } });
     });
-    // Placed objects: jump to any object in the scene
+    // Placed objects: jump to any object in the scene. Only the floor being
+    // edited is listed — objects on other floors are hidden and cannot be
+    // meaningfully selected or focused.
     if (state.cityScale === 'interior') {
+      const floorItems = activeFloorItems(state);
       const counts = {};
-      state.placedItems.forEach(it => {
+      floorItems.forEach(it => {
         counts[it.type] = (counts[it.type] || 0) + 1;
-        const total = state.placedItems.filter(i => i.type === it.type).length;
+        const total = floorItems.filter(i => i.type === it.type).length;
         add({ group: 'Objects in scene', title: `Select ${it.name}${total > 1 ? ' ' + counts[it.type] : ''}`, icon: ctx.ITEM_CATALOG[it.type].icon, meta: `x ${it.position.x.toFixed(1)} · z ${it.position.z.toFixed(1)}`,
           kw: 'go to find object', onlyWhenSearching: true, run: () => { ctx.setActiveItem(it); ctx.focusSelected(); } });
       });

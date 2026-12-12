@@ -13,6 +13,7 @@
 import { bus } from './bus.js';
 import { ws, esc, fmtM, money, selectIssue, clearIssue, findIssue, issueKey } from './ws.js';
 import { SEVERITY_LABEL, NON_FLOOR_TYPES, MIN_ACCESSIBLE_CLEARANCE } from './spatial-analysis.js';
+import { activeFloorItems } from './floors.js';
 
 const NON_FLOOR_NOTE = { pendant: 'Hangs from the ceiling — not a floor obstacle.', rug: 'Floor covering — not a floor obstacle.', painting: 'Wall-mounted — not a floor obstacle.' };
 const WALL_NAME = { west: 'west', east: 'east', north: 'north', south: 'south' };
@@ -67,7 +68,9 @@ function context() {
 // ---------- helpers ----------
 const nameOf = (item) => item.name;
 function ordinal(item) {
-  const same = ws.ctx.state.placedItems.filter(i => i.type === item.type);
+  // Ordinals ("Chair 3 of 5") count only the floor being edited, so the
+  // inspector and the compliance report name an object the same way.
+  const same = activeFloorItems(ws.ctx.state).filter(i => i.type === item.type);
   return same.length > 1 ? `${same.indexOf(item) + 1} of ${same.length}` : null;
 }
 function itemById(id) { return ws.ctx.state.placedItems.find(i => i.id === id); }
@@ -137,7 +140,7 @@ function render() {
 // What must trigger a DOM rebuild beyond the context key.
 function signature(ctxName) {
   const a = ws.ctx.state.analysis;
-  if (ctxName === 'empty') return a ? `${a.counts.collision}/${a.counts.critical}/${a.counts.warning}/${ws.ctx.state.placedItems.length}` : '';
+  if (ctxName === 'empty') return a ? `${a.counts.collision}/${a.counts.critical}/${a.counts.warning}/${activeFloorItems(ws.ctx.state).length}` : '';
   if (ctxName === 'item') {
     const rec = a?.perItem.get(ws.ctx.state.activeItem.id);
     return rec ? `${rec.worst}:${rec.pairs.map(p => issueKey(p) + Math.round(p.clearance * 100)).join(',')}:${rec.wallIssue ? Math.round(rec.wallIssue.clearance * 100) : ''}` : 'x';
@@ -286,7 +289,7 @@ function buildMeasure() {
 function buildEmpty() {
   const { state } = ws.ctx;
   const a = state.analysis;
-  const n = state.placedItems.length;
+  const n = activeFloorItems(state).length;
   const c = a?.counts || { collision: 0, critical: 0, warning: 0 };
   const total = c.collision + c.critical + c.warning;
   const inspect = ws.mode === 'inspect';

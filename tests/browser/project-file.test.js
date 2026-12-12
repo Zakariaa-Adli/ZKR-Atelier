@@ -57,14 +57,16 @@ test('Save JSON exports a versioned project document via the existing modal', as
     const doc = JSON.parse(text);
     assert.match(download.suggestedFilename(), /^zkr-.*\.json$/);
     assert.equal(doc.format, 'zkr-atelier-project');
-    assert.equal(doc.version, 1);
+    assert.equal(doc.version, 2);
     assert.ok(doc.project.name.length > 0);
+    assert.equal(doc.project.floorCount, 1);
     assert.equal(doc.project.room.width, 12);
     assert.equal(doc.project.room.depth, 10);
     assert.ok(doc.items.length > 0);
     assert.ok(doc.items.every(i => typeof i.id === 'string' && Number.isFinite(i.x) && Number.isFinite(i.z) && Number.isFinite(i.rotation)));
+    assert.ok(doc.items.every(i => i.floor === 0), 'a single-floor project exports every item on floor 0');
     assert.ok(Array.isArray(doc.measurements));
-    assert.match(await page.textContent('#projectFileStatus'), /Saved schema 1 project/);
+    assert.match(await page.textContent('#projectFileStatus'), /Saved schema 2 project/);
     assert.deepEqual(errors, []);
   });
 });

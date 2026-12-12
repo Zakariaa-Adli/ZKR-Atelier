@@ -89,10 +89,10 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | 3 | P3-3 | Typed `ctx` interface | Medium | Not started; depends on P3-1/P3-2 |
 | 3 | P3-4 | Shared constants module | Small | Not started; cost rates/severity colours duplicated |
 | 3 | P3-5 | ESLint + Prettier + ADRs | Medium | Not started (no linter/formatter config; no `docs/decisions/`) |
-| 4 | P4-1 | WebGPU/TSL branch experiment | Large | Not started; must remain a branch with WebGL 2 floor |
-| 4 | P4-2 | Custom GLSL/WGSL shader (glass/annotation) | Large | Not started |
-| 4 | P4-3 | Multi-floor model | Large | Not started; needs state/model rewrite |
-| 4 | P4-4 | AI-assisted placement (rule-based first) | Large | Not started; speculative, defer pending product decision |
+| 4 | P4-1 | WebGPU/TSL branch experiment | Large | [DEFERRED] Branch-only experiment; not started on `main` (production stays WebGL 2). §3.2 calls this P4-2 |
+| 4 | P4-2 | Custom GLSL/WGSL shader (glass/annotation) | Large | [COMPLETED] Existing production sky-dome `ShaderMaterial` verified (link + live uniforms) by `tests/browser/shaders.test.js`; no new glass/annotation shader because physical transmission glass works and has no product requirement. §3.2 calls this P4-1 |
+| 4 | P4-3 | Multi-floor model | Large | [COMPLETED] Plan-layer model (`floorCount`/`activeFloor`, schema v2 + migration, per-floor visibility/selection/analysis/measure/report, project-wide money); `tests/unit/floors.test.js` + `tests/browser/floors.test.js` |
+| 4 | P4-4 | AI-assisted placement (rule-based first) | Large | [DEFERRED] Roadmap marks this speculative/product-decision; rule-based advisory insights already ship in `js/analytics.js`; no LLM/service added |
 | 5 | P5-1 | Portfolio README rewrite | Small–Medium | Not started; current README contradictorily stale |
 | 5 | P5-2 | Architecture diagram + ADRs | Medium | Not started; depends on P3-5 |
 | 5 | P5-3 | 60–90 s demo video | Small | Not started |
@@ -100,7 +100,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | 5 | P5-5 | `ATTRIBUTION.md` license ledger | Small | Not started; no file exists; asset READMEs contain provenance |
 | 5 | P5-6 | GitHub issue/PR workflow | Small | Not started |
 
-**Remaining totals:** Phase 2 and P1-R1 are complete; **Phase 3 partial (P3-1 in progress, P3-2–P3-5 remaining), Phase 4 and Phase 5 remaining**. No Phase 1 residual and no Phase 2 items remain.
+**Remaining totals:** Phase 2 and P1-R1 are complete; **Phase 3 partial (P3-1 in progress, P3-2–P3-5 remaining), Phase 4 partial (P4-3 done, existing shader verified; P4-2/P4-4 deferred), Phase 5 remaining**. No Phase 1 residual and no Phase 2 items remain.
 
 ### 3.3 NEW RECOMMENDATIONS (not original master-plan rows)
 

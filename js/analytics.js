@@ -16,6 +16,12 @@ export function createAnalytics(ctx) {
     now,
   } = ctx;
 
+  // Floor-scoped view of state (P4-3). Layout insights and the placed list
+  // describe the floor being edited; cost math stays project-wide and keeps
+  // using getState. Falls back to getState so callers that predate floors
+  // (and the unit harness) behave exactly as before.
+  const getFloorState = ctx.getFloorState || getState;
+
   const _numberAnims = new Map(); // tracks the in-flight RAF id per element so rapid updates don't race
 
   // Real rule-based analysis over the current placedItems/state — every
@@ -23,7 +29,7 @@ export function createAnalytics(ctx) {
   function renderDesignIntelligence({ seats, total, density, overCapacity, tightestClearance, tightestClearanceIds, accessible, spaceEfficiencyPct, projectScore }) {
     const card = getElement('insightCard');
     if (!card) return;
-    const state = getState();
+    const state = getFloorState();
     const ITEM_CATALOG = getCatalog();
     const tips = [];
 
@@ -123,7 +129,7 @@ export function createAnalytics(ctx) {
   }
 
   function updatePlacedList() {
-    const state = getState();
+    const state = getFloorState();
     const ITEM_CATALOG = getCatalog();
     const list = getElement('placedList');
     if (state.placedItems.length === 0) {

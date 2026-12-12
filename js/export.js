@@ -9,6 +9,17 @@ export function createExport(ctx) {
     getCanvas, getContext, getJsPDFLib, openOverlayFocus, closeOverlayFocus,
     showToast, computeCostBreakdown, requestAnimationFrame: raf, cancelAnimationFrame: cancelRaf } = ctx;
 
+  // Floor-scoped items for the layout sheet; falls back to the project-wide
+  // list so callers that predate floors behave exactly as before.
+  const floorItems = () => (ctx.getFloorItems ? ctx.getFloorItems() : getState().placedItems);
+  // "Floor 2 of 3" (or just "Floor 1" for a single-floor project).
+  const floorLabel = () => {
+    const s = getState();
+    const idx = Number.isInteger(s.activeFloor) ? s.activeFloor : 0;
+    const count = Number.isInteger(s.floorCount) ? s.floorCount : 1;
+    return count > 1 ? `Floor ${idx + 1} of ${count}` : 'Floor 1';
+  };
+
   let exportAnimFrame = null; // single owner of the export-sheet animation; never the main render loop
   // One reference per session so the layout sheet and the report always carry the same REF.
   let _exportRef = null;
@@ -114,7 +125,7 @@ function drawExportSheet(progress) {
   ctx.font = "bold 13px 'Manrope', sans-serif";
   ctx.fillText('ZKR ATELIER · LAYOUT SHEET', 18, 23);
   ctx.font = '11px JetBrains Mono, monospace';
-  ctx.fillText(getTemplates()[state.template].label.toUpperCase() + ' · ' + new Date().toLocaleDateString(), 200, 23);
+  ctx.fillText(getTemplates()[state.template].label.toUpperCase() + ' · ' + floorLabel() + ' · ' + new Date().toLocaleDateString(), 200, 23);
   ctx.fillText('SHEET 01 / 04', W - 110, 23);
 
   const planX = 50, planY = 70, planW = 560, planH = 420;
@@ -168,8 +179,9 @@ function drawExportSheet(progress) {
   ctx.restore();
   ctx.textAlign = 'left';
 
-  const visibleCount = Math.floor(state.placedItems.length * Math.min(1, progress * 1.5));
-  state.placedItems.slice(0, visibleCount).forEach(item => {
+  const sheetItems = floorItems();
+  const visibleCount = Math.floor(sheetItems.length * Math.min(1, progress * 1.5));
+  sheetItems.slice(0, visibleCount).forEach(item => {
     const px = planX + ((item.position.x + 6) / 12) * planW;
     const py = planY + ((item.position.z + 5) / 10) * planH;
 
@@ -252,15 +264,15 @@ function drawExportSheet(progress) {
     ctx.font = "bold 11px 'Manrope', sans-serif";
     ctx.fillText('SCHEDULE', infoX + 12, infoY + 17);
 
-    const seats = state.placedItems.reduce((s,i) => s+i.seats, 0);
-    const subtotal = state.placedItems.reduce((s,i) => s+i.price, 0);
+    const seats = sheetItems.reduce((s,i) => s+i.seats, 0);
+    const subtotal = sheetItems.reduce((s,i) => s+i.price, 0);
     const cost = computeCostBreakdown(subtotal);
     const totalWithFees = Math.round(cost.total);
 
     ctx.font = "11px 'Manrope', sans-serif";
     const rows = [
       ['Floor area', state.roomArea + ' m²'],
-      ['Items', state.placedItems.length + ''],
+      ['Items', sheetItems.length + ''],
       ['Seats', seats + ''],
       ['Density', (seats/state.roomArea).toFixed(2) + ' /m²'],
       ['Fire egress', seats > state.maxCapacity ? 'OVER LIMIT' : 'OK'],
