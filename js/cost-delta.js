@@ -4,13 +4,31 @@
 // (subtotal + 12% delivery & install + 8% contingency); nothing is estimated
 // separately. The delta is the difference between two consecutive real totals,
 // with the cause derived by diffing the placed-item set.
+// @ts-check
 import { bus } from './bus.js';
 import { ws, esc, money, signedMoney } from './ws.js';
 
+/** @typedef {{ id: string, name: string, price: number }} CostItem */
+/** @typedef {{ items: Map<string, { name: string, price: number }>, subtotal: number, total: number }} CostSnapshot */
+/** @typedef {{ delta: number, why: string }} CostChange */
+/** @typedef {{
+ *   state: { placedItems: CostItem[] },
+ *   computeCostBreakdown: (subtotal: number) => { total: number },
+ *   toggleCostPanel: () => void,
+ * }} CostDeltaCtx */
+
+/** @param {Element | null} el @returns {HTMLElement | null} */
+const asHtml = (el) => /** @type {HTMLElement | null} */ (el);
+
+/** @param {CostDeltaCtx} ctx */
 export function initCostDelta(ctx) {
-  const pill = document.getElementById('costPill'); if (!pill) return { reset() {} };
-  const totalEl = pill.querySelector('[data-f="total"]'), chipEl = pill.querySelector('[data-f="delta"]'), whyEl = pill.querySelector('[data-f="why"]');
-  let prev = null;        // { items: Map(id → {name, price}), total }
+  const pill = asHtml(document.getElementById('costPill')); if (!pill) return { reset() {} };
+  const totalEl = asHtml(pill.querySelector('[data-f="total"]'));
+  const chipEl = asHtml(pill.querySelector('[data-f="delta"]'));
+  const whyEl = asHtml(pill.querySelector('[data-f="why"]'));
+  /** @type {CostSnapshot | null} */
+  let prev = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
 
   const snapshot = () => {

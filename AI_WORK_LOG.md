@@ -413,3 +413,13 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Checks:** documentation changes do not touch application source or tests; the full 9-minute browser suite was not rerun because no behaviour changed. Reused the last verified full-suite result at `82b9e5c` (syntax 89/0, types clean, unit 115/0, browser 97/0). `npm run check:types` re-run clean; Markdown links and referenced assets checked against the working tree.
 - **Remaining work (accurate):** P3-2 `cost-delta.js` typing; P3-3 typed `ctx`; P3-4 shared constants; P3-5 ESLint/Prettier/ADRs; P5-2 architecture diagram/ADRs; P5-3 demo video; P5-4 performance methodology page; P5-5 `ATTRIBUTION.md`; P5-6 issue/PR workflow. New recommendations NEW-2 (Batch 3 record) and NEW-3 (clutter cleanup, authorization required) remain.
 - **Next action:** stage only `README.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md` and `AI_WORK_LOG.md`, commit, push to `origin/main`, and verify HEAD synchronization.
+
+---
+
+## 2026-12-12 - Entry 22: P3-2 completion - cost-delta JSDoc typing
+
+- **Scope:** complete the last untyped module in the P3-2 set without changing runtime behaviour.
+- **Change:** added `// @ts-check` to `js/cost-delta.js`; declared `CostItem`, `CostSnapshot`, `CostChange` and `CostDeltaCtx` typedefs; narrowed the pill and its child elements to `HTMLElement` so the existing `dataset` write type-checks; typed `prev` and the timer handle. No logic, selectors, text or event flow changed.
+- **Verification:** `npm run check:types` exit 0; focused `node --test --test-concurrency=1 tests/unit/cost-delta.test.js` **7 passed, 0 failed**; `git diff --check` clean.
+- **Files:** `js/cost-delta.js`, `ZKR_ATELIER_COMPLETE_ROADMAP.md`, `AI_WORK_LOG.md`.
+- **Next action:** commit and push this independently verified batch.
