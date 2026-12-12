@@ -3283,6 +3283,7 @@ function undo() {
   suppressHistory = false;
   redoStack.push(entry);
   updateHistoryButtons();
+  flashSaveStatus();
   showToast('Undone', 'fa-rotate-left');
 }
 function redo() {
@@ -3309,6 +3310,7 @@ function redo() {
   suppressHistory = false;
   undoStack.push(entry);
   updateHistoryButtons();
+  flashSaveStatus();
   showToast('Redone', 'fa-rotate-right');
 }
 document.getElementById('undoBtn').addEventListener('click', undo);

@@ -442,3 +442,12 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Verification:** `npm run check:syntax` **92 files, 0 failed**; `npm run check:types` exit 0; `npm run test:unit` **118 passed, 0 failed**; both formerly failing browser tests pass individually; full sequential `node --test --test-concurrency=1 "tests/browser/*.test.js"` **97 passed, 0 failed, 0 cancelled, 0 skipped** (631 s, exit 0); `git diff --check` exit 0.
 - **Files:** `js/app.js`, `js/report.js`, `js/analytics.js`, `js/measure.js`, `js/spatial-overlay.js`, `js/constants.js` (new), `tests/unit/constants.test.js` (new), `ZKR_ATELIER_COMPLETE_ROADMAP.md`, `AI_WORK_LOG.md`.
 - **Next action:** review the working tree (nothing committed or pushed). Next roadmap item is P3-5 (ESLint/Prettier/ADRs).
+
+## 2026-12-12 - Entry 25: CI follow-up - undo/redo now schedule a session save
+
+- **Evidence:** push run `48996483334` (`b69dfed`) still failed, now 96/97, on the same `egress.test.js` assertion (`afterReload !== afterUndo`).
+- **Root cause:** `undo()` and `redo()` mutate the project but did not call `flashSaveStatus()`, so they never scheduled a session write. On a slow runner the pending write from the previous action fired before the undo click and stored the pre-undo state; the reload then restored that stale state. The unload flush could not help because no save was pending.
+- **Fix:** `undo()` and `redo()` now call `flashSaveStatus()` after their mutation, exactly like `pushHistory()`. The next save (debounced or unload flush) therefore writes the post-undo state.
+- **Verification:** a slow-timing probe that lets the debounced save land before undo, then reloads immediately with no wait, now returns the same egress distance before and after reload; `tests/browser/egress.test.js` overlay test 1/1; `tests/browser/app.test.js` reload test 1/1; `npm run check:syntax` 92/92; `npm run check:types` exit 0; `npm run test:unit` 118/118; `git diff --check` exit 0.
+- **Files:** `js/app.js`, `AI_WORK_LOG.md`.
+- **Next action:** push and confirm the remote CI run.
