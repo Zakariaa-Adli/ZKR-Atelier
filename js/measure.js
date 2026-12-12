@@ -12,8 +12,9 @@ import * as THREE from 'three';
 import { bus } from './bus.js';
 import { MIN_ACCESSIBLE_CLEARANCE, CRITICAL_FACTOR, snapPoint } from './spatial-analysis.js';
 import { activeFloorItems, floorOf } from './floors.js';
+import { SEVERITY_COLOR } from './constants.js';
 
-const COLORS = { compliant: 0x4C8B5A, tight: 0xD6A94A, violation: 0xC43A3A };
+const COLORS = { compliant: SEVERITY_COLOR.ok, tight: SEVERITY_COLOR.warning, violation: SEVERITY_COLOR.critical };
 const NEUTRAL = 0x17B6C4;
 
 export function statusOf(dist) {

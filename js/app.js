@@ -28,6 +28,7 @@ import { createProjectIO } from './project-io.js';
 import { createAnalytics } from './analytics.js';
 import { createExport } from './export.js';
 import { DEFAULT_BRAND_COLOR } from './brand.js';
+import { SEVERITY_COLOR } from './constants.js';
 import { MAX_FLOORS, activeFloorItems, floorOf } from './floors.js';
 
 // ========== DOM QUERY CACHE ==========
@@ -4069,7 +4070,7 @@ function showEgressPaths(opts = {}) {
   const egress = state.egress || analyzeEgress(activeFloorItems(state), roomDims, exits, { info: catalogInfo });
   state.egress = egress;
 
-  const routeColor = egress.status === 'clear' ? state.brandColor : (egress.status === 'warning' ? 0xD6A94A : 0xC43A3A);
+  const routeColor = egress.status === 'clear' ? state.brandColor : (egress.status === 'warning' ? SEVERITY_COLOR.warning : SEVERITY_COLOR.critical);
   const tubeMat = new THREE.MeshBasicMaterial({ color: routeColor, transparent: true, opacity: 0.42 });
   const arrowGeom = new THREE.ConeGeometry(0.16, 0.30, 8);
   const arrowMat = new THREE.MeshBasicMaterial({ color: routeColor, transparent: true, opacity: 0.85 });
@@ -4098,7 +4099,7 @@ function showEgressPaths(opts = {}) {
   // Mark unreachable occupied items so blocked areas are visibly flagged.
   if (egress.unreachableIds?.length) {
     const warnRingGeom = new THREE.RingGeometry(0.35, 0.48, 20);
-    const warnRingMat = new THREE.MeshBasicMaterial({ color: 0xC43A3A, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+    const warnRingMat = new THREE.MeshBasicMaterial({ color: SEVERITY_COLOR.critical, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
     for (const id of egress.unreachableIds) {
       const item = state.placedItems.find(it => it.id === id);
       if (!item) continue;
@@ -4119,7 +4120,7 @@ function showEgressPaths(opts = {}) {
 
   exits.forEach(ex => {
     const isBlocked = blockedSet.has(ex.id) || egress.status === 'blocked';
-    const exColor = isBlocked ? 0xC43A3A : 0x6B8E4E;
+    const exColor = isBlocked ? SEVERITY_COLOR.critical : 0x6B8E4E;
     const exX = Math.max(-ROOM_W / 2 + 0.15, Math.min(ROOM_W / 2 - 0.15, ex.x));
     const exZ = Math.max(-ROOM_D / 2 + 0.15, Math.min(ROOM_D / 2 - 0.15, ex.z));
 
@@ -4950,7 +4951,19 @@ function flashSaveStatus() {
   // Debounce the actual write so rapid actions (e.g. dragging) don't thrash
   // localStorage on every frame-level mutation.
   clearTimeout(persistTimer);
-  persistTimer = setTimeout(saveProjectToStorage, 500);
+  // The pending timer handle is also the "unsaved changes" flag, so the
+  // unload flush below can never write twice or write with no change.
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    saveProjectToStorage();
+  }, 500);
+}
+/** Write a pending debounced save now, so unload cannot drop it. */
+function flushPendingProjectSave() {
+  if (!persistTimer) return;
+  clearTimeout(persistTimer);
+  persistTimer = null;
+  saveProjectToStorage();
 }
 function saveProjectToStorage() {
   try {
@@ -5053,6 +5066,12 @@ function loadProjectFromStorage() {
   bus.emit('baseline');
   return true;
 }
+
+// Persist before the document goes away: a reload, navigation or tab close
+// inside the 500 ms debounce window must not drop the user's last change.
+// `pagehide` covers all of those and is the reliable event for this purpose;
+// the flush runs once because it clears the pending timer first.
+window.addEventListener('pagehide', flushPendingProjectSave);
 
 // ========== PORTABLE PROJECT FILES (P2-4) ==========
 // localStorage keeps its historical session shape; exported .json files use

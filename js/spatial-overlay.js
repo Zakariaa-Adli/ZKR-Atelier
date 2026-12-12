@@ -14,8 +14,7 @@ import * as THREE from 'three';
 import { bus } from './bus.js';
 import { ws, fmtM, selectIssue, findIssue, issueKey } from './ws.js';
 import { footprintPolygon, NON_FLOOR_TYPES } from './spatial-analysis.js';
-
-const SEV_COLOR = { ok: 0x4C8B5A, warning: 0xD6A94A, critical: 0xC43A3A, collision: 0xC43A3A };
+import { SEVERITY_COLOR as SEV_COLOR } from './constants.js';
 const FILL_OPACITY = { ok: 0.14, warning: 0.30, critical: 0.36, collision: 0.42 };
 const MAX_DIM_LABELS = 40;
 

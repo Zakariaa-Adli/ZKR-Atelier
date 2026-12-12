@@ -3,6 +3,8 @@
 // from app.js. DOM lookups, RAF, translations, state and the existing scene
 // highlight callback are injected through ctx — no globals, no app.js import,
 // no module-level DOM access and no new event listeners at module load.
+import { DELIVERY_RATE, CONTINGENCY_RATE } from './constants.js';
+
 /** @param {import('./context-types.js').WorkspaceContext} ctx */
 export function createAnalytics(ctx) {
   const {
@@ -164,8 +166,6 @@ export function createAnalytics(ctx) {
 
   // Single source of truth for cost math — used by both the cost panel and PDF export
   // so delivery/contingency rates can never drift out of sync between the two views.
-  const DELIVERY_RATE = 0.12;
-  const CONTINGENCY_RATE = 0.08;
   function computeCostBreakdown(subtotal) {
     const delivery = subtotal * DELIVERY_RATE;
     const contingency = subtotal * CONTINGENCY_RATE;

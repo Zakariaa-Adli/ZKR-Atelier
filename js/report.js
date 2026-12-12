@@ -34,11 +34,7 @@ import { footprintOf, footprintPolygon, NON_FLOOR_TYPES, ANALYSIS_BASIS, SEVERIT
 import { EGRESS_BASIS } from './egress.js';
 import { activeFloorItems, floorOf } from './floors.js';
 import { esc } from './ws.js';
-
-/** @type {Record<Severity, [number, number, number]>} */
-const SEV_RGB = { ok: [76, 139, 90], warning: [214, 169, 74], critical: [196, 58, 58], collision: [196, 58, 58] };
-/** @type {Record<Severity, string>} */
-const SEV_HEX = { ok: '#4C8B5A', warning: '#D6A94A', critical: '#C43A3A', collision: '#C43A3A' };
+import { DELIVERY_RATE, CONTINGENCY_RATE, SEVERITY_RGB as SEV_RGB, SEVERITY_HEX as SEV_HEX } from './constants.js';
 /** @type {Record<MeasurementRecord['status'], string>} */
 const MEAS_LABEL = { compliant: 'Accessible clearance', tight: 'Tight — below recommended', violation: 'Too narrow' };
 
@@ -93,7 +89,7 @@ export function buildReport(ctx) {
     status: { overCap, accessible: a.accessible, score: state.projectScore, efficiency: state.spaceEfficiencyPct, tightest: a.tightest, evaluated: a.evaluated },
     egress: state.egress || null,
     tally: a.counts, issues, measurements, shapes,
-    cost: { subtotal, delivery: cost.delivery, contingency: cost.contingency, total: cost.total, deliveryRate: 0.12, contingencyRate: 0.08 },
+    cost: { subtotal, delivery: cost.delivery, contingency: cost.contingency, total: cost.total, deliveryRate: DELIVERY_RATE, contingencyRate: CONTINGENCY_RATE },
     schedule: items.map(i => ({ name: label.get(i.id), category: ctx.FURNITURE_CATEGORIES.find(c => c.key === ITEM_CATALOG[i.type].cat)?.label || '', x: i.position.x, z: i.position.z, rot: ((i.rotation * 180 / Math.PI) % 360 + 360) % 360, w: i.dims?.w, d: i.dims?.d, price: i.price })),
     basis: [...ANALYSIS_BASIS, ...EGRESS_BASIS],
   };
@@ -168,14 +164,14 @@ header{border-top:5px solid var(--ink);padding-top:16px;display:flex;justify-con
 .eyebrow{font:600 10px monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}h1{font-size:26px;margin:4px 0 2px;letter-spacing:-.02em}
 .meta{text-align:right;font:11px/1.6 monospace;color:var(--mute)}
 h2{font:700 11px monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
-.verdict{margin:18px 0 0;padding:12px 14px;border-left:4px solid ${r.tally.collision || !r.status.accessible ? '#C43A3A' : r.tally.warning ? '#D6A94A' : '#4C8B5A'};background:var(--bg);font-weight:700}
+.verdict{margin:18px 0 0;padding:12px 14px;border-left:4px solid ${r.tally.collision || !r.status.accessible ? SEV_HEX.critical : r.tally.warning ? SEV_HEX.warning : SEV_HEX.ok};background:var(--bg);font-weight:700}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:16px}
 .tile{background:#fff;padding:12px}.tile span{display:block;font:600 9px monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}.tile b{display:block;font-size:20px;margin-top:4px;letter-spacing:-.03em}
 table{width:100%;border-collapse:collapse;font-size:12px}th{font:600 9.5px monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-align:left;padding:6px 8px;border-bottom:2px solid var(--ink)}
 td{padding:6px 8px;border-bottom:1px solid #ECE7DC;vertical-align:top}td.r,th.r{text-align:right}td.n{font-weight:700;width:34px}.mono{font-family:monospace;font-size:11px}
 tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:none}
 .pill{display:inline-block;padding:1px 7px;border-radius:2px;font:700 9.5px monospace;text-transform:uppercase;letter-spacing:.05em;color:#fff}
-.s-ok{background:#4C8B5A}.s-warning{background:#D6A94A;color:#12243A}.s-critical,.s-collision{background:#C43A3A}
+.s-ok{background:${SEV_HEX.ok}}.s-warning{background:${SEV_HEX.warning};color:#12243A}.s-critical,.s-collision{background:${SEV_HEX.critical}}
 .plan{border:1px solid var(--line);margin-top:8px}.plan svg{display:block;width:100%;height:auto}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--mute);margin-top:8px}.legend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
 ul.basis{margin:0;padding-left:18px;color:var(--mute);font-size:12px}ul.basis li{margin:3px 0}
@@ -195,7 +191,7 @@ ul.basis{margin:0;padding-left:18px;color:var(--mute);font-size:12px}ul.basis li
 
 <h2>1 · Layout &amp; findings</h2>
 <div class="plan">${planSvg(r)}</div>
-<div class="legend"><span><i style="background:#E9E5DA;border:1px solid #12243A"></i>Compliant</span><span><i style="background:#D6A94A"></i>Tight (&lt; ${MIN_ACCESSIBLE_CLEARANCE.toFixed(2)} m)</span><span><i style="background:#C43A3A"></i>Insufficient / collision</span><span><i style="border:1px dashed #8A96A6"></i>Not a floor obstacle</span><span>Numbered markers match the table below</span></div>
+<div class="legend"><span><i style="background:#E9E5DA;border:1px solid #12243A"></i>Compliant</span><span><i style="background:${SEV_HEX.warning}"></i>Tight (&lt; ${MIN_ACCESSIBLE_CLEARANCE.toFixed(2)} m)</span><span><i style="background:${SEV_HEX.critical}"></i>Insufficient / collision</span><span><i style="border:1px dashed #8A96A6"></i>Not a floor obstacle</span><span>Numbered markers match the table below</span></div>
 
 <h2>2 · Compliance summary</h2>
 <table><tbody>
