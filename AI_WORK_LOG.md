@@ -1,29 +1,29 @@
-# ZKR Atelier â€” AI Work Log
+# ZKR Atelier — AI Work Log
 
 Chronological engineering log for Phase 1 Batch 4 completion and handoff on the HP EliteBook 845 G8 (`C:\Users\admin\Documents\zkr-atelier`).
 
 ---
 
-## 2026-12-05 â€” Entry 1: Baseline Inspection & Dependency Restore
+## 2026-12-05 — Entry 1: Baseline Inspection & Dependency Restore
 
 - **Objective:** Verify migrated Git state, Node/npm environment, and existing Batch 4 implementation.
 - **Files changed:** None (read-only inspection + `npm ci` restoring `node_modules`).
 - **What changed:** Verified `main` @ `e7ad5fde246a394c237861c6c5946c549d8bc04e`, Node `v24.21.0`, npm `11.19.0`, Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe`. Installed dev dependencies via `npm ci`.
 - **Tests executed & exact results:**
-  - `npm run check:syntax` â†’ **57 files, 0 failed** (exit 0).
-  - `npm run test:unit` â†’ **23 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 tests/browser/city-visuals.test.js tests/browser/ao-lifecycle.test.js` â†’ **4 passed, 1 failed** (`city resource counts stabilize across repeated quality and postFX cycles`: `textures grew from 53 to 58`).
-  - `node --test --test-concurrency=1 tests/browser/environment.test.js tests/browser/pbr.test.js tests/browser/glb.test.js tests/browser/app.test.js` â†’ **31 passed, 0 failed** (exit 0, 116.65 s).
+  - `npm run check:syntax` → **57 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **23 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 tests/browser/city-visuals.test.js tests/browser/ao-lifecycle.test.js` → **4 passed, 1 failed** (`city resource counts stabilize across repeated quality and postFX cycles`: `textures grew from 53 to 58`).
+  - `node --test --test-concurrency=1 tests/browser/environment.test.js tests/browser/pbr.test.js tests/browser/glb.test.js tests/browser/app.test.js` → **31 passed, 0 failed** (exit 0, 116.65 s).
 - **Known issues:** `ao-lifecycle.test.js` leaked +1 WebGL texture per `low -> high` quality cycle.
 - **Next action:** Diagnose the exact leaked WebGL texture and audit resource ownership/disposal.
 
 ---
 
-## 2026-12-05 â€” Entry 2: Real-Hardware AMD Radeon GPU Benchmark & GTAO vs SSAO Visual Evaluation
+## 2026-12-05 — Entry 2: Real-Hardware AMD Radeon GPU Benchmark & GTAO vs SSAO Visual Evaluation
 
 - **Objective:** Measure real integrated-GPU performance on the HP EliteBook 845 G8 (AMD Ryzen 5 PRO 5650U, AMD Radeon(TM) Graphics) and inspect `high` (SSAO) vs `ultra` (GTAO) visually.
 - **Files changed:** None (temporary screenshots saved in conversation scratch dir, not in repo).
-- **What changed:** Ran Playwright/Chrome without `--enable-unsafe-swiftshader` (`ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)`), `1440Ã—900`, `deviceScaleFactor: 1`, 2 s per tier:
+- **What changed:** Ran Playwright/Chrome without `--enable-unsafe-swiftshader` (`ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)`), `1440×900`, `deviceScaleFactor: 1`, 2 s per tier:
   - Interior: `low` 55.1 FPS (18.14 ms, 1,260 calls/f), `medium` 47.6 FPS (21.00 ms, 1,551 calls/f), `high` 43.8 FPS (22.84 ms, 1,603 calls/f), `ultra` 44.8 FPS (22.34 ms, 1,625 calls/f).
   - City: `low` 59.5 FPS (16.80 ms, 1,065 calls/f), `medium` 37.7 FPS (26.53 ms, 2,090 calls/f), `high` 37.4 FPS (26.75 ms, 2,102 calls/f), `ultra` 39.4 FPS (25.41 ms, 2,098 calls/f).
 - **Tests executed:** Hardware WebGL2 probe + screenshot inspection (`interior_high.png`, `interior_ultra.png`, `city_high.png`, `city_ultra.png`).
@@ -32,7 +32,7 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 
 ---
 
-## 2026-12-05 â€” Entry 3: Resource Lifecycle Audit & Fixes
+## 2026-12-05 — Entry 3: Resource Lifecycle Audit & Fixes
 
 - **Objective:** Eliminate WebGL texture leaks across repeated quality cycles, prevent premature disposal of shared PBR textures, fix HiDPI composer sync, and clean up bus listeners/postprocessing disposal.
 - **Files changed:** `js/pbr.js`, `js/environment.js`, `js/glb.js`, `js/asset-manifest.js`, `js/app.js`, `tests/browser/ao-lifecycle.test.js`, `tests/unit/asset-manifest.test.js`.
@@ -42,19 +42,19 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
   - `js/glb.js`: Guarded `material.map.dispose()` in `dispose()` with `!material.userData?.pbrKind` so disposing GLB never prematurely disposes shared PBR textures.
   - `js/app.js`: Extracted `disposePlacedMesh` shared helper for `removePlacedItem` and `clearAll` and guarded `m.map.dispose()` with `!m.userData?.pbrKind`. Synced `composer.setPixelRatio(pixelRatio)` in `setQuality()`. Removed redundant unscaled `ssaoPass`/`outlinePass`/`bloomPass.setSize(w, h)` calls in `resize` (relying on `composer.setSize(w, h)`). Added full disposal of `composer`, `ssaoPass`, `outlinePass`, `bloomPass`, `outputPass`, and `gtaoPass.gtaoMaterial`/`blendMaterial` on `beforeunload`.
   - `js/asset-manifest.js`: Prevented caching `'disabled-low'`, `'loading'`, or `'pending'` statuses as `loaded: true`.
-  - `tests/browser/ao-lifecycle.test.js`: Updated quality-cycle test to wait for async loaders, warm up `ultra`, and run 4 full `Low â†’ High â†’ Low â†’ Ultra â†’ Low â†’ High` + postFX cycles with `WeakSet` disposed-texture reference checking; added regression test for `removePlacedItem` + `loadTemplate` preserving shared PBR textures.
+  - `tests/browser/ao-lifecycle.test.js`: Updated quality-cycle test to wait for async loaders, warm up `ultra`, and run 4 full `Low → High → Low → Ultra → Low → High` + postFX cycles with `WeakSet` disposed-texture reference checking; added regression test for `removePlacedItem` + `loadTemplate` preserving shared PBR textures.
   - `tests/unit/asset-manifest.test.js`: Added unit test verifying `'disabled-low'` is not cached as `loaded: true`.
 - **Tests executed & exact results:**
-  - `npm run check:syntax` â†’ **57 files, 0 failed** (exit 0).
-  - `npm run test:unit` â†’ **24 passed, 0 failed** (exit 0).
-  - `git diff --check` â†’ exit 0.
-  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` â†’ **37 passed, 0 failed, 0 cancelled, 0 skipped** (159.37 s, exit 0).
+  - `npm run check:syntax` → **57 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **24 passed, 0 failed** (exit 0).
+  - `git diff --check` → exit 0.
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **37 passed, 0 failed, 0 cancelled, 0 skipped** (159.37 s, exit 0).
 - **Known issues:** None blocking Batch 4. Note that `pbr.js` now retains its 8 loaded 1K textures in memory on `low` tier (detaching them from materials) rather than disposing and re-fetching them on every quality toggle.
 - **Next action:** Update `OPENCODE_HANDOFF.md` and prepare final handoff summary (no commits or pushes).
 
 ---
 
-## 2026-12-05 â€” Entry 4: OpenCode Audit Closure (City Lifecycle Contract & Benchmark Methodology)
+## 2026-12-05 — Entry 4: OpenCode Audit Closure (City Lifecycle Contract & Benchmark Methodology)
 
 - **Objective:** Close the two minor issues identified by OpenCode's independent audit (`APPROVE WITH MINOR ISSUES`): (1) make the city visuals lifecycle contract explicit and safe against duplicate greenery/retained resources, and (2) separate indicative historical smoke measurements from a reproducible benchmark protocol, HiDPI limitation, and future results template.
 - **Files changed:** `js/city-visuals.js`, `js/app.js`, `tests/browser/city-visuals.test.js`, `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`.
@@ -64,17 +64,17 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
   - `tests/browser/city-visuals.test.js`: Updated disposal test to verify `instancedCityGreenery` is detached from `scene` before resources are disposed; added a regression test verifying `buildInstancedGreenery()` replacement leaves exactly 1 greenery group in `scene`, does not accumulate `managedResources`, and preserves `facadeMaterials` and `pbrStatus`.
   - `OPENCODE_HANDOFF.md`: Added OpenCode audit resolution, explicit city visuals lifecycle contract, and full Benchmark Methodology (A. Historical smoke measurements, B. Reproducible benchmark protocol, C. HiDPI limitation, D. Future benchmark template).
 - **Tests executed & exact results:**
-  - `npm run check:syntax` â†’ **57 files, 0 failed** (exit 0).
-  - `npm run test:unit` â†’ **24 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 tests/browser/city-visuals.test.js tests/browser/ao-lifecycle.test.js` â†’ **7 passed, 0 failed** (56.32 s, exit 0).
-  - `git diff --check` â†’ exit 0.
+  - `npm run check:syntax` → **57 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **24 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 tests/browser/city-visuals.test.js tests/browser/ao-lifecycle.test.js` → **7 passed, 0 failed** (56.32 s, exit 0).
+  - `git diff --check` → exit 0.
 - **Errors/blockers:** None. Full browser suite (now 38 tests with the new `city-visuals.test.js` case) was not re-run after this narrow city-lifecycle polish; the earlier 37/37 sequential run predates Entry 4.
 - **Remaining risks:** `pbr.js` retains 8 1K textures in memory on `low` tier (detached); real-device HP EliteBook measurements are short 2 s smoke windows at DPR 1 (`deviceScaleFactor: 1`), so DPR > 1 behavior remains unmeasured.
 - **Next action:** OpenCode final review of `git status`, `git diff`, and `OPENCODE_HANDOFF.md` before user-authorized staging/commit.
 
 ---
 
-## 2026-12-05 â€” Entry 5: P2-5 Guided First-Run Flow
+## 2026-12-05 — Entry 5: P2-5 Guided First-Run Flow
 
 - **Objective:** Restore the hidden welcome modal as a persistent, accessible one-time onboarding flow without interrupting returning users or touching saved projects.
 - **Files changed:** `app.html`, `css/polish.css`, `js/app.js`, `tests/browser/app.test.js`, `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`.
@@ -84,40 +84,40 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
   - `js/app.js`: Added a once-per-browser `openWelcome()`/`dismissWelcome()` controller using the existing `openOverlayFocus`/`closeOverlayFocus`/`trapTabKey` helpers; first-run detection requires no saved session and no seen flag; all dismissal paths persist via a dedicated `zkr-atelier-welcome-seen-v1` key with try/catch; welcome now participates in Tab trapping and suppresses background shortcuts/Escape conflicts while open; debug hook exposes `openWelcome`/`closeWelcome`/`hasSeenWelcome` for tests.
   - `tests/browser/app.test.js`: `withApp()` now defaults to marking welcome seen so existing tests are unaffected; added four focused tests covering dialog semantics/focus/trap/Escape/focus restore, persistence across reload without touching saved project data, storage-unavailable fallback, and short/narrow viewport + reduced-motion behavior.
 - **Tests executed & exact results:**
-  - `npm run check:syntax` â†’ **57 files, 0 failed** (exit 0).
-  - `npm run test:unit` â†’ **24 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` â†’ **42 passed, 0 failed, 0 cancelled, 0 skipped** (~196 s, exit 0).
-  - `node --test --test-concurrency=1 --test-name-pattern="welcome" tests/browser/app.test.js` â†’ **4 passed, 0 failed** (exit 0).
-  - `git diff --check` â†’ exit 0.
+  - `npm run check:syntax` → **57 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **24 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **42 passed, 0 failed, 0 cancelled, 0 skipped** (~196 s, exit 0).
+  - `node --test --test-concurrency=1 --test-name-pattern="welcome" tests/browser/app.test.js` → **4 passed, 0 failed** (exit 0).
+  - `git diff --check` → exit 0.
 - **Errors/blockers:** None. No storage/project data overwritten; no duplicate modal or listeners; no errors in browser tests.
 - **Remaining risks:** Storage-disabled browsers dismiss onboarding for the current session only; no dedicated square social/brand image was added (P1-R1 limitation); DPR > 1 performance remains unmeasured.
 - **Next action:** User-authorized commit of P2-5; then `P2-2` Grid + wall snapping.
 
 ---
 
-## 2026-12-05 â€” Entry 6: P2-2 Grid + Wall Snapping
+## 2026-12-05 — Entry 6: P2-2 Grid + Wall Snapping
 
 - **Objective:** Add precise 0.25 m grid and wall snapping to the existing validated placement path without bypassing boundary/collision checks or changing editing workflows.
 - **Files changed:** `js/spatial-analysis.js`, `js/app.js`, `js/command-palette.js`, `tests/unit/spatial-analysis.test.js`, `tests/browser/snapping.test.js`, `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`.
 - **What changed:**
-  - `js/spatial-analysis.js`: Added pure `GRID_SPACING = 0.25`, `WALL_SNAP_THRESHOLD = 0.5` (two grid cells), `snapToGrid()`, `footprintExtents()` and `snapPlacement()`. Grid origin is the room centre; wall candidates use real rotated footprint extents; fixed wall order (north, south, west, east) with strict `<` gives deterministic ties. Snapping returns a candidate only â€” app.js still owns validation.
+  - `js/spatial-analysis.js`: Added pure `GRID_SPACING = 0.25`, `WALL_SNAP_THRESHOLD = 0.5` (two grid cells), `snapToGrid()`, `footprintExtents()` and `snapPlacement()`. Grid origin is the room centre; wall candidates use real rotated footprint extents; fixed wall order (north, south, west, east) with strict `<` gives deterministic ties. Snapping returns a candidate only — app.js still owns validation.
   - `js/app.js`: Planning grid divisions changed from 0.5 m to 0.25 m to match snapping; added `snapEnabled` (on by default), `toggleSnap()` and `resolvePlacement()`; preview, fresh placement, drag-move and numeric edits all call the same resolver from the raw pointer/input point; ghost preview stores `ghostSpot` and validity from the snapped candidate; `placeItem()` snaps before `findNearestValidSpot()` validation; `skipBoundaryCheck` (templates/undo/restore) is untouched.
-  - `js/command-palette.js`: Added "Disable snapping"/"Enable snapping" command using the existing `ctx.toggleSnap()` action â€” no new toolbar UI or settings system.
+  - `js/command-palette.js`: Added "Disable snapping"/"Enable snapping" command using the existing `ctx.toggleSnap()` action — no new toolbar UI or settings system.
   - `tests/unit/spatial-analysis.test.js`: 5 new pure tests for grid math/idempotence, all four walls, threshold/corner tie-breaking, rotated footprints, over-wide items and disabled snapping.
   - `tests/browser/snapping.test.js`: 5 new integration tests for pointer preview/final agreement, snapping toggle, numeric edits + rotation, drag-move snapping, and rejection of invalid snapped overlays.
 - **Tests executed & exact results:**
-  - `npm run check:syntax` â†’ **58 files, 0 failed** (exit 0).
-  - `npm run test:unit` â†’ **29 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` â†’ **47 passed, 0 failed, 0 cancelled, 0 skipped** (~229 s, exit 0).
-  - `node --test --test-concurrency=1 tests/browser/snapping.test.js` â†’ **5 passed, 0 failed** (exit 0).
-  - `git diff --check` â†’ exit 0.
+  - `npm run check:syntax` → **58 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **29 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **47 passed, 0 failed, 0 cancelled, 0 skipped** (~229 s, exit 0).
+  - `node --test --test-concurrency=1 tests/browser/snapping.test.js` → **5 passed, 0 failed** (exit 0).
+  - `git diff --check` → exit 0.
 - **Errors/blockers:** None. All existing placement/rotation/GLB/PBR/environment/city tests remain green; no duplicate grid objects or furniture.
 - **Remaining risks:** Wall threshold of 0.5 m is a chosen product value (two grid cells), not a measured ergonomic result; pixel-space projection quantises pointer tests slightly, so browser assertions use invariants (grid alignment) rather than exact requested raw coordinates; DPR > 1 performance remains unmeasured.
 - **Next action:** User-authorized commit of P2-2; then `P2-4` Project Save/Load JSON with schema versioning.
 
 ---
 
-## 2026-12-05 â€” Entry 7: P2-4 Project Save/Load with JSON Schema Versioning
+## 2026-12-05 — Entry 7: P2-4 Project Save/Load with JSON Schema Versioning
 
 - **Objective:** Add portable, versioned project files with safe atomic import, validation, migration structure and round-trip fidelity without changing local-first storage or project architecture.
 - **Files changed/created:** `js/project-file.js` (new), `tests/unit/project-file.test.js` (new), `tests/browser/project-file.test.js` (new), `js/app.js`, `js/command-palette.js`, `app.html`, `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
@@ -128,68 +128,68 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
   - `js/command-palette.js`: Save/Load project JSON commands reusing existing ctx actions.
   - Tests: 8 unit tests (schema, validation, security, migration chain, round-trip) and 4 browser integration tests (download structure, atomic import/edit/snap, invalid-file rejection with preservation, three-cycle byte stability).
 - **Tests executed & exact results:**
-  - `npm run check:syntax` â†’ **61 files, 0 failed** (exit 0).
-  - `npm run test:unit` â†’ **37 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 tests/browser/project-file.test.js` â†’ **4 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` â†’ **51 passed, 0 failed, 0 cancelled, 0 skipped** (~266 s, exit 0).
-  - `git diff --check` â†’ exit 0.
-  - P2-2 grid visual spot check at 1440Ã—900 and 390Ã—844: grid visible, contained in room, no page overflow, no obvious visual issue.
+  - `npm run check:syntax` → **61 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **37 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 tests/browser/project-file.test.js` → **4 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **51 passed, 0 failed, 0 cancelled, 0 skipped** (~266 s, exit 0).
+  - `git diff --check` → exit 0.
+  - P2-2 grid visual spot check at 1440×900 and 390×844: grid visible, contained in room, no page overflow, no obvious visual issue.
 - **Errors/blockers:** None. Two test-expectation issues were corrected during development (async import wait; live-time/procedural-dims drift); both were resolved by canonicalizing live time and omitting non-authoritative procedural dims, not by weakening assertions.
 - **Remaining risks:** No historical exported formats exist; migrations map is intentionally empty and only structure/current-version behavior is exercised. Per-instance procedural material variation is not serialized. `localStorage` retains its legacy session shape; exported JSON uses the new versioned schema. DPR > 1 performance remains unmeasured.
 - **Next action:** User-authorized commit of P2-2 and P2-4 (both in working tree); then `P2-6` Mobile control parity per roadmap order.
 
 ---
 
-## 2026-12-06 â€” Entry 8: Integration commit/push (P2-2 + P2-4) and P2-6 Mobile Control Parity
+## 2026-12-06 — Entry 8: Integration commit/push (P2-2 + P2-4) and P2-6 Mobile Control Parity
 
-- **Integration commit:** Quality review passed (syntax 61/61, unit 37/37, focused snapping 5/5, focused project-file 4/4, full browser 51/51, `git diff --check` exit 0). Committed as `49282d412bdc413afd34245149d0b48757b8ce13` â€” `Complete P2-2 snapping and P2-4 project persistence` (12 files). `origin/main` was at `e7ad5fd` and was a clean fast-forward (0 behind, 4 ahead); pushed normally to `origin/main`. No force push; `OPENCODE_MIGRATION_HANDOFF.md` stayed untracked.
+- **Integration commit:** Quality review passed (syntax 61/61, unit 37/37, focused snapping 5/5, focused project-file 4/4, full browser 51/51, `git diff --check` exit 0). Committed as `49282d412bdc413afd34245149d0b48757b8ce13` — `Complete P2-2 snapping and P2-4 project persistence` (12 files). `origin/main` was at `e7ad5fd` and was a clean fast-forward (0 behind, 4 ahead); pushed normally to `origin/main`. No force push; `OPENCODE_MIGRATION_HANDOFF.md` stayed untracked.
 - **Objective (P2-6):** Make the existing quality tiers and postFX toggle reachable at narrow viewports through the command palette without changing rendering behavior or adding a second quality system.
 - **Files changed (P2-6, uncommitted):** `js/app.js`, `js/command-palette.js`, `css/workspace.css`, `app.html`, `tests/browser/mobile-controls.test.js` (new), `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
 - **What changed:**
   - `js/app.js`: exposed `setQuality`, `setPostFX` and `qualityTiers` through `ws.ctx`; `setQuality()` now syncs `aria-selected` on the rail options; `setPostFX()` syncs `aria-pressed` on the rail toggle.
-  - `js/command-palette.js`: added four state-labelled "Rendering quality: â€¦" commands (current tier marked `(current)`) plus one "Enable/Disable realistic rendering" command, all calling the existing setters. Tier names come from `ctx.qualityTiers` â€” one source of truth. Running a command now restores focus to the palette trigger.
-  - `css/workspace.css`: palette option rows have a 44px minimum height on narrow viewports â€” the practical mobile touch target, without widening the dense desktop icon rail.
+  - `js/command-palette.js`: added four state-labelled "Rendering quality: …" commands (current tier marked `(current)`) plus one "Enable/Disable realistic rendering" command, all calling the existing setters. Tier names come from `ctx.qualityTiers` — one source of truth. Running a command now restores focus to the palette trigger.
+  - `css/workspace.css`: palette option rows have a 44px minimum height on narrow viewports — the practical mobile touch target, without widening the dense desktop icon rail.
   - `app.html`: initial `aria-pressed="true"` on the postFX rail button.
-  - `tests/browser/mobile-controls.test.js`: 7 tests at 390Ã—844, 375Ã—812 and 1440Ã—900 covering command uniqueness/current labels, 44px row targets, keyboard-only operation and focus restoration, tier selection with the quality rail hidden, repeated postFX toggles, no horizontal overflow and on-screen controls.
+  - `tests/browser/mobile-controls.test.js`: 7 tests at 390×844, 375×812 and 1440×900 covering command uniqueness/current labels, 44px row targets, keyboard-only operation and focus restoration, tier selection with the quality rail hidden, repeated postFX toggles, no horizontal overflow and on-screen controls.
 - **Tests executed & exact results:**
-  - `npm run check:syntax` â†’ **62 files, 0 failed** (exit 0).
-  - `npm run test:unit` â†’ **37 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 tests/browser/mobile-controls.test.js` â†’ **7 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` â†’ **58 passed, 0 failed, 0 cancelled, 0 skipped** (~298 s, exit 0).
-  - `git diff --check` â†’ exit 0.
-  - Visual screenshots of the palette with quality search at 390Ã—844 and 375Ã—812 inspected: panel fits, labels readable, current tier marked, zero horizontal overflow.
+  - `npm run check:syntax` → **62 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **37 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 tests/browser/mobile-controls.test.js` → **7 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **58 passed, 0 failed, 0 cancelled, 0 skipped** (~298 s, exit 0).
+  - `git diff --check` → exit 0.
+  - Visual screenshots of the palette with quality search at 390×844 and 375×812 inspected: panel fits, labels readable, current tier marked, zero horizontal overflow.
 - **Errors/blockers:** One test assertion was corrected during development (odd toggle count expected `!initial`, not `initial`); implementation was unchanged. No test weakened.
 - **Remaining risks:** Mobile access is via the command palette; desktop rail remains primary. Adaptive quality can still lower a tier at runtime as designed. DPR > 1 performance remains unmeasured.
 - **Next action:** User-authorized commit of P2-6 (currently uncommitted); next roadmap item is `P2-1` Real traffic/pedestrian agents, subject to user prioritization.
 
 ---
 
-## 2026-12-06 â€” Entry 9: P2-1 Real traffic & pedestrian agents
+## 2026-12-06 — Entry 9: P2-1 Real traffic & pedestrian agents
 
 - **Integration note:** P2-6 was reviewed, committed as `4598f365285344fc0a0c61dc45b2745e8a4e1657` (`Complete P2-6 mobile control parity`) and pushed normally to `origin/main`. Focused 7/7, syntax 62/62, unit 37/37, full browser 58/58, diff check clean. P2-6 review added 44px palette rows and focus restoration after command execution.
 - **Objective (P2-1):** Replace the deliberately still city with bounded, deterministic, instanced vehicle and pedestrian movement that respects quality tiers and never crosses the Atelier parcel.
 - **Files changed/created:** `js/city-agents.js` (new pure route/data module), `js/app.js`, `tests/unit/city-agents.test.js` (new), `tests/browser/city-agents.test.js` (new), `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
 - **What changed:**
-  - `js/city-agents.js`: closed routes following the neighbourhood street lanes, district primary cross lanes, the real park cross paths (`z=24`, `x=-4`), and the west neighbourhood sidewalk (`x=7.4`); shared `ATELIER_PARCEL`/`ATELIER_WALK` bounds; `pointInParcel()`, exact Liangâ€“Barsky `segmentIntersectsBox()`/`routeIntersectsParcel()`; allocation-free indexed `routePointAt()` with invalid-phase guard; deterministic phases/speeds; tier counts (ultra 14/20, high 10/14, medium 6/8, low 0/0).
+  - `js/city-agents.js`: closed routes following the neighbourhood street lanes, district primary cross lanes, the real park cross paths (`z=24`, `x=-4`), and the west neighbourhood sidewalk (`x=7.4`); shared `ATELIER_PARCEL`/`ATELIER_WALK` bounds; `pointInParcel()`, exact Liang–Barsky `segmentIntersectsBox()`/`routeIntersectsParcel()`; allocation-free indexed `routePointAt()` with invalid-phase guard; deterministic phases/speeds; tier counts (ultra 14/20, high 10/14, medium 6/8, low 0/0).
   - `js/app.js`: `addAtelierParcel()` now uses the shared parcel/walk constants; one `cityAgents` system creates two `InstancedMesh`es with shared geometry/material and per-instance colours; `setQuality()` scales counts; `tick()` updates matrices with reusable `Object3D`/sample objects only when the city is visible; orientation is eased per agent so park path turnarounds do not snap; `beforeunload` disposal is idempotent; debug hook exposes the system, routes and controls for audit.
   - Tests: 4 unit tests (route/parcel exclusion, determinism, tier counts, phase/speed bounds) and 4 browser tests (initialization, movement/parcel safety, quality transitions, idempotent disposal).
 - **Tests executed & exact results:**
-  - `npm run check:syntax` â†’ **65 files, 0 failed** (exit 0).
-  - `npm run test:unit` â†’ **44 passed, 0 failed** (exit 0, after audit hardening).
-  - `node --test --test-concurrency=1 tests/browser/city-agents.test.js` â†’ **4 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` â†’ **62 passed, 0 failed, 0 cancelled, 0 skipped** (~288 s, exit 0, post-audit final run).
-  - `git diff --check` â†’ exit 0.
-  - Screenshots of the city view at 1440Ã—900 and 390Ã—844 inspected: agents are present on roads; no visual conflict with the Atelier parcel.
-- **Independent audit findings & fixes:** (1) 0.5 m route sampling could miss short chords through a parcel corner â€” replaced with exact Liangâ€“Barsky `segmentIntersectsBox()` (unit test proves the old method missed a corner crossing). (2) Two pedestrian routes ran on park grass / district road lanes instead of real paths â€” replaced with the actual park cross paths and west neighbourhood sidewalk. (3) `routePointAt()` used a `for-of` iterator in the hot path and accepted non-finite phases â€” changed to an indexed loop with a finite-phase fallback. (4) Out-and-back park paths could snap orientation at the endpoint â€” per-agent eased orientation in `app.js`. Debug hook now exposes `controls` for camera diagnostics.
-- **Benchmark (headless SwiftShader, not hardware GPU):** AMD Ryzen 5 PRO 5650U, Windows 10.0.26200, Chrome 158.0.8127.37, 1440Ã—900, DPR 1, fixed camera/time, 60-frame warm-up, three 5s windows, `renderer.info.autoReset=false` + reset per window. High tier: agents enabled median **60.2 FPS**, median frame **16.7 ms**, p95 **16.8 ms**, ~1448 calls/frame and ~47,027 tris/frame; agents disabled median **60.2 FPS**, 16.7/16.8 ms, ~1444 calls/frame and ~46,115 tris/frame. Medium enabled and low disabled also measured at 60.2 FPS. FPS is vsync-capped, so no frame-rate delta is resolvable; the agent cost is ~4 draw calls and ~912 triangles per frame. Not a physical-GPU benchmark.
-- **Visual audit:** screenshots inspected at 1440Ã—900 (normal city, wide city, close-up neighbourhood street, park cross paths, Atelier surroundings) and 390Ã—844 / 375Ã—812 (normal city). Vehicles and pedestrians are visible and coherent; no agent enters the Atelier parcel or overlaps buildings; park pedestrians follow the cross paths. Pedestrians remain stylized cylinders without limb detail â€” acceptable for the maquette style.
+  - `npm run check:syntax` → **65 files, 0 failed** (exit 0).
+  - `npm run test:unit` → **44 passed, 0 failed** (exit 0, after audit hardening).
+  - `node --test --test-concurrency=1 tests/browser/city-agents.test.js` → **4 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **62 passed, 0 failed, 0 cancelled, 0 skipped** (~288 s, exit 0, post-audit final run).
+  - `git diff --check` → exit 0.
+  - Screenshots of the city view at 1440×900 and 390×844 inspected: agents are present on roads; no visual conflict with the Atelier parcel.
+- **Independent audit findings & fixes:** (1) 0.5 m route sampling could miss short chords through a parcel corner — replaced with exact Liang–Barsky `segmentIntersectsBox()` (unit test proves the old method missed a corner crossing). (2) Two pedestrian routes ran on park grass / district road lanes instead of real paths — replaced with the actual park cross paths and west neighbourhood sidewalk. (3) `routePointAt()` used a `for-of` iterator in the hot path and accepted non-finite phases — changed to an indexed loop with a finite-phase fallback. (4) Out-and-back park paths could snap orientation at the endpoint — per-agent eased orientation in `app.js`. Debug hook now exposes `controls` for camera diagnostics.
+- **Benchmark (headless SwiftShader, not hardware GPU):** AMD Ryzen 5 PRO 5650U, Windows 10.0.26200, Chrome 158.0.8127.37, 1440×900, DPR 1, fixed camera/time, 60-frame warm-up, three 5s windows, `renderer.info.autoReset=false` + reset per window. High tier: agents enabled median **60.2 FPS**, median frame **16.7 ms**, p95 **16.8 ms**, ~1448 calls/frame and ~47,027 tris/frame; agents disabled median **60.2 FPS**, 16.7/16.8 ms, ~1444 calls/frame and ~46,115 tris/frame. Medium enabled and low disabled also measured at 60.2 FPS. FPS is vsync-capped, so no frame-rate delta is resolvable; the agent cost is ~4 draw calls and ~912 triangles per frame. Not a physical-GPU benchmark.
+- **Visual audit:** screenshots inspected at 1440×900 (normal city, wide city, close-up neighbourhood street, park cross paths, Atelier surroundings) and 390×844 / 375×812 (normal city). Vehicles and pedestrians are visible and coherent; no agent enters the Atelier parcel or overlaps buildings; park pedestrians follow the cross paths. Pedestrians remain stylized cylinders without limb detail — acceptable for the maquette style.
 - **Errors/blockers:** Two development-time defects found and fixed: an out-of-scope variable in `routePointAt()` and an over-strict test expecting a fixed initial tier after adaptive downgrade. No test weakened.
 - **Remaining risks:** Agent sizes/counts were tuned for legibility at city scale; no hardware-GPU benchmark was obtained. `low` disables agents entirely; adaptive downgrade can still reduce counts indirectly.
 - **Next action:** User-authorized review/commit of P2-1; next roadmap item is `P2-7` Accessibility completion, then `P2-3` measured egress paths.
 
 ---
 
-## 2026-12-06 â€” Entry 10: P2-7 Accessibility completion & CI audit
+## 2026-12-06 — Entry 10: P2-7 Accessibility completion & CI audit
 
 - **Files changed/created:** `js/app.js`, `css/workspace.css`, `app.html`, `tests/browser/accessibility.test.js` (new), `tests/browser/project-file.test.js` (CI flake hardening), `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`, `ZKR_ATELIER_COMPLETE_ROADMAP.md`.
 - **Findings & fixes:**
@@ -197,152 +197,152 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
   - Cost panel had no dialog semantics. Added `role="dialog"`, `aria-modal="true"` and `aria-labelledby="costPanelTitle"` (existing focus trap retained).
   - Template/language/quality triggers gained explicit `aria-label`s.
   - `prefers-reduced-motion` did not stop the JS day/night cycle. `tick()` now freezes auto time advance when reduced motion is requested.
-  - Smallest chrome text labels (8â€“9px) raised to 10px and darkened to an AA-friendly token; decorative icon sizes untouched.
+  - Smallest chrome text labels (8–9px) raised to 10px and darkened to an AA-friendly token; decorative icon sizes untouched.
   - RTL: mirrored dropdown metadata and mobile quality dropdown anchoring. Verified `dir="rtl"` via the actual language menu with no overflow.
   - No unnamed interactive controls were found in a browser scan.
 - **Automated accessibility tests:** new `tests/browser/accessibility.test.js` (6 tests): dialog semantics, dropdown keyboard/focus, quality selection state, RTL via real menu, reduced motion, label size/contrast/names. Focused result: **6 passed, 0 failed** (exit 0).
-- **Manual/visual:** screenshots inspected at 1440Ã—900 (normal, template dropdown with focused option, cost panel, RTL Arabic), 390Ã—844 and 375Ã—812 (normal), and 390Ã—844 command palette. No overflow, clipped controls or contrast problem observed; focus rings visible; RTL layout readable with mixed LTR numerals.
+- **Manual/visual:** screenshots inspected at 1440×900 (normal, template dropdown with focused option, cost panel, RTL Arabic), 390×844 and 375×812 (normal), and 390×844 command palette. No overflow, clipped controls or contrast problem observed; focus rings visible; RTL layout readable with mixed LTR numerals.
 - **CI audit:** workflow triggers push/PR to `main` + manual dispatch; Node 24; `npm ci`; npm cache; Chrome availability check; syntax; unit; sequential browser tests. No build/artifact/permissions issues for this static app. `gh` authenticated and used. Latest remote run for `cc8aeb5` is **success** (all steps success, 0 skipped failed); earlier `49282d4` run failed on a Playwright `#exportBtn` actionability timeout in a ~47-minute slow runner, not an assertion. Hardened `project-file.test.js` by using direct DOM clicks for those two synchronous buttons, preserving assertions.
 - **Local CI-equivalent:** `npm ci` (0 vulnerabilities), `npm run check:syntax` (66 files, 0 failed), `npm run test:unit` (44 passed), focused `tests/browser/accessibility.test.js` (6 passed), focused `tests/browser/project-file.test.js` after CI-flake hardening (4 passed), full sequential browser suite **68 passed, 0 failed, 0 cancelled, 0 skipped** (~352 s, exit 0), `git diff --check` exit 0.
 - **Vehicle/Atelier check (finalization):** investigated the reported "cars through the Atelier" concern. It is **not reproducible** in P2-1: the historical traffic-loop defect was fixed earlier (`docs/DEVELOPMENT_HISTORY.md`), and all six current P2-1 routes were verified with exact segment-vs-expanded-rectangle checks: 0 crossings of `ATELIER_PARCEL` or `ATELIER_WALK` at 0.5 m margin. No code change needed; any future route addition must re-run `routeIntersectsParcel()`. This is not P2-3 scope (measured egress paths) and was not deferred as an open defect.
-- **Remaining limitations:** no axe-core dependency or screen-reader session; automated checks supplement manual keyboard/visual review, not a full WCAG certification. CI runtime is long (~35â€“47 min) with no job timeout configured; latest remote CI is green.
+- **Remaining limitations:** no axe-core dependency or screen-reader session; automated checks supplement manual keyboard/visual review, not a full WCAG certification. CI runtime is long (~35–47 min) with no job timeout configured; latest remote CI is green.
 - **Next action:** P2-7 remains uncommitted for review. Next roadmap item: `P2-3` measured egress paths.
 
 ---
 
-## 2026-12-06 â€” Entry 11: Vehicle/Atelier visual correction
+## 2026-12-06 — Entry 11: Vehicle/Atelier visual correction
 
-- **Root cause:** previous route validation checked only centreline distance to the protected parcel/walk, not the rendered 2.6 Ã— 1.1 vehicle footprint or the actual 6.7 Ã— 5.5 Atelier building footprint; no vehicle route served the secondary road beside the Atelier, so the visually adjacent road could be misread as traffic crossing the parcel. No coordinate/transform mismatch or old traffic loop exists in current source.
+- **Root cause:** previous route validation checked only centreline distance to the protected parcel/walk, not the rendered 2.6 × 1.1 vehicle footprint or the actual 6.7 × 5.5 Atelier building footprint; no vehicle route served the secondary road beside the Atelier, so the visually adjacent road could be misread as traffic crossing the parcel. No coordinate/transform mismatch or old traffic loop exists in current source.
 - **Fix (route correction, Option A):** added `ATELIER_BUILDING` and `VEHICLE_DIMS` to `js/city-agents.js` and a fourth vehicle route `canal-quarter-road` on the existing z=27 secondary road, both lanes on its northern half (`z=25.0`, `z=26.2`), safely south of the datum walk. Added `segmentFootprintExtents()`, `segmentIntersectsFootprint()` and `routeIntersectsAtelierWithFootprint()` for reusable, direction-aware vehicle-footprint validation against building + parcel + walk with a 0.5 m margin. `js/app.js` now builds the Atelier from the shared building constants; no city layout or Atelier relocation was made.
 - **Tests:** `tests/unit/city-agents.test.js` now asserts 7 routes / 4 vehicle routes, footprint-aware clearance for every vehicle route, interpolated-position clearance at 0.01 phase steps, and that the new route stays on real road geometry. `tests/browser/city-agents.test.js` asserts live vehicle routes clear the rendered Atelier with footprint + margin and checks shared building constants.
-- **Visual verification:** Playwright screenshots at 1440Ã—900, 390Ã—844 and 375Ã—812: full city, Atelier close-up at two animation phases, and top-down Atelier view. A vehicle is visible on the z=27 road staying on the roadway; no vehicle overlaps the Atelier building, parcel or walk. Rendered live footprint clearance to the building was >17 m at all sampled phases; 0 overlaps.
+- **Visual verification:** Playwright screenshots at 1440×900, 390×844 and 375×812: full city, Atelier close-up at two animation phases, and top-down Atelier view. A vehicle is visible on the z=27 road staying on the roadway; no vehicle overlaps the Atelier building, parcel or walk. Rendered live footprint clearance to the building was >17 m at all sampled phases; 0 overlaps.
 - **Validation:** `npm run check:syntax` 66/66 (exit 0); `npm run test:unit` 46/46 (exit 0); focused `tests/browser/city-agents.test.js` 4/4 (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` 68/68 (exit 0, ~353 s); `git diff --check` exit 0.
 - **Remaining limitation:** validation uses conservative oriented rectangle extents for the vehicle body; it does not model future per-vehicle decorative geometry. P2-3 measured egress paths remain separate and were not started.
 
 ---
 
-## 2026-12-06 â€” Entry 12: Definitive Atelier city-layout redesign
+## 2026-12-06 — Entry 12: Definitive Atelier city-layout redesign
 
 - **Root cause:** the real conflict was the straight west secondary road at z=27 running immediately south of the Atelier parcel, while the building's entrance/datum faced north and the pedestrian walk was on the south side. The previous route-only fix placed vehicles on that adjacent road, making the road appear to pass under/through the Atelier approach. Centerline checks could not resolve a rendered-layout problem.
-- **Fix (map redesign, not route-only):** replaced `addCityRoad(-30, 27, 44, 5.4)` with a continuous five-segment bypass shared from `js/city-agents.js`: west approach (-52..-30 at z27), west link (x-30, z27..44), north bypass (x-30..-13 at z44), east link (x-13, z27..44), east approach (x-13..-8 at z27). The Atelier walk was moved to the north-facing entrance: center (-21.5, 39.6), 1.25 Ã— 3.4, meeting the bypass south edge. The vehicle route was replaced with a two-lane loop on the bypass. Atelier position and parcel were unchanged.
+- **Fix (map redesign, not route-only):** replaced `addCityRoad(-30, 27, 44, 5.4)` with a continuous five-segment bypass shared from `js/city-agents.js`: west approach (-52..-30 at z27), west link (x-30, z27..44), north bypass (x-30..-13 at z44), east link (x-13, z27..44), east approach (x-13..-8 at z27). The Atelier walk was moved to the north-facing entrance: center (-21.5, 39.6), 1.25 × 3.4, meeting the bypass south edge. The vehicle route was replaced with a two-lane loop on the bypass. Atelier position and parcel were unchanged.
 - **Validation added:** `CITY_ROADS`/`ATELIER_BYPASS_ROADS` are now shared with `app.js`; `roadsIntersectProtectedZone()` checks rendered roads against the building and parcel, and `vehicleRouteOnRoads()` samples each route with vehicle extents (corners checked by center because orientation eases in `app.js`). Unit tests assert 5 bypass segments, walk on the north side, footprint clearance and road connectivity by shared geometry.
-- **Visual verification:** baseline (previous layout) showed a straight road immediately south of the Atelier with the walk on the wrong side. After: screenshots at 1440Ã—900, 390Ã—844 and 375Ã—812 show a clear U-shaped road around the Atelier, a north walkway to the entrance, vehicles on the bypass at two animation phases, and no road/vehicle inside the protected pocket. No overflow at any viewport.
-- **Final layout:** Atelier building/parcel center (-21.5, 35.2); parcel 8.6 Ã— 7.8; building 6.7 Ã— 5.5; walk (-21.5, 39.6) 1.25 Ã— 3.4; bypass north road z44 spans x -30..-13 with 5.4 m width.
+- **Visual verification:** baseline (previous layout) showed a straight road immediately south of the Atelier with the walk on the wrong side. After: screenshots at 1440×900, 390×844 and 375×812 show a clear U-shaped road around the Atelier, a north walkway to the entrance, vehicles on the bypass at two animation phases, and no road/vehicle inside the protected pocket. No overflow at any viewport.
+- **Final layout:** Atelier building/parcel center (-21.5, 35.2); parcel 8.6 × 7.8; building 6.7 × 5.5; walk (-21.5, 39.6) 1.25 × 3.4; bypass north road z44 spans x -30..-13 with 5.4 m width.
 - **Validation:** `npm run check:syntax` 66/66 (exit 0); `npm run test:unit` 46/46 (exit 0); focused `tests/browser/city-agents.test.js` 4/4 (exit 0); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` 68/68 (exit 0, ~349 s); `git diff --check` exit 0.
 - **Remaining limitations:** roads are axis-aligned rectangles (consistent with the existing city generator); P2-3 measured egress paths remain separate. No commit or push authorized in this task.
 
 ---
 
-## 2026-12-07 â€” Entry 13: Final city map & vehicle-route validation
+## 2026-12-07 — Entry 13: Final city map & vehicle-route validation
 
-- **Independent finding:** sampling 2,520 rendered vehicle instances at `ultra` over 180 animation frames found **0 protected-zone intersections** but **39 off-road corners** near the east/north bypass junctions. The eased turn rotation could swing a 2.6 Ã— 1.1 m vehicle outside the road rectangle at a corner even though centerlines and segment-direction extents passed.
-- **Fix:** added four real junction pad road surfaces (`ATELIER_JUNCTIONS`, 6 Ã— 6 m at the four bypass corners) rendered just below the main road planes to merge visually without z-fighting. Added them to shared `CITY_ROADS`, `roadsIntersectProtectedZone()` and `vehicleRouteOnRoads()`; updated unit/browser tests to require four junctions.
+- **Independent finding:** sampling 2,520 rendered vehicle instances at `ultra` over 180 animation frames found **0 protected-zone intersections** but **39 off-road corners** near the east/north bypass junctions. The eased turn rotation could swing a 2.6 × 1.1 m vehicle outside the road rectangle at a corner even though centerlines and segment-direction extents passed.
+- **Fix:** added four real junction pad road surfaces (`ATELIER_JUNCTIONS`, 6 × 6 m at the four bypass corners) rendered just below the main road planes to merge visually without z-fighting. Added them to shared `CITY_ROADS`, `roadsIntersectProtectedZone()` and `vehicleRouteOnRoads()`; updated unit/browser tests to require four junctions.
 - **Revalidation:** the same live rendered-instance sampler now reports **2,520 samples, 0 protected hits, 0 off-road corners**, minimum vehicle-footprint clearance to the Atelier building **4.34 m**. Route/road/parcel unit and browser tests pass; no changes to Atelier position, parcel, walkway or route coordinates were needed for this final fix.
-- **Visual:** full city, top-down at two animation phases, close-up, and mobile 390Ã—844 / 375Ã—812 screenshots inspected. Junction pads blend with the road surface; the U-shaped bypass remains clean and the Atelier protected pocket contains no road or vehicle.
+- **Visual:** full city, top-down at two animation phases, close-up, and mobile 390×844 / 375×812 screenshots inspected. Junction pads blend with the road surface; the U-shaped bypass remains clean and the Atelier protected pocket contains no road or vehicle.
 - **Validation:** syntax 66/66; unit 46/46; focused city-agents browser 4/4; full `node --test --test-concurrency=1 "tests/browser/*.test.js"` 68/68 (exit 0, ~348 s); `git diff --check` exit 0.
 
 ---
 
-## 2026-12-09 â€” Entry 14: Visual Redesign Pass 2 â€” Buttons & Controls
+## 2026-12-09 — Entry 14: Visual Redesign Pass 2 — Buttons & Controls
 
 - **Objective:** implement Pass 2 of the approved visual roadmap only: one consistent, accessible language for button/control primitives, states, sizing, borders and radii, using the Pass 1 tokens. No Pass 3 work.
 - **Files changed:** `css/main.css`, `css/polish.css`, `css/enhancements.css`, `css/workspace.css`, `app.html`; documentation updated in `AI_WORK_LOG.md` and `OPENCODE_HANDOFF.md`.
 - **What changed:**
-  - `main.css`: rebuilt `.btn` on the tokens (min-height 32 px, 7Ã—12 padding, `--radius-control`, Plus Jakarta Sans 12.5/600); one terracotta primary language shared by `.btn-primary` and its legacy alias `.btn-accent`; added tertiary `.btn-quiet`, hover/active/focus/disabled and wash-plus-2px-inset-bar `.active`; 32 px `.btn-icon`; unified `.chip` states; toggle `.mini-switch` 36Ã—20 with 14 px knob; 32 px `.swatch`.
+  - `main.css`: rebuilt `.btn` on the tokens (min-height 32 px, 7×12 padding, `--radius-control`, Plus Jakarta Sans 12.5/600); one terracotta primary language shared by `.btn-primary` and its legacy alias `.btn-accent`; added tertiary `.btn-quiet`, hover/active/focus/disabled and wash-plus-2px-inset-bar `.active`; 32 px `.btn-icon`; unified `.chip` states; toggle `.mini-switch` 36×20 with 14 px knob; 32 px `.swatch`.
   - Removed the cobalt-era `.btn`, `.btn-primary`, `.btn-accent` and `.chip` overrides from the same stylesheet instead of layering new `!important` rules.
   - `polish.css`: removed stale dark-topbar button colours (they produced light-grey text on a light topbar) and the duplicate `.chip` block; standardised icon rail, tool buttons, topbar utility/panel-toggle/notif controls and danger hover on tokens.
   - `enhancements.css`: 32 px icon-rail and tool buttons, white-on-accent active rail states, 32 px context-toolbar actions with 44 px mobile targets, token danger wash, restored the removed focus ring on clickable insight items.
   - `workspace.css`: 32 px inspector fields/icon buttons/step buttons, 32 px palette and nav-action controls, token-based canvas-dock tool buttons, focusable project name (`.nav-selector-value`), visible focus on command-palette input and inspector inputs, and 44 px mobile touch targets for icon/tool controls.
   - `app.html`: export modal now has one primary (PDF report); Load JSON and Layout sheet (PDF) became secondary buttons.
-- **Accessibility/responsive:** visible 2 px terracotta focus rings verified by keyboard Tab across skip link, panel toggle, project name, dropdown trigger, view controls and colour input; disabled undo verified at opacity .4 / `not-allowed` / `pointer-events:none`; selected chips use wash + inset bar; danger is distinct from terracotta; 44Ã—44 mobile icon targets verified at 390Ã—844 with no page overflow; 1366Ã—768 unchanged in layout.
+- **Accessibility/responsive:** visible 2 px terracotta focus rings verified by keyboard Tab across skip link, panel toggle, project name, dropdown trigger, view controls and colour input; disabled undo verified at opacity .4 / `not-allowed` / `pointer-events:none`; selected chips use wash + inset bar; danger is distinct from terracotta; 44×44 mobile icon targets verified at 390×844 with no page overflow; 1366×768 unchanged in layout.
 - **Verification:** `git diff --check` exit 0; `npm run check:syntax` **81 files, 0 failed**; `npm run check:types` exit 0; `npm run test:unit` **104 passed, 0 failed**; `node --test --test-concurrency=1 "tests/browser/*.test.js"` **73 passed, 0 failed, 0 cancelled, 0 skipped** (~405 s, exit 0). The two intermittent failures seen in a parallel run of the browser suite were confirmed flaky earlier and did not recur sequentially.
-- **Visual evidence:** before/after computed-style probes and screenshots at 1440Ã—900 (workspace, export modal, cost panel, command palette, inspector, welcome), 1366Ã—768 and 390Ã—844; export modal checked for the single primary; clean screenshots re-captured after clearing keyboard focus.
+- **Visual evidence:** before/after computed-style probes and screenshots at 1440×900 (workspace, export modal, cost panel, command palette, inspector, welcome), 1366×768 and 390×844; export modal checked for the single primary; clean screenshots re-captured after clearing keyboard focus.
 - **Remaining limitations:** segmented/toolbar controls (`.view-toggle`, `.mode-switch`, `.tr-chip`) and panel-specific buttons (`.light-preset-btn`) intentionally retain Pass 3/Pass 4 styling; mobile canvas dock scrolls horizontally when all eight 44 px tools are shown (no page overflow); runtime brand-colour state still defaults to `#C85A32` in `js/app.js`.
 - **Next action:** user review and approval required before Pass 3 (toolbar and navigation). No commit or push authorised in this task.
 
 ---
 
-## 2026-12-09 â€” Entry 15: Visual Redesign Pass 3 â€” Toolbar & Navigation
+## 2026-12-09 — Entry 15: Visual Redesign Pass 3 — Toolbar & Navigation
 
 - **Objective:** refine topbar hierarchy, icon rail, view/mode switching, workspace and context toolbars, tool grouping and mobile dock usability using Pass 1 tokens and Pass 2 control conventions. Pass 3 only.
-- **Problems identified before implementation:** two different `.active` states in the icon rail looked identical (catalog panel selection and render-FX toggle both solid terracotta); segmented controls had three radii and competing dark/paper declarations (`.view-toggle` 1 px, `.mode-switch` 2 px, `.palette-btn` 4 px) with stale dark-theme overrides; city telemetry labels were 7.5â€“8.5 px and city active chips used ink fill instead of the Pass 2 selected language; the canvas dock used a 2 px radius, a hidden scrollbar and had no discoverability cue for its ten 44 px tools (scrollWidth 506 px vs clientWidth 376 px at 390Ã—844); the context toolbar used a heavy local shadow rather than the token shadow.
+- **Problems identified before implementation:** two different `.active` states in the icon rail looked identical (catalog panel selection and render-FX toggle both solid terracotta); segmented controls had three radii and competing dark/paper declarations (`.view-toggle` 1 px, `.mode-switch` 2 px, `.palette-btn` 4 px) with stale dark-theme overrides; city telemetry labels were 7.5–8.5 px and city active chips used ink fill instead of the Pass 2 selected language; the canvas dock used a 2 px radius, a hidden scrollbar and had no discoverability cue for its ten 44 px tools (scrollWidth 506 px vs clientWidth 376 px at 390×844); the context toolbar used a heavy local shadow rather than the token shadow.
 - **Files modified:** `css/main.css`, `css/enhancements.css`, `css/polish.css`, `css/workspace.css`. Documentation updated in `AI_WORK_LOG.md` and `OPENCODE_HANDOFF.md`. No JS, HTML, tests, config, engine or asset changes.
 - **What changed:**
   - Removed the stale dark breadcrumb definitions in `enhancements.css` and the early `workspace.css` block instead of covering them with `!important`; the breadcrumb strip is now consistently paper with hairline borders.
   - `.mode-switch` and `.topbar .view-toggle` now share the Pass 2 control language: `--panel-2` track, 4 px radius, 26 px buttons, hover `--panel`, selected `--accent-wash` with a 2 px inset terracotta bar, and visible focus rings.
   - Icon rail: navigation selection keeps the solid terracotta fill; on/off tool toggles (`#gridToggleBtn`, `#measureToggleBtn`, `#postFxToggleBtn`, `#firstPersonBtn`) now use a tinted background with a 1 px terracotta inset outline; rail gap moved to the 4 px token step.
-  - City navigation: `.tr-chip`, `.tr-phase`, `.tr-context-toggle`, `.city-ops button`, `.district-chip`, `.city-stat span`, `.city-kpi span` and `.city-mode-badge` raised to 10 px labels, 30â€“32 px targets and 4 px radii; active city/scale/district controls use the same wash + accent bar; removed the stale cobalt `rgba(200,90,50,...)` badge colors.
+  - City navigation: `.tr-chip`, `.tr-phase`, `.tr-context-toggle`, `.city-ops button`, `.district-chip`, `.city-stat span`, `.city-kpi span` and `.city-mode-badge` raised to 10 px labels, 30–32 px targets and 4 px radii; active city/scale/district controls use the same wash + accent bar; removed the stale cobalt `rgba(200,90,50,...)` badge colors.
   - Canvas dock: 6 px radius, hairline border, token ambient shadow, removed unnecessary backdrop blur, thin 4 px scrollbar so horizontal scrolling is visible and usable; compacted dividers to 2 px on mobile (scrollWidth reduced to 482 px, last button reachable by scrolling).
   - Context toolbar: 6 px radius and token elevated shadow. Present bar: 4 px radius, 32 px desktop / 44 px mobile buttons with focus and disabled states. Topbar selector labels raised from 8 px to 10 px.
-- **Accessibility/responsive:** keyboard focus rings retained on every changed control; 44Ã—44 mobile targets verified for rail, dock, present bar and panel toggles; city labels no longer below 10 px; at 390Ã—844 the dock scrolls to reveal the last tool with `scrollWidth 482 / clientWidth 376` and page-level overflow remains 0; at 1366Ã—768 and 1440Ã—900 layout is unchanged; present bar has 6Ã—44 px buttons with no scroll.
+- **Accessibility/responsive:** keyboard focus rings retained on every changed control; 44×44 mobile targets verified for rail, dock, present bar and panel toggles; city labels no longer below 10 px; at 390×844 the dock scrolls to reveal the last tool with `scrollWidth 482 / clientWidth 376` and page-level overflow remains 0; at 1366×768 and 1440×900 layout is unchanged; present bar has 6×44 px buttons with no scroll.
 - **Verification:** `git diff --check` exit 0; `npm run check:syntax` **81 files, 0 failed**; `npm run check:types` exit 0; `npm run test:unit` **104 passed, 0 failed**; `node --test --test-concurrency=1 "tests/browser/*.test.js"` **73 passed, 0 failed, 0 cancelled, 0 skipped** (~379 s, exit 0). No test or assertion was changed.
-- **Visual evidence:** before/after computed-style probes and screenshots at 1440Ã—900 (workspace, selected item with context toolbar, inspect mode, city overview, template dropdown), 1366Ã—768 and 390Ã—844 (workspace and present mode); plus a scrolled dock screenshot at 390Ã—844 confirming the final tool is reachable.
+- **Visual evidence:** before/after computed-style probes and screenshots at 1440×900 (workspace, selected item with context toolbar, inspect mode, city overview, template dropdown), 1366×768 and 390×844 (workspace and present mode); plus a scrolled dock screenshot at 390×844 confirming the final tool is reachable.
 - **Remaining limitations:** mobile dock still needs an intentional horizontal scroll for all ten tools (now visible via the thin scrollbar); icon-rail tooltips remain hover/focus-only on mobile but every icon button keeps its `aria-label`; panel-only `.light-preset-btn` and inspector-specific buttons are deferred to Pass 4; runtime brand colour still defaults to `#C85A32` in JS.
 - **Next action:** user review and approval required before Pass 4 (panels and inspector). No commit or push authorised in this task.
 
 
 ---
 
-## 2026-12-09 â€” Entry 16: Landing Page Redesign & Implementation
+## 2026-12-09 — Entry 16: Landing Page Redesign & Implementation
 
 - **Objective:** Redesign and improve the public landing page (`index.html`) users see before entering the 3D Atelier (`app.html`), aligning it with the "architect's instrument on warm paper" identity while preserving all routing, interactive drafter behavior, and internal application code.
 - **Problems identified before implementation:**
   - Two 404 requests on load for missing `public/logo/optimized/zkr-88.webp` and `zkr-88.jpg` favicons.
-  - Above-the-fold hero at `1440Ã—900` and `1366Ã—768` pushed the 3D Atelier viewport below the fold due to a 4-line mixed-italic headline and tall padding; at `390Ã—844`, the viewport was completely off-screen.
+  - Above-the-fold hero at `1440×900` and `1366×768` pushed the 3D Atelier viewport below the fold due to a 4-line mixed-italic headline and tall padding; at `390×844`, the viewport was completely off-screen.
   - Hero primary CTA used black (`--ink`) instead of the Pass 2 terracotta primary (`#B84E28`), while the bottom CTA used terracotta.
   - Folio images in Plate 04 used `loading="lazy"` with dark gradient overlays and `hover:scale(1.02)`, appearing as empty dark boxes prior to scroll intersection.
   - Legacy `#C85A32` accent remained in the drafter canvas script, `.live-pulse` added a decorative glow, and `backdrop-filter` was used on the masthead and drafter HUD.
-- **Files modified:** `index.html` (only source file changed). Documentation updated in `AI_WORK_LOG.md` (Entry 16) and `OPENCODE_HANDOFF.md` (Â§K). Internal `app.html`, `js/`, and `css/` untouched.
+- **Files modified:** `index.html` (only source file changed). Documentation updated in `AI_WORK_LOG.md` (Entry 16) and `OPENCODE_HANDOFF.md` (§K). Internal `app.html`, `js/`, and `css/` untouched.
 - **What changed:**
-  - Replaced missing favicon references with an inline SVG data-URI matching the ZKR 2Ã—2 architectural grid mark (`#141413` + `#B84E28`), eliminating 404s.
+  - Replaced missing favicon references with an inline SVG data-URI matching the ZKR 2×2 architectural grid mark (`#141413` + `#B84E28`), eliminating 404s.
   - Unified primary CTAs (`Enter Workspace`, `Enter Atelier Workspace`, `Launch Atelier Workspace`) on terracotta `#B84E28` (`#9E4021` hover, `#7F331A` active) with white text (`44px` min-height).
-  - Rebuilt hero layout and typography (`Architectural space, verified as you draft.`) so the headline, value proposition, CTAs, 2Ã—2 instrument parameters, and 3D Atelier viewport are visible above the fold at `1440Ã—900`, `1366Ã—768`, and `390Ã—844`.
+  - Rebuilt hero layout and typography (`Architectural space, verified as you draft.`) so the headline, value proposition, CTAs, 2×2 instrument parameters, and 3D Atelier viewport are visible above the fold at `1440×900`, `1366×768`, and `390×844`.
   - Removed decorative `.live-pulse` glow, `backdrop-filter` blurs, uppercase tracked micro-labels, and `hover:scale` image zooms; switched folio images to `loading="eager"` with clean paper captions below each frame.
   - Updated `#drafterCanvas` script to use `#B84E28` and responsive padding (`18px` below `540px` width) while preserving `#drafterCanvas` ID, `tabindex="0"`, `aria-label`, HUD IDs, and keyboard/drag controls; added Escape-to-close with focus restoration on `#mobileDrawer`.
 - **Verification:**
-  - `npm run check:syntax` â†’ **81 files, 0 failed** (exit 0).
-  - `npm run check:types` â†’ exit 0.
-  - `npm run test:unit` â†’ **104 passed, 0 failed** (exit 0).
-  - `node --test --test-concurrency=1 --test-name-pattern="landing drafter" tests/browser/app.test.js` â†’ **1 passed, 0 failed** (exit 0).
-  - `git diff --check` â†’ exit 0.
-  - Playwright verification across `1440Ã—900`, `1366Ã—768`, and `390Ã—844`: 0 page errors, 0 HTTP 404s, all 4 images loaded, `overflowX: false` (`scrollWidth === clientWidth`) at all 3 viewports, mobile drawer Escape + focus restoration verified, `prefers-reduced-motion: reduce` verified (`scrollBehavior: auto`, `transitionDuration: 1e-06s`), and primary CTA verified navigating to `/app.html` with `<canvas>` rendered and 0 page errors.
+  - `npm run check:syntax` → **81 files, 0 failed** (exit 0).
+  - `npm run check:types` → exit 0.
+  - `npm run test:unit` → **104 passed, 0 failed** (exit 0).
+  - `node --test --test-concurrency=1 --test-name-pattern="landing drafter" tests/browser/app.test.js` → **1 passed, 0 failed** (exit 0).
+  - `git diff --check` → exit 0.
+  - Playwright verification across `1440×900`, `1366×768`, and `390×844`: 0 page errors, 0 HTTP 404s, all 4 images loaded, `overflowX: false` (`scrollWidth === clientWidth`) at all 3 viewports, mobile drawer Escape + focus restoration verified, `prefers-reduced-motion: reduce` verified (`scrollBehavior: auto`, `transitionDuration: 1e-06s`), and primary CTA verified navigating to `/app.html` with `<canvas>` rendered and 0 page errors.
 - **Next action:** Landing page task complete. Do not commit, push, or start Pass 4 without explicit authorization.
 
 
 ---
 
-## 2026-12-09 â€” Entry 17: Brand Identity Evolution & Logo Integration Pass
+## 2026-12-09 — Entry 17: Brand Identity Evolution & Logo Integration Pass
 
 - **Objective:** Evolve the official ZKR monogram (`public/logo/ZKR-Monochrome Black.jpg`) into a scalable, multi-size logo and favicon family and integrate it consistently across `index.html` and `app.html` without altering 3D rendering, application logic, or unrelated CSS.
 - **Original logo analysis & refinement:**
   - Inspected `public/logo/ZKR-Monochrome Black.jpg`: geometric Z-K-R architectural monogram with angled left Z chamfer, parallel diagonal spine/K-R chevron, and upper-right R bowl.
-  - Reconstructed cleanly as pure vector SVG (`0 0 100 100`) with balanced stroke weights and clean negative-space gaps so it remains legible down to `16Ã—16` and `32Ã—32` without JPEG artifacts or white-box backgrounds.
+  - Reconstructed cleanly as pure vector SVG (`0 0 100 100`) with balanced stroke weights and clean negative-space gaps so it remains legible down to `16×16` and `32×32` without JPEG artifacts or white-box backgrounds.
   - Preserved `public/logo/ZKR-Monochrome Black.jpg` untouched.
 - **Generated logo & favicon assets (`public/logo/`):**
   - `public/logo/zkr-mark.svg` (primary dark `#141413` monogram)
   - `public/logo/zkr-mark-light.svg` (reversed `#FBF9F5` monogram)
   - `public/logo/zkr-badge.svg` (`#141413` architectural tile, `#FBF9F5` monogram, `#B84E28` terracotta datum bar)
   - `public/logo/zkr-favicon.svg` (high-contrast favicon tile)
-  - `public/logo/favicon-16.png`, `public/logo/favicon-32.png`, `public/logo/apple-touch-icon.png` (180Ã—180), `public/logo/icon-192.png`, `public/logo/icon-512.png`, `public/logo/favicon.ico` (multi-size 16+32 ICO)
+  - `public/logo/favicon-16.png`, `public/logo/favicon-32.png`, `public/logo/apple-touch-icon.png` (180×180), `public/logo/icon-192.png`, `public/logo/icon-512.png`, `public/logo/favicon.ico` (multi-size 16+32 ICO)
 - **Files modified:** `index.html`, `app.html`, `css/polish.css`, `tests/browser/helpers/server.js` (added `.svg` and `.ico` MIME types), `AI_WORK_LOG.md`, `OPENCODE_HANDOFF.md`.
 - **Integration points:**
   - `index.html`: Masthead `.brand-glyph` (`zkr-badge.svg`), footer colophon (`zkr-mark.svg`), standardized `ZKR Atelier` naming, and `<link rel="icon">` / `apple-touch-icon` references.
   - `app.html`: Topbar `.logo-mark` (`zkr-badge.svg`), `#welcomeModal` header (`.welcome-brand-mark` `zkr-badge.svg`), standardized `ZKR Atelier` naming, and replaced broken `public/logo/optimized/zkr-88.*` 404 favicon links with the verified asset set.
 - **Verification:**
-  - `npm run check:syntax` â†’ **81 files, 0 failed** (exit 0).
-  - `npm run check:types` â†’ exit 0.
-  - `npm run test:unit` â†’ **104 passed, 0 failed** (exit 0).
-  - `git diff --check` â†’ exit 0.
-  - Browser branding verification (`1440Ã—900`, `1366Ã—768`, `390Ã—844` on `index.html` and `1440Ã—900`, `390Ã—844` on `app.html`): 0 page errors, 0 HTTP 404s, `logosLoaded: true`, `overflowX: false`, and all 11 `public/logo/*` URLs returned HTTP 200.
-  - Full sequential `node --test --test-concurrency=1 "tests/browser/*.test.js"` â†’ **71 passed, 2 failed** (both 30 s Playwright timeouts in `tests/browser/app.test.js` under sustained CPU load). Focused re-run `node --test --test-concurrency=1 tests/browser/app.test.js` â†’ **16 passed, 0 failed** (exit 0, 76.56 s).
+  - `npm run check:syntax` → **81 files, 0 failed** (exit 0).
+  - `npm run check:types` → exit 0.
+  - `npm run test:unit` → **104 passed, 0 failed** (exit 0).
+  - `git diff --check` → exit 0.
+  - Browser branding verification (`1440×900`, `1366×768`, `390×844` on `index.html` and `1440×900`, `390×844` on `app.html`): 0 page errors, 0 HTTP 404s, `logosLoaded: true`, `overflowX: false`, and all 11 `public/logo/*` URLs returned HTTP 200.
+  - Full sequential `node --test --test-concurrency=1 "tests/browser/*.test.js"` → **71 passed, 2 failed** (both 30 s Playwright timeouts in `tests/browser/app.test.js` under sustained CPU load). Focused re-run `node --test --test-concurrency=1 tests/browser/app.test.js` → **16 passed, 0 failed** (exit 0, 76.56 s).
 - **Next action:** Branding pass complete. Do not commit, push, or start Pass 4 without explicit authorization.
 
 ---
 
-## 2026-12-10 â€” Entry 18: Runtime Brand Color Consistency (Option C)
+## 2026-12-10 — Entry 18: Runtime Brand Color Consistency (Option C)
 
 - **Objective:** unify the runtime default on the canonical `#B84E28` while preserving explicitly saved project colors and custom user selections. No commit, push, Pass 4 or unrelated refactor.
-- **Files changed/created:** `js/brand.js` (new pure module exporting `DEFAULT_BRAND_COLOR`), `js/app.js`, `app.html`, `js/project-file.js`, `tests/browser/app.test.js`, `tests/unit/project-file.test.js`, `tests/unit/project-io.test.js`; documentation appended here and in `OPENCODE_HANDOFF.md` (Â§M).
+- **Files changed/created:** `js/brand.js` (new pure module exporting `DEFAULT_BRAND_COLOR`), `js/app.js`, `app.html`, `js/project-file.js`, `tests/browser/app.test.js`, `tests/unit/project-file.test.js`, `tests/unit/project-io.test.js`; documentation appended here and in `OPENCODE_HANDOFF.md` (§M).
 - **What changed:**
   - `js/app.js` imports the shared constant for `state.brandColor`; boot applies the active state through the existing `setBrandColor()` path after session restore/template initialization, so an explicit restored or imported color is never overwritten.
   - `setBrandColor()` now synchronizes preset swatches (`active` class + `aria-pressed`) for every programmatic and user-driven change, and traverses the scene for brand-tagged meshes and lines. Genuine brand surfaces tagged: non-plain city entrance doors, Atelier datum/marker, build-plot overlay and outline, city selection marker arms/line, and egress arrows (brand-colored only while the route is clear). The interior selection ring now initializes from `state.brandColor` instead of a separate terracotta literal. Egress warning/blocked semantic colors and the city vehicle palette were left unchanged.
@@ -350,7 +350,7 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Compatibility:** fresh project state/CSS/input/label/swatch/branded materials all `#B84E28`; restored legacy `#C85A32` and custom `#3F6B5C` survive unchanged in state, CSS, hex label and branded materials; the legacy value correctly activates no preset swatch; input/swatch changes synchronize all surfaces.
 - **Verification:** `git diff --check` exit 0; `npm run check:syntax` **82 files, 0 failed**; `npm run check:types` exit 0; `npm run test:unit` **106 passed, 0 failed**; `node --test --test-concurrency=1 "tests/browser/*.test.js"` **76 passed, 0 failed, 0 cancelled, 0 skipped** (~441 s, exit 0).
 - **Batch 2 correction:** plain entrance doors are no longer tagged as brand surfaces (only non-plain doors follow the brand finish), and `setBrandColor()` now recolors egress paths only while the route is clear so warning/blocked arrows keep their semantic colors. Added browser regressions for plain-door stability and egress brand behavior. Verification after the fix: `git diff --check` exit 0; syntax 82/82; types exit 0; unit 106/106; `node --test --test-concurrency=1 tests/browser/app.test.js` **21 passed, 0 failed** (including the 2 new tests); full `node --test --test-concurrency=1 "tests/browser/*.test.js"` **78 passed, 0 failed, 0 cancelled, 0 skipped** (~477 s).
-- **Visual evidence:** fresh 1440Ã—900 and 390Ã—844, legacy `#C85A32` and custom `#3F6B5C` at 1440Ã—900; 0 page errors, 0 HTTP 404s, `overflowX: 0`, logos loaded, state/CSS/input/hex/swatch/material values matched expectations in each state.
+- **Visual evidence:** fresh 1440×900 and 390×844, legacy `#C85A32` and custom `#3F6B5C` at 1440×900; 0 page errors, 0 HTTP 404s, `overflowX: 0`, logos loaded, state/CSS/input/hex/swatch/material values matched expectations in each state.
 - **Next action:** await explicit authorization before commit/push or any other task.
 
 ---
@@ -425,7 +425,6 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Next action:** commit and push this independently verified batch.
 
 ---
-
 
 ## 2026-12-12 - Entry 23: P3-3 typed workspace context
 
