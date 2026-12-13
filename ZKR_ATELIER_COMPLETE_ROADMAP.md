@@ -1,12 +1,12 @@
 # ZKR Atelier — Complete Roadmap Reconciliation & Execution Plan
 
-**Date:** 2026-12-08 (final integration reconciliation); status re-verified 2026-12-12
+**Date:** 2026-12-08 (final integration reconciliation); status re-verified 2026-12-13
 **Repository:** https://github.com/Zakariaa-Adli/ZKR-Atelier
 **Live demo:** https://zkr-atelier.vercel.app
 **Branch:** `main`
-**HEAD verified:** `fb77bfb61c2e9d946db6b54fd532ef349f30ac60` (`chore(types): complete P3-2 JSDoc coverage for cost delta`); `origin/main` synchronized.
+**HEAD verified:** `30844e64582a4f5764dae96b13316699ceacec74` (`fix(palette): run clicked commands without waiting for a frame`); `origin/main` synchronized; GitHub Actions run `49095730634` passed all steps.
 **Parent at original reconciliation:** `5decc413c96f1b39c98f69d0d57b23e84df5f0c8`; that historical state is superseded.
-**Method note:** Statuses below were re-checked against Git history, source files and executed tests on 2026-12-08, then updated on 2026-12-12 after the Phase 4 and documentation batches. Older line-number citations are historical unless updated.
+**Method note:** Statuses below were re-checked against Git history, source files and executed tests on 2026-12-08, then updated on 2026-12-12 after the Phase 4 and documentation batches, and on 2026-12-13 after the P3-5 and release commits. Older line-number citations are historical unless updated.
 **Method:** Read-only reconciliation of `ZKR_ATELIER_PRODUCT_EVOLUTION_MASTER_PLAN.md`, `docs/PHASE_1_VISUAL_ROADMAP.md`, `docs/PHASE_0_FINAL_REVIEW.md`, `docs/DEVELOPMENT_HISTORY.md`, `ZKR_ATELIER_TECHNICAL_AUDIT.md`, `README.md`, `OPENCODE_HANDOFF.md`, `AI_WORK_LOG.md`, Git history, source files, tests and assets. Claims were checked against code, not taken from reports alone.
 
 Evidence labels: **[Verified]** = direct source/Git/test evidence in this reconciliation; **[Historical]** = documented by an earlier report; **[Estimate]** = planning estimate, not measured; **[Unverified]** = not executed/observed; **[NEW RECOMMENDATION]** = addition by this reconciliation, not in the original master plan.
@@ -16,11 +16,11 @@ Evidence labels: **[Verified]** = direct source/Git/test evidence in this reconc
 ## 1. Executive summary
 
 - **Phases 0, 1 and 2 are complete:** commits `8481e13`, `7a86da0`, `a3c976f`, `67acf6c`, `08b747d`, `3735f76`, `c3784ff`, `49282d4`, `4598f36`, `cc8aeb5`, `ffcada6`, `77d46f1`, `5decc41`, `5b07a10` cover Phase 0, all Phase 1 batches incl. P1-R1 metadata, and all seven Phase 2 items (including measured egress). P1-R1 is [COMPLETED], not outstanding.
-- **Phase 3 is partially complete:** P3-1 extraction is [COMPLETED] with six focused modules (`js/furniture.js`, `js/project-io.js`, `js/analytics.js`, `js/export.js`, `js/city-geometry.js`, `js/city-textures.js`; commit `055cbd7`) and a recorded decision not to extract `js/city.js` (coupled to `districtsBuilt`, entity registry, scene ownership and disposal). P3-2 is [COMPLETED]: `bus.js`, `ws.js`, `spatial-analysis.js`, `report.js` and `cost-delta.js` are `@ts-check` + JSDoc and pass `tsc --noEmit`. P3-3 is [COMPLETED]: `js/context-types.js` defines the shared `WorkspaceContext`/`WorkspaceState` shape from the members the modules actually use, and `workspace.js` is now `@ts-check` against it. P3-4 is [COMPLETED]: `js/constants.js` is the single source for the delivery/contingency rates and the severity palette (Three.js numbers, report hex, PDF RGB), consumed by `analytics.js`, `report.js`, `measure.js`, `spatial-overlay.js` and `app.js`, with `tests/unit/constants.test.js`. P3-5 is [IMPLEMENTED, UNCOMMITTED]: ESLint 9 flat config, Prettier 3 config with a scoped check, and five ADRs in `docs/decisions/`; lint passes with 0 errors and 12 warnings, `format:check` passes, and no runtime source file changed. It still needs a commit and a green CI run before it counts as complete.
+- **Phase 3 is complete:** P3-1 extraction is [COMPLETED] with six focused modules (`js/furniture.js`, `js/project-io.js`, `js/analytics.js`, `js/export.js`, `js/city-geometry.js`, `js/city-textures.js`; commit `055cbd7`) and a recorded decision not to extract `js/city.js` (coupled to `districtsBuilt`, entity registry, scene ownership and disposal). P3-2 is [COMPLETED]: `bus.js`, `ws.js`, `spatial-analysis.js`, `report.js` and `cost-delta.js` are `@ts-check` + JSDoc and pass `tsc --noEmit`. P3-3 is [COMPLETED]: `js/context-types.js` defines the shared `WorkspaceContext`/`WorkspaceState` shape from the members the modules actually use, and `workspace.js` is now `@ts-check` against it. P3-4 is [COMPLETED]: `js/constants.js` is the single source for the delivery/contingency rates and the severity palette (Three.js numbers, report hex, PDF RGB), consumed by `analytics.js`, `report.js`, `measure.js`, `spatial-overlay.js` and `app.js`, with `tests/unit/constants.test.js`. P3-5 is [COMPLETED] at commit `92493c9`: ESLint 9 flat config, Prettier 3 config with a scoped check, five ADRs in `docs/decisions/`, and a CI lint/format step; lint passes with 0 errors and 12 warnings and `format:check` passes. The same commit stabilises renderer geometry counts in `js/app.js` and the GLB fallback lifecycle in `js/glb.js`, and a follow-up commit `30844e6` fixes command-palette command timing. GitHub Actions run `49095730634` passed on `30844e6`, so the batch is committed, pushed and verified.
 - **Phase 4 is complete except two documented deferrals:** P4-3 multi-floor plan layers and P4-1 shader verification shipped in `82b9e5c`; P4-2 WebGPU/TSL and P4-4 AI-assisted placement remain deferred by recorded product decisions. **Phase 5 has started:** P5-1 README rewrite is complete; P5-2–P5-6 remain.
 - **Documentation gaps:** the README was rewritten on 2026-12-12 and no longer carries stale traffic/egress/a11y claims; the Phase 1 visual roadmap still has a Batch 4 record (`docs/PHASE_1_VISUAL_ROADMAP.md:344-351`) but no Batch 3 record; `.kilo/worktrees/` and root PNG clutter remain and need authorization before cleanup.
-- **Architecture:** `js/app.js` is 5,068 lines after the P3-1 extractions; all six extracted modules pass injection/lifecycle/circular-import audits. Remaining city code has no isolated boundary with measurable benefit.
-- **Verified state (2026-12-12, working tree on `3ffcba9`):** syntax 92/92, types clean, unit 118/118, sequential browser 97/97 (631 s, exit 0, including the reload-persistence tests that failed in CI), `git diff --check` exit 0. P2-3 is implemented and must not be re-planned as future work.
+- **Architecture:** `js/app.js` is 5,466 lines after the P3-1 extractions and later floor, egress and geometry work; all six extracted modules pass injection/lifecycle/circular-import audits. Remaining city code has no isolated boundary with measurable benefit.
+- **Verified state (2026-12-13, HEAD `30844e6`):** syntax 92/92, types clean, unit 118/118, lint 0 errors/12 warnings, `format:check` pass; sequential browser 97/97 locally at `92493c9`, and GitHub Actions run `49095730634` passed the full sequential browser suite on `30844e6`. P2-3 is implemented and must not be re-planned as future work.
 
 ---
 
@@ -40,7 +40,7 @@ Evidence labels: **[Verified]** = direct source/Git/test evidence in this reconc
 | Quality tiers | `ultra` DPR≤2, 2048 shadow, GTAO+Bloom+SMAA; `high` DPR≤2, 1536 shadow, SSAO+Bloom+SMAA; `medium` DPR≤1.5, 1024 shadow, SSAO only; `low` DPR≤1, 512 shadow, no composer FX, HDRI/PBR/GLB detached. `setQuality()` calls `composer.setPixelRatio()`; resize relies on `composer.setSize()`. |
 | Resource ownership | PBR maps owned exclusively by `js/pbr.js`; GLB cached templates owned by `js/glb.js`; PMREM env owned by `js/environment.js`; facade textures/materials and instanced greenery owned by `js/city-visuals.js`. Per-item disposal must never dispose shared/PBR assets (`userData.pbrKind`, `userData.sharedGlb` guards). |
 | Async/lifecycle | PBR uses `loadGeneration` tokens; environment/manifest use disposed/token guards; `bus.on()` subscriptions are unsubscribed on dispose; `beforeunload` disposes composer passes (including GTAO materials omitted by upstream r160), environment, PBR, GLB, city visuals and manifest. |
-| Testing | `package.json` scripts: `test` (unit only), `test:unit`, `test:browser`, `check:syntax`. Browser suite must run sequentially: `node --test --test-concurrency=1 "tests/browser/*.test.js"`. CI: `.github/workflows/ci.yml` on push/PR to `main` and manual dispatch, Node 24, `npm ci`, syntax/unit/browser steps. |
+| Testing | `package.json` scripts: `test` (unit only), `test:unit`, `test:browser`, `check:syntax`, `check:types`, `lint`, `format`, `format:check`. Browser suite must run sequentially: `node --test --test-concurrency=1 "tests/browser/*.test.js"`. CI: `.github/workflows/ci.yml` on push/PR to `main` and manual dispatch, Node 24, `npm ci`, then lint/format, syntax, types, unit and sequential browser steps. |
 | Performance evidence | Historical HP EliteBook 845 G8 measurements (1440×900, DPR 1, ~2 s per tier) are **indicative smoke measurements only**, not rigorous benchmarks. DPR > 1 is unmeasured. See §8 for the required future protocol. |
 | Explicit non-goals | No framework rewrite (React/Vue/Next/Babylon), no bundler, no WebGPU as primary renderer, no unnecessary dependencies, no BIM/IFC/legal-code certification, no backend/multi-user service, no paid asset libraries, no AI-as-headline feature. |
 
@@ -70,7 +70,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | — | — | CI concurrency stabilization (not a master-plan batch) | Sequential browser test execution in CI | `.github/workflows/ci.yml` | Commit `e7ad5fd` |
 | 1 | 4 | Visual polish & lifecycle hardening | GTAO/SMAA, varied facades, instanced greenery, asset manifest, PBR/shared-resource guards, lifecycle tests, benchmark docs | `js/app.js`, `js/city-visuals.js`, `js/asset-manifest.js`, vendored GTAO/SMAA/shaders, 3 new test files, `OPENCODE_HANDOFF.md`, `AI_WORK_LOG.md` | Commit `08b747d`; syntax 57/57, unit 24/24, browser 38/38, `git diff --check` clean; independent audit `READY WITH DOCUMENTED MINOR RISKS` |
 
-**Completed totals:** 3 full phases (Phase 0, Phase 1 incl. P1-R1, Phase 2) and all 17 original phase-0/1/2 execution rows; Phase 3 is nearly complete (P3-1–P3-4 complete; P3-5 implemented in the uncommitted working tree); Phase 4 is complete except two deferred items; Phase 5 has P5-1 complete. `origin/main` is synchronized with HEAD `08c062c`; the P3-5 lint/ADR work is in the working tree and is not committed or pushed.
+**Completed totals:** 3 full phases (Phase 0, Phase 1 incl. P1-R1, Phase 2) and all 17 original phase-0/1/2 execution rows; Phase 3 is complete (P3-1–P3-5); Phase 4 is complete except two deferred items; Phase 5 has P5-1 complete. `origin/main` is synchronized with HEAD `30844e6`; P3-5 is committed in `92493c9`, and GitHub Actions run `49095730634` passed on `30844e6`.
 
 ### 3.2 Remaining work (original master plan)
 
@@ -88,7 +88,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | 3 | P3-2 | Type `bus`, `ws`, `spatial-analysis`, `report`, `cost-delta` | Medium | [COMPLETED] All five modules are `@ts-check` + JSDoc and pass `tsc --noEmit`; `cost-delta.js` gains its context/snapshot types and HTML element narrowing without runtime change |
 | 3 | P3-3 | Typed `ctx` interface | Medium | [COMPLETED] `js/context-types.js` documents `WorkspaceContext`/`WorkspaceState` from actual module usage; `workspace.js` type-checks against it; `ws.js` imports the shared `IssueRecord`/`WorkspaceContext` instead of its loose local copy |
 | 3 | P3-4 | Shared constants module | Small | [COMPLETED] `js/constants.js` centralises `DELIVERY_RATE`, `CONTINGENCY_RATE`, `SEVERITY_COLOR`, `SEVERITY_HEX` and `SEVERITY_RGB`; the five former duplicates now import it; `tests/unit/constants.test.js` |
-| 3 | P3-5 | ESLint + Prettier + ADRs | Medium | [IMPLEMENTED — uncommitted] `eslint.config.js` (ESLint 9), `.prettierrc.json` + `.prettierignore`, `lint`/`format`/`format:check` scripts, a CI lint step, and ADRs 0001–0005 in `docs/decisions/`; lint 0 errors/12 warnings, format check passes; no runtime code changed; needs a commit and a green CI run |
+| 3 | P3-5 | ESLint + Prettier + ADRs | Medium | [COMPLETED] Commit `92493c9`: `eslint.config.js` (ESLint 9), `.prettierrc.json` + `.prettierignore`, `lint`/`format`/`format:check` scripts, a CI lint/format step, and ADRs 0001–0005 in `docs/decisions/`; lint 0 errors/12 warnings, format check passes. The same commit adds geometry priming and GLB fallback lifecycle fixes in `js/app.js`/`js/glb.js`; `30844e6` fixes palette command timing. Run `49095730634` is green on `30844e6` |
 | 4 | P4-1 | WebGPU/TSL branch experiment | Large | [DEFERRED] Branch-only experiment; not started on `main` (production stays WebGL 2) |
 | 4 | P4-2 | Custom GLSL/WGSL shader (glass/annotation) | Large | [COMPLETED] Existing production sky-dome `ShaderMaterial` verified (link + live uniforms) by `tests/browser/shaders.test.js`; no new glass/annotation shader because physical transmission glass works and has no product requirement |
 | 4 | P4-3 | Multi-floor model | Large | [COMPLETED] Plan-layer model (`floorCount`/`activeFloor`, schema v2 + migration, per-floor visibility/selection/analysis/measure/report, project-wide money); `tests/unit/floors.test.js` + `tests/browser/floors.test.js`; commit `82b9e5c` |
@@ -100,7 +100,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | 5 | P5-5 | `ATTRIBUTION.md` license ledger | Small | Not started; no file exists; asset READMEs and the README third-party section contain provenance |
 | 5 | P5-6 | GitHub issue/PR workflow | Small | Not started |
 
-**Remaining totals:** Phase 1, Phase 2 and P1-R1 are complete; **Phase 3 partial (P3-1–P3-4 complete; P3-5 implemented and uncommitted), Phase 4 complete except P4-2/P4-4 deferred, Phase 5 partial (P5-1 complete; P5-2–P5-6 remaining)**. No Phase 1 or Phase 2 items remain.
+**Remaining totals:** Phase 1, Phase 2, P1-R1 and **Phase 3 are complete (P3-1–P3-5), Phase 4 is complete except P4-2/P4-4 deferred, Phase 5 is partial (P5-1 complete; P5-2–P5-6 remaining)**. No Phase 1, Phase 2 or Phase 3 items remain.
 
 ### 3.3 NEW RECOMMENDATIONS (not original master-plan rows)
 
@@ -109,7 +109,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | NEW-1 | README truth correction | [Resolved 2026-12-12, P5-1] `README.md` rewritten against source and current tests; the old stale traffic/egress/a11y claims and pre-floor schema/test counts are gone. |
 | NEW-2 | Batch 3 implementation record in `docs/PHASE_1_VISUAL_ROADMAP.md` | Batch 4 record exists at `docs/PHASE_1_VISUAL_ROADMAP.md:344-351`; Batch 3 record is still absent. Historical closure, no runtime risk. |
 | NEW-3 | Remove/archive 9 unused root PNGs and `.kilo/worktrees/` | [Verified 2026-12-12] the root PNGs and `.kilo/worktrees/hallowed-meadow/` still exist. Requires explicit authorization; no deletion performed. |
-| NEW-4 | CI-on-GitHub verification | The workflow now runs syntax, `check:types`, unit and sequential browser tests (`.github/workflows/ci.yml`). No remote run for `82b9e5c` was observed in this documentation pass. |
+| NEW-4 | CI-on-GitHub verification | [Resolved 2026-12-13] GitHub Actions is green: run `49095730634` on `30844e6` passed lint/format, syntax, types, unit and the sequential browser suite. The earlier egress geometry-count failures (`08c062c`, `cd8de64`, `92493c9`) are fixed. |
 
 ---
 
@@ -120,6 +120,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 - **Batch 4 fixes must be preserved:** `pbr.js` `loadGeneration`, detached-map caching on `low`, unsubscribed bus listeners; `environment.js`/`asset-manifest.js` disposal/token guards; `disposePlacedMesh()` and `glb.js` guards for `pbrKind`/`sharedGlb`; `districtsBuilt`, `disposeGreenery()` detach-before-dispose, and greenery replacement tests; composer pixel-ratio sync and full pass disposal including GTAO materials omitted by upstream r160.
 - **Verification at HEAD `08b747d`:** syntax 57 files/0 failed; unit 24/0; browser 38/0 (sequential); `git diff --check` clean (LF/CRLF warnings only). Independent audit decision: `READY WITH DOCUMENTED MINOR RISKS`.
 - **Verification at HEAD `82b9e5c` (2026-12-12):** syntax 89 files/0 failed; `npm run check:types` exit 0; unit 115/0; sequential browser 97/0; `git diff --check` clean. P4-3 floors and P4-1 shader verification are recorded in `AI_WORK_LOG.md` Entry 20.
+- **Verification at HEAD `30844e6` (2026-12-13):** syntax 92 files/0 failed; `npm run check:types` exit 0; unit 118/0; lint 0 errors/12 warnings; `format:check` pass; sequential browser 97/0 locally at `92493c9`; GitHub Actions run `49095730634` passed the full sequential browser suite on `30844e6`. See `AI_WORK_LOG.md` Entry 28.
 
 ---
 
@@ -342,9 +343,9 @@ Standards applying to **every** batch below: inspect before implementation; expl
 
 ## 6. Dependencies and what can run in parallel
 
-- **Critical path (current):** P3-5 lint/ADRs → P5-2/P5-4/P5-3/P5-5/P5-6. P3-1–P3-4 are complete; P4-2/P4-4 are deferred by recorded product decisions.
+- **Critical path (current):** P5-2/P5-4/P5-3/P5-5/P5-6. P3-1–P3-5 are complete; P4-2/P4-4 are deferred by recorded product decisions.
 - **Independent / parallelizable:** P5-5 attribution, P5-6 PR workflow, NEW-2 Batch 3 record, NEW-3 clutter cleanup (authorization required). P5-1 is complete.
-- **Must wait:** P3-5 follows P3-4; P4 experiments need a product decision (WebGPU stays branch-only); P5-2 needs P3-5 decisions; P5-4 needs rigorous benchmark runs; P5-6 needs an authorized push workflow.
+- **Must wait:** P4 experiments need a product decision (WebGPU stays branch-only); P5-2 uses the accepted P3-5 ADRs; P5-4 needs rigorous benchmark runs; P5-6 needs an authorized push workflow.
 - **Defer / do not start:** P4-4 AI placement (product decision), P4-2 WebGPU merge into main (branch only), React/Next/Babylon conversion, Python backend, BIM/IFC, legal-code certification, multi-user backend, paid asset libraries, Quaternius/Sketchfab NC-ND assets.
 - **Obsolete proposals:** favicon/OG/canonical/theme-color are shipped (`3735f76`); baseline screenshots exist in `verification-screenshots/`; the old README traffic/egress/a11y and pre-floor schema claims were corrected in P5-1 (2026-12-12).
 
@@ -359,7 +360,7 @@ Standards applying to **every** batch below: inspect before implementation; expl
 5. ~~P2-1 traffic agents / Option C redesign~~ [COMPLETED through `5decc41`; later hardening committed].
 6. ~~P2-7 accessibility completion~~ [COMPLETED at `ffcada6`].
 7. ~~P2-3 measured egress paths~~ [COMPLETED at HEAD `5b07a10`].
-8. ~~P3-1 extraction~~ [COMPLETED at `055cbd7`; `js/city.js` deliberately retained in `app.js` by recorded ownership decision] → ~~P3-2 typed pure modules~~ [COMPLETED] → ~~P3-3 typed `ctx` interface~~ [COMPLETED] → ~~P3-4 shared constants~~ [COMPLETED] → **P3-5** lint/ADRs [IMPLEMENTED — uncommitted].
+8. ~~P3-1 extraction~~ [COMPLETED at `055cbd7`; `js/city.js` deliberately retained in `app.js` by recorded ownership decision] → ~~P3-2 typed pure modules~~ [COMPLETED] → ~~P3-3 typed `ctx` interface~~ [COMPLETED] → ~~P3-4 shared constants~~ [COMPLETED] → ~~**P3-5** lint/ADRs~~ [COMPLETED at `92493c9`; run `49095730634` green on `30844e6`].
 9. ~~**P5-1 — Portfolio README rewrite**~~ [COMPLETED 2026-12-12]; **P5-5 — ATTRIBUTION.md** and **P5-6 — PR workflow** remain.
 10. ~~**P4-1 — Custom shader**~~ [COMPLETED as verification of the existing sky shader] → **P4-2 — WebGPU branch** [DEFERRED] → ~~**P4-3 — Multi-floor**~~ [COMPLETED at `82b9e5c`] → **P4-4 — AI placement** [DEFERRED].
 11. **P5-2 — Architecture diagram/ADRs** → **P5-4 — Performance methodology page** (needs real benchmarks) → **P5-3 — Demo video** (last, after UI stable).
@@ -390,8 +391,8 @@ Standards applying to **every** batch below: inspect before implementation; expl
 | Missing favicon/OG/canonical/theme-color | Resolved | Shipped in `3735f76`; present in both entry pages. |
 | PBR retains 8 1K textures on `low` tier | Low | By design after leak fix; monitor memory if tiers toggle heavily. |
 | DPR > 1 performance unmeasured | Medium | Docs warn against extrapolation; benchmark protocol in §8. |
-| CI execution on GitHub | Low | Workflow now includes `check:types`; no remote run for `82b9e5c` was observed in this documentation pass. |
-| No lint/format/coverage; no cross-browser/device matrix | Medium | P3-5; do not claim full compliance without audits. |
+| CI execution on GitHub | Resolved | The workflow runs lint/format, syntax, `check:types`, unit and sequential browser tests; run `49095730634` passed on `30844e6`. |
+| No coverage measurement; no cross-browser/device matrix | Low–Medium | Lint and format checks shipped in `92493c9`; coverage and the device matrix are still absent, so do not claim full compliance without audits. |
 | Dead welcome modal hidden by CSS | Resolved | Fixed in `c3784ff`; `.open`-gated only. |
 | Root PNG clutter (9 files) + `.kilo/worktrees/` | Low | NEW-3; requires authorization before deletion; none removed. |
 | Cost rates/duplication and magic numbers | Low | P3-4 shipped `js/constants.js` for the rates and severity palette; unrelated tuning literals (lighting, geometry, thresholds) remain local by design. |
@@ -412,7 +413,7 @@ Standards applying to **every** batch below: inspect before implementation; expl
 - Git mutations only when explicitly authorized; no push/reset/clean/stash/force operations.
 
 **Final project completion definition:**
-1. P1-R1 and P2-1…P2-7 are implemented; P3-1–P3-4 are complete and P3-5 is implemented but uncommitted; Phase 4 is complete except the recorded P4-2/P4-4 deferrals; P5-1 is complete and P5-2–P5-6 remain.
+1. P1-R1 and P2-1…P2-7 are implemented; P3-1–P3-5 are complete and committed; Phase 4 is complete except the recorded P4-2/P4-4 deferrals; P5-1 is complete and P5-2–P5-6 remain.
 2. All required verification is green: syntax, types, unit, sequential browser suite, `git diff --check`, and at least one rigorous benchmark for rendering changes that claim performance.
 3. README and this roadmap accurately describe the shipped state; historical handoff/phase documents retain dated counts but must not be presented as current.
 4. `ATTRIBUTION.md` exists (P5-5); favicon/OG/canonical metadata live; accessibility audit results recorded honestly.
@@ -426,8 +427,8 @@ Standards applying to **every** batch below: inspect before implementation; expl
 - The master plan defines Phase 1 batches 1–4 but leaves **Metadata/favicon/OG** unbatched; execution ID `P1-R1` was assigned and completed at `3735f76`. No new product feature was invented.
 - `README.md` was rewritten in P5-1 (2026-12-12) and no longer contradicts the shipped traffic, egress, accessibility, floors or schema-v2 state.
 - `docs/PHASE_1_VISUAL_ROADMAP.md` has a Batch 4 record at `:344-351`; Batch 3 record is absent.
-- Historical per-batch test counts (29/36/41, 57/24/38, 81/104/73) predate the current suite; **authoritative 2026-12-12 counts at `82b9e5c`: 89 syntax files, 115 unit tests, 97 sequential browser tests**, `npm run check:types` clean, `git diff --check` exit 0.
-- A green GitHub CI run for `cc8aeb5` is recorded historically in `OPENCODE_HANDOFF.md`; the current workflow includes `check:types`, but no remote run for `82b9e5c` was observed in this documentation pass. Local `main` and `origin/main` are synchronized at `82b9e5c` before the documentation commit.
+- Historical per-batch test counts (29/36/41, 57/24/38, 81/104/73) predate the current suite; **authoritative 2026-12-13 counts at `30844e6`: 92 syntax files, 118 unit tests, 97 sequential browser tests**, `npm run check:types` clean, lint 0 errors/12 warnings, `format:check` pass, `git diff --check` exit 0.
+- A green GitHub CI run for `cc8aeb5` is recorded historically in `OPENCODE_HANDOFF.md`; the current workflow runs lint/format, syntax, `check:types`, unit and sequential browser tests, and run `49095730634` passed on `30844e6`. Local `main` and `origin/main` are synchronized at `30844e6`.
 - P3-2 is complete: all five named modules are typed; `cost-delta.js` gained only JSDoc/context annotations and no runtime change.
 - All hour estimates from the master plan remain **[Estimate]**; this document uses Small/Medium/Large complexity labels and makes no new time claims.
 

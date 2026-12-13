@@ -107,7 +107,7 @@ Resource ownership is explicit. Per-item furniture meshes and the city-agent con
 ├── index.html                  Landing page and standalone 2D drafter
 ├── app.html                    Main 3D workspace and import map
 ├── css/                        Workspace, polish, enhancement, and main styles
-├── js/                         Application modules (29 files) and vendored libraries
+├── js/                         Application modules (31 files) and vendored libraries
 │   ├── app.js                  Orchestrator and mutable application state
 │   ├── floors.js               Multi-floor pure helpers
 │   ├── project-file.js         Project schema, validation, and migration
@@ -162,6 +162,8 @@ npm ci
 | `npm run test:browser` | Browser suite using the installed Chrome/Chromium. |
 | `npm run check:syntax` | Syntax check for application and test JavaScript. |
 | `npm run check:types` | `tsc --noEmit` over JSDoc-annotated modules. |
+| `npm run lint` | ESLint over application, test and tooling files. |
+| `npm run format:check` | Prettier check for the scoped tooling and documentation files. |
 
 Browser tests create a local static server and drive Chrome/Chromium through `playwright-core`. Set `CHROME_PATH` to override browser detection. Run the browser suite sequentially, as CI does:
 
@@ -169,17 +171,19 @@ Browser tests create a local static server and drive Chrome/Chromium through `pl
 node --test --test-concurrency=1 "tests/browser/*.test.js"
 ```
 
-**Latest verified state — commit `82b9e5c` (2026-12-12):**
+**Latest verified state — commit `30844e6` (2026-12-13):**
 
-- `npm run check:syntax`: **89 files, 0 failed**
+- `npm run check:syntax`: **92 files, 0 failed**
 - `npm run check:types`: **clean (exit 0)**
-- `npm run test:unit`: **115 passed, 0 failed**
-- Sequential browser suite: **97 passed, 0 failed, 0 cancelled, 0 skipped**
+- `npm run test:unit`: **118 passed, 0 failed**
+- `npm run lint`: **0 errors, 12 warnings**
+- `npm run format:check`: **pass**
+- Sequential browser suite: **97 passed, 0 failed, 0 cancelled, 0 skipped** (GitHub Actions run `49095730634`)
 - `git diff --check`: clean (LF/CRLF notices only)
 
 The unit suite covers egress pathfinding, city-agent routes and geometry, furniture factories, project schema and migration, floor helpers, analytics and cost math, export lifecycle, snapping, clearance, and XSS-safe rendering. The browser suite covers workspace boot, templates, rotation/undo/redo, project round trips, floor visibility and import/export, egress overlays and reports, export/PDF paths, city agents and quality tiers, HDRI/PBR/GLB lifecycles, snapping, custom sky-shader compilation, mobile controls, and accessibility.
 
-GitHub Actions runs syntax, type, unit, and sequential browser checks on pushes and pull requests to `main`, plus manual dispatch, using Node.js 24 and `npm ci`.
+GitHub Actions runs lint/format, syntax, type, unit, and sequential browser checks on pushes and pull requests to `main`, plus manual dispatch, using Node.js 24 and `npm ci`.
 
 Known testing limitations: no coverage measurement, no Firefox/Safari or physical-device matrix, and no rigorous GPU/frame-time benchmark.
 
