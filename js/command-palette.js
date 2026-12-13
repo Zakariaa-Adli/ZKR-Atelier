@@ -190,14 +190,19 @@ export function initCommandPalette(ctx, actions) {
     else if (e.key === 'ArrowUp') { e.preventDefault(); if (results.length) setActive((active - 1 + results.length) % results.length, true); }
     else if (e.key === 'Home') { e.preventDefault(); setActive(0, true); }
     else if (e.key === 'End') { e.preventDefault(); setActive(Math.max(0, results.length - 1), true); }
-    else if (e.key === 'Enter') { e.preventDefault(); run(active); }
+    else if (e.key === 'Enter') { e.preventDefault(); run(active, true); }
     else if (e.key === 'Tab') { e.preventDefault(); }   // focus stays in the palette
   }
-  function run(i) {
+  function run(i, defer = false) {
     const c = results[i]; if (!c) return;
     if (c.keepOpen) { c.run(); return; }
     close(); // restore focus to the trigger after a command runs
-    requestAnimationFrame(() => { try { c.run(); } catch (err) { console.error('Command failed:', c.title, err); ctx.showToast('That command could not run', 'fa-triangle-exclamation'); } });
+    const fire = () => { try { c.run(); } catch (err) { console.error('Command failed:', c.title, err); ctx.showToast('That command could not run', 'fa-triangle-exclamation'); } };
+    // A command must not wait for the next animation frame: on a slow renderer
+    // (software WebGL, a heavy quality tier) a single frame can take seconds,
+    // and the palette is already closed, so the command looks lost. Enter keeps
+    // the one-frame delay so its own keydown handler is off the stack first.
+    if (defer) requestAnimationFrame(fire); else fire();
   }
   function show() {
     if (open) return;
