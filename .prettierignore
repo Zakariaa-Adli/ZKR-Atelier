@@ -1,0 +1,22 @@
+# Third-party code and generated output.
+node_modules/
+.kilo/
+.agents/
+.freebuff/
+.git/
+js/vendor/
+css/vendor/
+assets/
+screens/
+verification-screenshots/
+package-lock.json
+
+# Application and test code is not mass-reformatted yet. See ADR 0005.
+js/
+tests/
+css/
+*.html
+
+# Long-form project documents keep their hand-written layout.
+*.md
+!docs/decisions/*.md

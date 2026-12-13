@@ -3520,6 +3520,11 @@ renderTemplateCategoryTabs();
 renderTemplateGrid();
 
 // ========== LOAD TEMPLATE ==========
+// Assigned once the renderer and the GLB kit are ready (the startup template
+// load runs before them); later template swaps upload their furniture right
+// away through this hook.
+let primeSceneAfterTemplate = null;
+
 function loadTemplate(name) {
   // NOTE: local param renamed from the original `t` to `tpl` — `t` is now
   // reserved globally for the i18n translation helper, and shadowing it
@@ -3558,6 +3563,8 @@ function loadTemplate(name) {
   updateCityForTemplate(tpl.category);
   updateBreadcrumb();
   renderTemplateDropdown();
+  // Upload the new furniture geometry now, not on the next quality change.
+  primeSceneAfterTemplate?.();
   bus.emit('baseline'); // a template swap is not a cost "change" — reset the cost-delta baseline
 }
 
@@ -4179,7 +4186,12 @@ const cameraViews = {
 };
 
 let cameraAnim = null;
+// Set as soon as any view is chosen. The startup block below applies the
+// default interior view on a short timer; without this flag that timer can
+// override a view that a caller already selected right after load.
+let viewChosen = false;
 function transitionToView(view) {
+  viewChosen = true;
   state.view = view;
   // The shell (telemetry ribbon and spatial register) is driven by the active
   // view. District/street readings belong to the city family of views.
@@ -5295,6 +5307,9 @@ const glb = initGlbModels({
   onStatus: (s) => { state.glbStatus = s; },
 });
 window.addEventListener('beforeunload', () => glb.dispose());
+// Declared here, before the unload handlers and the startup await below: the
+// handler must not read it while it is still in its temporal dead zone.
+let _geometryPrimeTarget = null;
 window.addEventListener('beforeunload', () => {
   smaaPass.dispose();
   gtaoPass.dispose();
@@ -5304,6 +5319,7 @@ window.addEventListener('beforeunload', () => {
   outlinePass.dispose();
   bloomPass.dispose();
   outputPass.dispose();
+  _geometryPrimeTarget?.dispose();
   composer.dispose();
 });
 window.addEventListener('beforeunload', () => disposeCityVisuals());
@@ -5350,13 +5366,63 @@ const workspaceFrame = initWorkspace({
 });
 ws.ctx.measure.restore(state.pendingMeasurements);
 updateStats();               // first analysis → inspector, overlay, cost pill all sync
+// Load the optional GLB furniture models before the first frame. A model that
+// arrives later replaces the procedural meshes of every matching item, which
+// changes the geometry the renderer holds. Waiting here keeps the geometry
+// table final from the first frame, instead of depending on how fast the
+// models happen to load. A slow or broken load falls back to the procedural
+// furniture after this short cap, exactly as it did when loading lazily.
+if (!webglContextLost) {
+  await Promise.race([
+    Promise.all([glb.load('chair'), glb.load('rect_table')]),
+    new Promise(resolve => setTimeout(resolve, 3000)),
+  ]);
+}
 bus.emit('baseline');
 // Render one frame before the loop starts so every resource that the renderer
 // creates on first use (post-processing passes build full-screen quads) exists
 // from the start. Without this, renderer.info keeps changing during the first
 // frames and any reading of it depends on machine speed.
+//
+// The renderer uploads a mesh's geometry only when it first draws that mesh,
+// and it skips meshes outside the camera frustum. Street furniture and the
+// city props therefore upload one by one while the opening camera move settles,
+// which makes renderer.info.memory.geometries drift for several seconds after
+// load. One throwaway draw with frustum culling off uploads every visible mesh
+// now, so the counts are final before the first frame the user sees.
+function primeSceneGeometry() {
+  if (webglContextLost) return;
+  // Procedural furniture that a GLB model replaced is kept detached. Show it
+  // for this throwaway draw as well, so its geometry is uploaded while the
+  // scene still owns it instead of later, when a quality change shows it again.
+  const restoreFallbacks = glb.revealFallbacks();
+  // Groups that start hidden (the room before the opening view settles, other
+  // floors, the city in interior view) are skipped by the renderer entirely,
+  // so they need to be shown for this one draw as well.
+  const changed = [];
+  scene.traverse(object => {
+    if (!object.frustumCulled && object.visible) return;
+    changed.push({ object, frustumCulled: object.frustumCulled, visible: object.visible });
+    object.frustumCulled = false;
+    object.visible = true;
+  });
+  // Draw into a 1x1 target: nothing reaches the canvas, so forcing every
+  // object visible cannot flash on screen.
+  if (!_geometryPrimeTarget) _geometryPrimeTarget = new THREE.WebGLRenderTarget(1, 1);
+  renderer.setRenderTarget(_geometryPrimeTarget);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  for (const entry of changed) {
+    entry.object.frustumCulled = entry.frustumCulled;
+    entry.object.visible = entry.visible;
+  }
+  restoreFallbacks();
+}
+
+primeSceneAfterTemplate = primeSceneGeometry;
 if (!webglContextLost) {
   outlinePass.enabled = outlinePass.selectedObjects.length > 0;
+  primeSceneGeometry();
   if (state.postFX) composer.render(); else renderer.render(scene, camera);
 }
 // Test/inspection hook — only when the page is opened with ?debug
@@ -5365,12 +5431,13 @@ const urlParams = new URLSearchParams(location.search);
 const initView = urlParams.get('view');
 if (initView === 'top') {
   setTimeout(() => {
+    if (viewChosen) return;
     document.querySelector('#viewToggle [data-view="top"]')?.click();
   }, 220);
 } else if (initView === 'city') {
-  setTimeout(() => setCityScale('city'), 220);
+  setTimeout(() => { if (!viewChosen) setCityScale('city'); }, 220);
 } else {
-  setTimeout(() => setCityScale('interior'), 180);
+  setTimeout(() => { if (!viewChosen) setCityScale('interior'); }, 180);
 }
 requestAnimationFrame(tick);
 

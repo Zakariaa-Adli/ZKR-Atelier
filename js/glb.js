@@ -51,35 +51,40 @@ function normalizeModel(THREE, source, type) {
   return model;
 }
 
-// Procedural fallback furniture is built fresh by fallbackGroup() and is
-// exclusively owned by the group it is attached to. GLB clones carry
+// Procedural fallback furniture is built once by the group factory and is
+// exclusively owned by the group it was created for. GLB clones carry
 // sharedGlb on their meshes because their geometry/materials belong to the
 // cached template, so they must never be disposed here.
-function disposeRemovedChildren(group) {
-  const geometries = new Set();
-  const materials = new Set();
-  while (group.children.length) {
-    const child = group.children[0];
-    group.remove(child);
-    child.traverse((node) => {
-      if (node.userData?.sharedGlb) return;
-      if (node.geometry) geometries.add(node.geometry);
-      const list = Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
-      list.forEach(material => materials.add(material));
-    });
-  }
-  geometries.forEach(geometry => geometry.dispose());
-  materials.forEach(material => material.dispose());
+//
+// A quality change swaps the fallback meshes for the GLB model and back. The
+// fallback children are detached, never disposed, so the swap reuses the same
+// geometry objects both ways. Building a fresh fallback on every downgrade
+// would allocate and upload new geometry each time, which made the renderer's
+// geometry table depend on when an automatic downgrade happened to run.
+function adoptFallback(group) {
+  if (group.userData.glbFallbackChildren) return group.userData.glbFallbackChildren;
+  const children = group.children.slice();
+  children.forEach(child => group.remove(child));
+  group.userData.glbFallbackChildren = children;
+  return children;
 }
 
-function replaceChildren(group, children) {
-  disposeRemovedChildren(group);
+function showChildren(group, children) {
+  group.children.slice().forEach(child => group.remove(child));
   children.forEach(child => group.add(child));
 }
 
-function fallbackGroup(factory) {
-  const group = factory();
-  return [...group.children];
+function disposeNodes(nodes) {
+  const geometries = new Set();
+  const materials = new Set();
+  nodes.forEach(node => node.traverse((child) => {
+    if (child.userData?.sharedGlb) return;
+    if (child.geometry) geometries.add(child.geometry);
+    const list = Array.isArray(child.material) ? child.material : child.material ? [child.material] : [];
+    list.forEach(material => materials.add(material));
+  }));
+  geometries.forEach(geometry => geometry.dispose());
+  materials.forEach(material => material.dispose());
 }
 
 export function initGlbModels({ THREE, getQuality = () => 'high', onStatus = () => {} }) {
@@ -118,14 +123,14 @@ export function initGlbModels({ THREE, getQuality = () => 'high', onStatus = () 
     for (const group of liveInstances) {
       const template = cache.get(group.userData.glbType);
       if (!template) continue;
-      const model = template.clone(true);
-      replaceChildren(group, [model]);
+      adoptFallback(group);
+      showChildren(group, [template.clone(true)]);
     }
     bus.emit('layout', { source: 'glb' });
   }
 
   function revertAll() {
-    liveInstances.forEach(group => replaceChildren(group, fallbackGroup(group.userData.glbFallbackFactory)));
+    liveInstances.forEach(group => showChildren(group, adoptFallback(group)));
     bus.emit('layout', { source: 'glb' });
   }
 
@@ -184,10 +189,43 @@ export function initGlbModels({ THREE, getQuality = () => 'high', onStatus = () 
       group.userData.glbFallbackFactory = fallbackFactory;
       liveInstances.add(group);
       if (cache.has(type) && quality !== 'low') {
-        replaceChildren(group, [cache.get(type).clone(true)]);
+        adoptFallback(group);
+        showChildren(group, [cache.get(type).clone(true)]);
       }
     },
-    unregister(group) { liveInstances.delete(group); },
+    // Geometry is uploaded only when a mesh is drawn. The prime render in
+    // app.js uses this to show every detached fallback for one throwaway draw,
+    // so both the fallback and the GLB model are uploaded before the user or a
+    // test can read the renderer's geometry table. The returned function puts
+    // the visible children back.
+    revealFallbacks() {
+      const restored = [];
+      for (const group of liveInstances) {
+        const fallback = group.userData.glbFallbackChildren;
+        if (!fallback || fallback.every(node => group.children.includes(node))) continue;
+        const shown = group.children.slice();
+        shown.forEach(child => group.remove(child));
+        fallback.forEach(node => group.add(node));
+        restored.push({ group, shown });
+      }
+      return () => {
+        for (const { group, shown } of restored) {
+          group.children.slice().forEach(child => group.remove(child));
+          shown.forEach(child => group.add(child));
+        }
+      };
+    },
+    unregister(group) {
+      liveInstances.delete(group);
+      // The detached fallback is not reachable from the scene, so the caller's
+      // disposal pass cannot see it. Dispose it here when the item goes away;
+      // children still attached to the group are disposed by the caller.
+      const fallback = group.userData.glbFallbackChildren;
+      if (fallback) {
+        group.userData.glbFallbackChildren = null;
+        disposeNodes(fallback.filter(node => !group.children.includes(node)));
+      }
+    },
     setQuality(tier) {
       if (disposed) return;
       quality = tier;

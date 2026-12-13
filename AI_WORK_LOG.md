@@ -460,3 +460,12 @@ Chronological engineering log for Phase 1 Batch 4 completion and handoff on the 
 - **Verification:** with `requestAnimationFrame` buffered, the post-reload count is now 311 at the hook, after settling, after 8 toggles and after a further second; `tests/browser/egress.test.js` overlay test 1/1; `npm run check:syntax` 92/92; `npm run check:types` exit 0; `npm run test:unit` 118/118.
 - **Files:** `js/app.js`, `AI_WORK_LOG.md`.
 - **Next action:** push and confirm the remote CI run.
+
+## 2026-12-13 - Entry 27: P3-5 lint, format and ADRs (uncommitted)
+
+- **Scope:** add the P3-5 tooling and decision records while the CI run for `08c062c` was in progress. No runtime code, test assertion or workflow test step changed.
+- **Added:** `eslint.config.js` (ESLint 9 flat config; recommended rules plus `eqeqeq`, `no-empty` and `no-constant-condition`; `no-unused-vars` as a warning; `no-useless-escape` and `no-empty-pattern` as warnings for two existing spots; vendored code, `.kilo`, `.agents` and screenshots ignored). `.prettierrc.json` (single quotes, semicolons, trailing commas, 120 columns, LF) and `.prettierignore` (reformats only `package.json`, `scripts/`, `docs/decisions/` and `.github/workflows/`). New scripts `lint`, `format`, `format:check`. CI gains a "Lint and format check" step after `npm ci`.
+- **ADRs:** `docs/decisions/README.md` index plus 0001 vanilla JS/Three.js with no build, 0002 vendored Three.js r160 with an import map, 0003 the four quality tiers with downgrade-only auto adjustment, 0004 disposal ownership, 0005 the lint/format scope and its reason.
+- **Verification:** `npm run lint` 0 errors, 12 warnings; `npm run format:check` pass; `npm run check:syntax` 92 files/0 failed; `npm run check:types` exit 0; `npm run test:unit` 118 passed; `git diff -- js tests css` empty; an accidental Prettier write to `.kilo/worktrees/hallowed-meadow/vercel.json` was reverted.
+- **CI status:** run `49009256146` (`08c062c`) finished with conclusion `failure`. The failing case is still `tests/browser/egress.test.js`, "toggling egress overlay must dispose geometries cleanly": 318 after the toggle loop against 315 expected. The warm-up frame did not remove the difference on the runner.
+- **Next action:** review the working tree; nothing committed or pushed. Then fix the egress geometry-count failure, and commit P3-5 after the user authorizes it.
