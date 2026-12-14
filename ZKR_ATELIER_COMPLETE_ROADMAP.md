@@ -4,9 +4,9 @@
 **Repository:** https://github.com/Zakariaa-Adli/ZKR-Atelier
 **Live demo:** https://zkr-atelier.vercel.app
 **Branch:** `main`
-**HEAD verified:** `30844e64582a4f5764dae96b13316699ceacec74` (`fix(palette): run clicked commands without waiting for a frame`); `origin/main` synchronized; GitHub Actions run `49095730634` passed all steps.
+**HEAD verified:** finalization batch complete (2026-12-14) on top of prior HEAD `66312fdd20ae8fafe45f72faa5665c4d1ba8f665` (docs sync). The application changes are in `04e50a4` (import-rendering security fix plus stale `.kilo` cleanup) and `56af0d4` (generated worktree ignore); the documentation commit that carries this line is tagged `v1.0.0`. GitHub Actions run `49262891503` passed all steps on `56af0d4` (attempt 2; the first attempt passed 97/99 with two runner-timeout `page.click` failures in existing tests, and the unchanged rerun passed).
 **Parent at original reconciliation:** `5decc413c96f1b39c98f69d0d57b23e84df5f0c8`; that historical state is superseded.
-**Method note:** Statuses below were re-checked against Git history, source files and executed tests on 2026-12-08, then updated on 2026-12-12 after the Phase 4 and documentation batches, and on 2026-12-13 after the P3-5 and release commits. Older line-number citations are historical unless updated.
+**Method note:** Statuses below were re-checked against Git history, source files and executed tests on 2026-12-08, then updated on 2026-12-12 after the Phase 4 and documentation batches, on 2026-12-13 after the P3-5 and release commits, and on 2026-12-14 after the v1.0.0 finalization batch. Older line-number citations are historical unless updated.
 **Method:** Read-only reconciliation of `ZKR_ATELIER_PRODUCT_EVOLUTION_MASTER_PLAN.md`, `docs/PHASE_1_VISUAL_ROADMAP.md`, `docs/PHASE_0_FINAL_REVIEW.md`, `docs/DEVELOPMENT_HISTORY.md`, `ZKR_ATELIER_TECHNICAL_AUDIT.md`, `README.md`, `OPENCODE_HANDOFF.md`, `AI_WORK_LOG.md`, Git history, source files, tests and assets. Claims were checked against code, not taken from reports alone.
 
 Evidence labels: **[Verified]** = direct source/Git/test evidence in this reconciliation; **[Historical]** = documented by an earlier report; **[Estimate]** = planning estimate, not measured; **[Unverified]** = not executed/observed; **[NEW RECOMMENDATION]** = addition by this reconciliation, not in the original master plan.
@@ -70,7 +70,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 | — | — | CI concurrency stabilization (not a master-plan batch) | Sequential browser test execution in CI | `.github/workflows/ci.yml` | Commit `e7ad5fd` |
 | 1 | 4 | Visual polish & lifecycle hardening | GTAO/SMAA, varied facades, instanced greenery, asset manifest, PBR/shared-resource guards, lifecycle tests, benchmark docs | `js/app.js`, `js/city-visuals.js`, `js/asset-manifest.js`, vendored GTAO/SMAA/shaders, 3 new test files, `OPENCODE_HANDOFF.md`, `AI_WORK_LOG.md` | Commit `08b747d`; syntax 57/57, unit 24/24, browser 38/38, `git diff --check` clean; independent audit `READY WITH DOCUMENTED MINOR RISKS` |
 
-**Completed totals:** 3 full phases (Phase 0, Phase 1 incl. P1-R1, Phase 2) and all 17 original phase-0/1/2 execution rows; Phase 3 is complete (P3-1–P3-5); Phase 4 is complete except two deferred items; Phase 5 has P5-1 complete. `origin/main` is synchronized with HEAD `30844e6`; P3-5 is committed in `92493c9`, and GitHub Actions run `49095730634` passed on `30844e6`.
+**Completed totals:** 3 full phases (Phase 0, Phase 1 incl. P1-R1, Phase 2) and all 17 original phase-0/1/2 execution rows; Phase 3 is complete (P3-1–P3-5); Phase 4 is complete except two deferred items; Phase 5 has P5-1 complete. The v1.0.0 finalization batch (2026-12-14) fixed the two confirmed import-rendering XSS paths, removed the stale tracked `.kilo` worktree copy, and synchronized the docs. The pre-finalization application baseline was `30844e6`; the release baseline is the `v1.0.0` commit. GitHub Actions run `49262891503` passed on the finalization code (attempt 2 after a slow-runner flake in two existing click tests).
 
 ### 3.2 Remaining work (original master plan)
 
@@ -108,7 +108,7 @@ Historical decisions retained from `OPENCODE_HANDOFF.md` and `AI_WORK_LOG.md`:
 |---|---|---|
 | NEW-1 | README truth correction | [Resolved 2026-12-12, P5-1] `README.md` rewritten against source and current tests; the old stale traffic/egress/a11y claims and pre-floor schema/test counts are gone. |
 | NEW-2 | Batch 3 implementation record in `docs/PHASE_1_VISUAL_ROADMAP.md` | Batch 4 record exists at `docs/PHASE_1_VISUAL_ROADMAP.md:344-351`; Batch 3 record is still absent. Historical closure, no runtime risk. |
-| NEW-3 | Remove/archive 9 unused root PNGs and `.kilo/worktrees/` | [Verified 2026-12-12] the root PNGs and `.kilo/worktrees/hallowed-meadow/` still exist. Requires explicit authorization; no deletion performed. |
+| NEW-3 | Remove/archive unused root PNGs and `.kilo/worktrees/` | [Resolved in part 2026-12-14] `.kilo/worktrees/hallowed-meadow/` (108 tracked files, 8.7 MB) was removed after confirming it was a stale copy unchanged since `8ff92a5`, its worktree gitdir pointed at a non-existent path, and no source, test, deployment or documentation process referenced it. `.kilo/worktrees/` is now ignored. The nine root PNGs remain: seven have no tracked references, but their purpose was not confirmed, so no image was deleted. |
 | NEW-4 | CI-on-GitHub verification | [Resolved 2026-12-13] GitHub Actions is green: run `49095730634` on `30844e6` passed lint/format, syntax, types, unit and the sequential browser suite. The earlier egress geometry-count failures (`08c062c`, `cd8de64`, `92493c9`) are fixed. |
 
 ---
@@ -427,8 +427,9 @@ Standards applying to **every** batch below: inspect before implementation; expl
 - The master plan defines Phase 1 batches 1–4 but leaves **Metadata/favicon/OG** unbatched; execution ID `P1-R1` was assigned and completed at `3735f76`. No new product feature was invented.
 - `README.md` was rewritten in P5-1 (2026-12-12) and no longer contradicts the shipped traffic, egress, accessibility, floors or schema-v2 state.
 - `docs/PHASE_1_VISUAL_ROADMAP.md` has a Batch 4 record at `:344-351`; Batch 3 record is absent.
-- Historical per-batch test counts (29/36/41, 57/24/38, 81/104/73) predate the current suite; **authoritative 2026-12-13 counts at `30844e6`: 92 syntax files, 118 unit tests, 97 sequential browser tests**, `npm run check:types` clean, lint 0 errors/12 warnings, `format:check` pass, `git diff --check` exit 0.
-- A green GitHub CI run for `cc8aeb5` is recorded historically in `OPENCODE_HANDOFF.md`; the current workflow runs lint/format, syntax, `check:types`, unit and sequential browser tests, and run `49095730634` passed on `30844e6`. Local `main` and `origin/main` are synchronized at `30844e6`.
+- Historical per-batch test counts (29/36/41, 57/24/38, 81/104/73) predate the current suite; **2026-12-13 counts at `30844e6`: 92 syntax files, 118 unit tests, 97 sequential browser tests**, `npm run check:types` clean, lint 0 errors/12 warnings, `format:check` pass, `git diff --check` exit 0.
+- **Final 2026-12-14 counts at `v1.0.0`: 92 syntax files, 118 unit tests, 99 sequential browser tests** (two new import-rendering regressions), `npm run check:types` clean, lint 0 errors/12 warnings, `format:check` pass, `npm audit` 0 vulnerabilities, `git diff --check` exit 0.
+- A green GitHub CI run for `cc8aeb5` is recorded historically in `OPENCODE_HANDOFF.md`; the current workflow runs lint/format, syntax, `check:types`, unit and sequential browser tests. Run `49095730634` passed on `30844e6`, and run `49262891503` passed on the finalization code. Local `main` and `origin/main` are synchronized at tag `v1.0.0`.
 - P3-2 is complete: all five named modules are typed; `cost-delta.js` gained only JSDoc/context annotations and no runtime change.
 - All hour estimates from the master plan remain **[Estimate]**; this document uses Small/Medium/Large complexity labels and makes no new time claims.
 

@@ -171,15 +171,18 @@ Browser tests create a local static server and drive Chrome/Chromium through `pl
 node --test --test-concurrency=1 "tests/browser/*.test.js"
 ```
 
-**Latest verified state — commit `30844e6` (2026-12-13):**
+**Latest verified state — release `v1.0.0` (2026-12-14):**
 
 - `npm run check:syntax`: **92 files, 0 failed**
 - `npm run check:types`: **clean (exit 0)**
 - `npm run test:unit`: **118 passed, 0 failed**
 - `npm run lint`: **0 errors, 12 warnings**
 - `npm run format:check`: **pass**
-- Sequential browser suite: **97 passed, 0 failed, 0 cancelled, 0 skipped** (GitHub Actions run `49095730634`)
+- Sequential browser suite: **99 passed, 0 failed, 0 cancelled, 0 skipped** (GitHub Actions run `49262891503` on the finalization code, attempt 2 after two runner-timeout clicks in existing tests)
 - `git diff --check`: clean (LF/CRLF notices only)
+- `npm audit`: **0 vulnerabilities**
+
+The v1.0.0 finalization batch also hardened imported project rendering: notification messages and imported item ids are displayed as inert text, with browser regressions for both attack paths.
 
 The unit suite covers egress pathfinding, city-agent routes and geometry, furniture factories, project schema and migration, floor helpers, analytics and cost math, export lifecycle, snapping, clearance, and XSS-safe rendering. The browser suite covers workspace boot, templates, rotation/undo/redo, project round trips, floor visibility and import/export, egress overlays and reports, export/PDF paths, city agents and quality tiers, HDRI/PBR/GLB lifecycles, snapping, custom sky-shader compilation, mobile controls, and accessibility.
 
