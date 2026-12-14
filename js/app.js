@@ -4927,19 +4927,35 @@ function renderNotifications() {
   const list = document.getElementById('notifList');
   const dot = document.getElementById('notifDot');
   if (!list) return;
+  // Messages can contain text derived from imported project files, so they are
+  // always written with textContent — never as HTML.
+  const fragment = document.createDocumentFragment();
   if (notificationLog.length === 0) {
-    list.innerHTML = `<div class="notif-empty">${t('notif.empty')}</div>`;
+    const empty = document.createElement('div');
+    empty.className = 'notif-empty';
+    empty.textContent = t('notif.empty');
+    fragment.appendChild(empty);
   } else {
-    list.innerHTML = notificationLog.slice(0, 12).map(n => `
-      <div class="notif-item" role="listitem">
-        <i class="fa-solid ${n.icon}" aria-hidden="true"></i>
-        <div>
-          <div class="notif-item-text">${n.msg}</div>
-          <div class="notif-item-time">${formatRelativeTime(n.time)}</div>
-        </div>
-      </div>
-    `).join('');
+    for (const n of notificationLog.slice(0, 12)) {
+      const item = document.createElement('div');
+      item.className = 'notif-item';
+      item.setAttribute('role', 'listitem');
+      const icon = document.createElement('i');
+      icon.className = `fa-solid ${n.icon}`;
+      icon.setAttribute('aria-hidden', 'true');
+      const body = document.createElement('div');
+      const text = document.createElement('div');
+      text.className = 'notif-item-text';
+      text.textContent = n.msg;
+      const time = document.createElement('div');
+      time.className = 'notif-item-time';
+      time.textContent = formatRelativeTime(n.time);
+      body.append(text, time);
+      item.append(icon, body);
+      fragment.appendChild(item);
+    }
   }
+  list.replaceChildren(fragment);
   if (dot) dot.hidden = document.getElementById('notifMenu')?.classList.contains('show') || notificationLog.length === 0;
 }
 

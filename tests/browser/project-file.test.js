@@ -161,6 +161,33 @@ test('invalid, malformed, and future-version files are rejected without changing
   });
 });
 
+test('unknown furniture types containing markup stay inert in the notification log', async () => {
+  await withPage(async ({ page, errors }) => {
+    const before = await page.evaluate(() => JSON.stringify(window.__zkr.captureProjectDocument()));
+    const doc = await page.evaluate(() => window.__zkr.captureProjectDocument());
+    const payload = '"><img src=x onerror="window.__xss_notif=1">';
+    doc.items = [{ id: 'malicious-type', type: payload, x: 0, z: 0, rotation: 0 }];
+    doc.measurements = [];
+    await page.evaluate(() => { document.getElementById('projectFileStatus').textContent = ''; });
+    await page.setInputFiles('#loadProjectJsonInput', filePayload('xss-type.json', JSON.stringify(doc)));
+    await page.waitForFunction(() => /Import failed/.test(document.getElementById('projectFileStatus').textContent));
+
+    const result = await page.evaluate(() => ({
+      executed: window.__xss_notif,
+      injected: !!document.querySelector('#notifList img'),
+      notifications: [...document.querySelectorAll('#notifList .notif-item-text')].map(el => el.textContent),
+      status: document.getElementById('projectFileStatus').textContent,
+      project: JSON.stringify(window.__zkr.captureProjectDocument()),
+    }));
+    assert.equal(result.executed, undefined, 'payload must not execute');
+    assert.equal(result.injected, false, 'no injected markup may become DOM');
+    assert.ok(result.notifications.some(text => text.includes(payload)), 'payload is shown as literal text');
+    assert.match(result.status, /Import failed: Unknown furniture type/);
+    assert.equal(result.project, before, 'a rejected import must not change the project');
+    assert.deepEqual(errors, []);
+  });
+});
+
 test('repeated save → load → save cycles do not duplicate items or drift', async () => {
   await withPage(async ({ page, errors }) => {
     const initial = await page.evaluate(() => JSON.stringify(window.__zkr.captureProjectDocument()));

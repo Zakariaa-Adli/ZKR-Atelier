@@ -245,7 +245,7 @@ function buildIssue(rec) {
   const b = rec.bId != null ? itemById(rec.bId) : null;
   const title = rec.severity === 'collision' ? 'Collision' : rec.severity === 'critical' ? 'Insufficient clearance' : 'Tight clearance';
   const pt = rec.point;
-  const partner = b ? `<button type="button" class="insp-issue-obj" data-act="select" data-id="${b.id}"><i class="fa-solid ${ws.ctx.ITEM_CATALOG[b.type].icon}" aria-hidden="true"></i><span>${esc(labelOf(b))}</span><em>select</em></button>`
+  const partner = b ? `<button type="button" class="insp-issue-obj" data-act="select" data-id="${esc(b.id)}"><i class="fa-solid ${ws.ctx.ITEM_CATALOG[b.type].icon}" aria-hidden="true"></i><span>${esc(labelOf(b))}</span><em>select</em></button>`
     : `<div class="insp-issue-obj insp-issue-obj--static"><i class="fa-solid fa-border-none" aria-hidden="true"></i><span>${esc(WALL_NAME[rec.wall])} room boundary</span></div>`;
   const guidance = rec.severity === 'collision'
     ? 'These footprints overlap or are closer than the 0.08 m placement buffer.'
@@ -260,7 +260,7 @@ function buildIssue(rec) {
     <div class="insp-row"><span>Location</span><b class="mono">x ${fmtM(pt.x)} · z ${fmtM(pt.z)}</b></div>
   </div>
   <div class="insp-group"><div class="insp-group-title">Involved</div>
-    <button type="button" class="insp-issue-obj" data-act="select" data-id="${a?.id}"><i class="fa-solid ${a ? ws.ctx.ITEM_CATALOG[a.type].icon : 'fa-cube'}" aria-hidden="true"></i><span>${esc(a ? labelOf(a) : 'Object')}</span><em>select</em></button>
+    <button type="button" class="insp-issue-obj" data-act="select" data-id="${esc(a?.id ?? '')}"><i class="fa-solid ${a ? ws.ctx.ITEM_CATALOG[a.type].icon : 'fa-cube'}" aria-hidden="true"></i><span>${esc(a ? labelOf(a) : 'Object')}</span><em>select</em></button>
     ${partner}
   </div>
   <div class="insp-quiet">${guidance}</div>

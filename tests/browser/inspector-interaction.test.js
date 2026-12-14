@@ -8,6 +8,8 @@ const CHROME = process.env.CHROME_PATH
   || ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
 let server, browser;
 
+const filePayload = (name, text) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
+
 before(async () => {
   server = await startServer();
   browser = await chromium.launch({
@@ -33,6 +35,7 @@ async function withPage(fn, options = {}) {
   page.on('console', msg => {
     if (msg.type() === 'error') errors.push(msg.text());
   });
+  page.on('dialog', dialog => dialog.accept());
   await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   await page.route('https://fonts.gstatic.com/**', route => route.fulfill({ status: 200, contentType: 'font/woff2', body: '' }));
   await page.goto(`${server.url}/app.html?debug`);
@@ -168,6 +171,47 @@ test('T4: live announcements are narrowed to #inspectorStatus on meaningful cont
     assert.ok(announcements.onSelect.startsWith('Inspecting '), `got "${announcements.onSelect}"`);
     assert.equal(announcements.onMove, '', 'moving same item must not re-announce');
     assert.equal(announcements.onMeasure, 'Measurement tool active');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('T5: imported item ids containing markup stay inert in inspector issue controls', async () => {
+  await withPage(async ({ page, errors }) => {
+    const payload = '"><img src=x onerror="window.__xss_insp=1">';
+    const doc = await page.evaluate(() => window.__zkr.captureProjectDocument());
+    doc.items = [
+      { id: 'audit-a', type: 'chair', x: 0, z: 0, rotation: 0 },
+      { id: payload, type: 'chair', x: 0.05, z: 0.05, rotation: 0 },
+    ];
+    doc.measurements = [];
+    await page.setInputFiles('#loadProjectJsonInput', filePayload('xss-id.json', JSON.stringify(doc)));
+    await page.waitForFunction(() => /Loaded schema/.test(document.getElementById('projectFileStatus').textContent));
+
+    await page.evaluate(() => document.querySelector('#inspectorBody [data-act="review"]')?.click());
+    await page.waitForFunction(() => window.__zkr.ws.mode === 'inspect');
+    await page.evaluate(() => document.querySelector('#inspectorBody [data-act="issue"]')?.click());
+    await page.waitForFunction(() => document.getElementById('inspectorSection').dataset.context === 'issue');
+
+    const rendered = await page.evaluate(() => ({
+      executed: window.__xss_insp,
+      injected: !!document.querySelector('#inspectorBody img'),
+      context: document.getElementById('inspectorSection').dataset.context,
+      hasCollision: /Collision/.test(document.getElementById('inspectorBody').textContent),
+      selectIds: [...document.querySelectorAll('#inspectorBody [data-act="select"]')].map(el => el.dataset.id),
+    }));
+    assert.equal(rendered.executed, undefined, 'payload must not execute');
+    assert.equal(rendered.injected, false, 'no injected markup may become DOM');
+    assert.equal(rendered.context, 'issue');
+    assert.equal(rendered.hasCollision, true, 'the issue detail still renders');
+    assert.ok(rendered.selectIds.includes(payload), 'the untrusted id is stored as an attribute value, not markup');
+
+    const selected = await page.evaluate(() => {
+      const target = [...document.querySelectorAll('#inspectorBody [data-act="select"]')]
+        .find(el => el.dataset.id === window.__zkr.state.placedItems[1].id);
+      target?.click();
+      return window.__zkr.state.activeItem?.id;
+    });
+    assert.equal(selected, payload, 'selecting the imported object still works');
     assert.deepEqual(errors, []);
   });
 });
